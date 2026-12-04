@@ -1,6 +1,7 @@
 "use client";
 
 // 회의 만들기 (E1): 제목 · 일시 · 장소. 미래 회의는 "예정"이 되고, 참석 체크는 시작 시각부터 가능해요.
+import { FileClock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -8,7 +9,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { kstDateKey } from "@/domain/date";
-import { MEETING_TITLE_MAX, PLACE_MAX, parseMeetingForm, type MeetingFormInput } from "@/domain/meeting";
+import { BACKDATE_TOLERANCE_MS, MEETING_TITLE_MAX, PLACE_MAX, kstDateTimeToMs, parseMeetingForm, type MeetingFormInput } from "@/domain/meeting";
 import { useAuth } from "@/hooks/useAuth";
 import { useTeam } from "@/hooks/useTeam";
 import { getClientDb } from "@/lib/firebase/client";
@@ -35,6 +36,10 @@ function MeetingCreateForm({ onClose, nextTitle }: { onClose: () => void; nextTi
   const toast = useToast();
   const [form, setForm] = useState<MeetingFormInput>(() => ({ title: nextTitle, date: kstDateKey(nowMs()), startTime: "16:00", endTime: "17:00", place: "" }));
   const [errors, setErrors] = useState<Errors>({});
+
+  // 1시간 넘게 지난 시각이면 "기록용" 회의가 된다 (2차 검수 N5 — 서버가 backdated로 표시)
+  const startAt = kstDateTimeToMs(form.date, form.startTime);
+  const backdated = startAt !== null && startAt < nowMs() - BACKDATE_TOLERANCE_MS;
 
   const set = (k: keyof MeetingFormInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -64,7 +69,13 @@ function MeetingCreateForm({ onClose, nextTitle }: { onClose: () => void; nextTi
           <TextField id="new-meeting-endTime" label="끝" optional type="time" value={form.endTime} error={errors.endTime} onChange={set("endTime")} />
         </div>
         <TextField id="new-meeting-place" label="장소" optional value={form.place} maxLength={PLACE_MAX} error={errors.place} onChange={set("place")} placeholder="예: 중앙도서관 스터디룸 3" />
-        <p className={styles.hint}>참석 체크는 회의 시작부터 24시간 동안만 할 수 있어요. 그 뒤에는 기록이 잠겨요.</p>
+        {backdated ? (
+          <p className={styles.warnHint} role="status">
+            <FileClock size={16} strokeWidth={1.75} aria-hidden="true" />
+            1시간 넘게 지난 시각이라 &ldquo;기록용&rdquo; 회의가 돼요. 회의록과 참석은 남지만 경고 근거로는 쓰이지 않아요.
+          </p>
+        ) : null}
+        <p className={styles.hint}>참석은 각자 직접 표시해요. 시작 30분 전부터 시작 뒤 24시간까지 표시할 수 있고, 그 뒤에는 기록이 잠겨요.</p>
         <div className={styles.formFooter}>
           <Button variant="secondary" onClick={onClose}>
             취소

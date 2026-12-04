@@ -1,0 +1,124 @@
+/* 알림함 (2차 검수) — 사이드바 종 버튼 + 띄운 목록 */
+.iconWrap {
+  position: relative;
+  display: inline-flex;
+}
+.count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-danger-text);
+  color: #fff;
+  font: 700 11px/18px var(--font-sans);
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+.buttonOpen {
+  background: var(--color-surface-muted);
+}
+
+.panel {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-1);
+}
+.title {
+  font: var(--text-body-strong);
+  margin: 0;
+}
+.headCount {
+  margin-left: var(--space-1);
+  font: var(--text-caption);
+  color: var(--color-primary);
+}
+.allRead {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+.allRead:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+}
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: var(--space-3) var(--space-4) var(--space-3) 28px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font: var(--text-small);
+}
+.item:hover {
+  background: var(--color-surface-muted);
+}
+.item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.unread {
+  color: var(--color-text);
+  background: var(--color-primary-soft);
+}
+.unread:hover {
+  background: #e4ecff;
+}
+.dot {
+  position: absolute;
+  left: var(--space-3);
+  top: calc(var(--space-3) + 6px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.text {
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.time {
+  font: var(--text-caption);
+  color: var(--color-text-tertiary);
+}
+.empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+  text-align: center;
+}

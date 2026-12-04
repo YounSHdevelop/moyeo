@@ -3,7 +3,7 @@
 // 칸반 카드 (5.6 KanbanCard, Presentational · memo). 변형: 기본 / 선택됨 / 기한 임박 / 기한 지남 / 수락 대기 / 드래그 중.
 // 드래그는 카드 어디서나(포인터). 드래그 대안은 카드 메뉴 "⋯"(진행 중으로 / 완료로 / 담당 바꾸기 / 보관) — 키보드로 전부 가능.
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { Archive, ArrowRight, Ellipsis, Link2, MessageSquare, ShieldAlert, UserRoundPen } from "lucide-react";
+import { Archive, ArrowRight, Ellipsis, Flag, Link2, MessageSquare, ShieldAlert, UserRoundPen } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, type Ref } from "react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -116,6 +116,12 @@ function KanbanCardView({ task, assignee, selected, saving, now, href, archiveBl
         ) : null}
         {badge ? (
           <StatusBadge kind={badge.tone === "overdue" ? "overdue" : badge.tone === "soon" ? "soon" : "neutral"}>{badge.label}</StatusBadge>
+        ) : null}
+        {task.dispute ? (
+          <StatusBadge kind="soon" showIcon={false}>
+            <Flag size={14} strokeWidth={1.75} aria-hidden="true" />
+            이의 있음
+          </StatusBadge>
         ) : null}
         {task.caseLock ? (
           <StatusBadge kind="case" showIcon={false}>

@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { dueAtFromDateKey, formatMonthDay } from "@/domain/date";
-import { DECISIONS_MAX, DECISION_TEXT_MAX, decisionInputSchema } from "@/domain/meeting";
+import { DECISIONS_MAX, DECISION_TEXT_MAX, decisionInputSchema, displayAttendance } from "@/domain/meeting";
 import { orderAt, groupByStatus } from "@/domain/task";
 import type { Decision, Meeting } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,7 +38,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
     try {
       const todo = groupByStatus(tasks.all).todo;
       await decisionToTask(getClientDb(), actor, meeting.id, d.id, { order: orderAt(todo, 0), memberUids: members.map((m) => m.uid) });
-      const absent = d.assigneeUid && meeting.attendance[d.assigneeUid] === "absent";
+      const absent = d.assigneeUid && displayAttendance(meeting, d.assigneeUid) === "absent";
       setLive(`"${d.text}"을(를) 할 일로 만들었어요.${absent ? " 불참자에게 배정돼 수락 대기 상태예요." : ""}`);
       toast.success("할 일로 만들었어요.");
     } catch (e) {
@@ -76,7 +76,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
           {meeting.decisions.map((d, i) => {
             const task = d.taskId ? tasks.all.find((t) => t.id === d.taskId) : undefined;
             const assignee = memberById(d.assigneeUid);
-            const absentAssignee = d.assigneeUid !== null && meeting.attendance[d.assigneeUid] === "absent";
+            const absentAssignee = d.assigneeUid !== null && displayAttendance(meeting, d.assigneeUid) === "absent";
             return (
               <li key={d.id} className={styles.decision}>
                 <span className={styles.decisionNo} aria-hidden="true">
@@ -205,7 +205,7 @@ function DecisionForm({ meeting, onDone }: { meeting: Meeting; onDone: (text: st
             {members.map((m) => (
               <option key={m.uid} value={m.uid}>
                 {m.nickname}
-                {meeting.attendance[m.uid] === "absent" ? " (불참)" : ""}
+                {displayAttendance(meeting, m.uid) === "absent" ? " (불참)" : ""}
               </option>
             ))}
           </select>

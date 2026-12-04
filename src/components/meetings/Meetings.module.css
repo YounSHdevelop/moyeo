@@ -508,3 +508,116 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 참석: 본인 표시 · 불참 확인 (2차 검수) */
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.attendanceRowStack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.attendanceTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+.attendanceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font: var(--text-caption, var(--text-small));
+}
+.attendanceMeta:empty {
+  display: none;
+}
+
+.recordOnlyTag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+  vertical-align: 1px;
+}
+.warnHint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text);
+  font: var(--text-small);
+}
+.warnHint > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* 메모 이전 버전 (2차 검수 N8) */
+.historyLayout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.historyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 168px;
+  overflow-y: auto;
+}
+.historyItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font: var(--text-small);
+  text-align: left;
+  cursor: pointer;
+}
+.historyItem:hover {
+  background: var(--color-surface-muted);
+}
+.historyItemOn {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.historyPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.historyText {
+  width: 100%;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font: var(--text-small);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

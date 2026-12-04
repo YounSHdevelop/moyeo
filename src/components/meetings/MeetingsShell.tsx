@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import { formatShortDate, formatTime } from "@/domain/date";
-import { attendanceSummary, nextMeetingTitle, splitMeetings } from "@/domain/meeting";
+import { attendanceSummary, isRecordOnly, nextMeetingTitle, splitMeetings } from "@/domain/meeting";
 import type { Meeting, Schedule } from "@/domain/types";
 import { useMeetings, useOpenSchedules } from "@/hooks/useMeetings";
 import { useNow } from "@/hooks/useNow";
@@ -109,7 +109,10 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
           aria-current={m.id === selectedId ? "page" : undefined}
           scroll={false}
         >
-          <span className={styles.listTitle}>{m.title}</span>
+          <span className={styles.listTitle}>
+            {m.title}
+            {isRecordOnly(m) ? <span className={styles.recordOnlyTag}>기록용</span> : null}
+          </span>
           <span className={styles.listMeta}>
             {formatShortDate(m.heldAt)} {formatTime(m.heldAt)}
             {m.place ? ` · ${m.place}` : ""}

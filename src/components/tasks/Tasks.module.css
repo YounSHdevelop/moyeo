@@ -970,3 +970,26 @@
     opacity: 1;
   }
 }
+
+/* 팀장 대행 대화상자 (2차 검수) */
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.radioRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  font: var(--text-body);
+  cursor: pointer;
+}
+.radioRow input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}

@@ -30,7 +30,10 @@ import {
   STATUS_LABEL,
   TASK_STATUSES,
   archiveBlockReason,
+  COMPLETION_NOTE_MIN,
+  PERMISSION_TEXT,
   completeBlockReason,
+  completionProofError,
   filterToSearch,
   isFilterActive,
   matchesFilter,
@@ -171,12 +174,18 @@ export function TasksBoard({ children }: { children: ReactNode }) {
   const toast = useToast();
   // 완료에서 되돌리기: 완료한 담당자만, 이유를 적어야 한다 (보안 리뷰 C2 — 서버도 같은 규칙으로 확인)
   const [reopen, setReopen] = useState<{ task: Task; to: TaskStatus; order: number } | null>(null);
+  // 기한이 지난 맡은 일을 완료: 결과물 링크가 없으면 결과 설명 20자 이상 (2차 검수 N3 — 서버도 같은 규칙)
+  const [proof, setProof] = useState<{ task: Task; order: number } | null>(null);
   const move = useCallback(
-    (task: Task, to: TaskStatus, order: number, reason?: string) => {
+    (task: Task, to: TaskStatus, order: number, reason?: string, note?: string) => {
       if (to === "done" && task.status !== "done") {
         const block = completeBlockReason(task);
         if (block) {
           announce(block);
+          return;
+        }
+        if (myUid && !note && completionProofError(task, now, undefined) === PERMISSION_TEXT.completeNeedsProof && !moveError(task, myUid, to, undefined)) {
+          setProof({ task, order });
           return;
         }
       }
@@ -192,10 +201,10 @@ export function TasksBoard({ children }: { children: ReactNode }) {
           return;
         }
       }
-      void actions.move(task, to, order, reason);
+      void actions.move(task, to, order, reason, note);
       if (to !== task.status) announce(`"${task.title}"을(를) ${STATUS_LABEL[to]} 열로 옮겼어요.`);
     },
-    [actions, announce, myUid, toast],
+    [actions, announce, myUid, toast, now],
   );
 
   const moveToTop = useCallback(
@@ -534,6 +543,14 @@ export function TasksBoard({ children }: { children: ReactNode }) {
             setReopen(null);
           }}
         />
+        <CompletionNoteDialog
+          target={proof}
+          onClose={() => setProof(null)}
+          onConfirm={(note) => {
+            if (proof) move(proof.task, "done", proof.order, undefined, note);
+            setProof(null);
+          }}
+        />
       </div>
     </TasksContext.Provider>
   );
@@ -598,6 +615,71 @@ function ReopenDialog({
             e.preventDefault();
             submit();
           }
+        }}
+      />
+    </Dialog>
+  );
+}
+
+/** 기한이 지난 맡은 일을 완료할 때 결과 설명 (2차 검수 N3). 결과물 링크를 올렸다면 묻지 않는다 */
+function CompletionNoteDialog({
+  target,
+  onClose,
+  onConfirm,
+}: {
+  target: { task: Task } | null;
+  onClose: () => void;
+  onConfirm: (note: string) => void;
+}) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setNote("");
+    setError(null);
+    onClose();
+  };
+  const submit = () => {
+    const n = note.trim();
+    if ([...n].length < COMPLETION_NOTE_MIN) {
+      setError(`무엇을 어디에 했는지 ${COMPLETION_NOTE_MIN}자 이상 적어 주세요. (지금 ${[...n].length}자)`);
+      return;
+    }
+    setNote("");
+    setError(null);
+    onConfirm(n);
+  };
+  return (
+    <Dialog
+      open={target !== null}
+      onClose={close}
+      title="결과를 남기고 완료할까요?"
+      description={
+        target
+          ? `"${target.task.title}"은(는) 마감이 지났어요. 결과물 링크가 없으면 무엇을 했는지 적어야 완료돼요. 설명은 카드와 활동 기록에 남아요.`
+          : undefined
+      }
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            취소
+          </Button>
+          <Button onClick={submit}>완료하기</Button>
+        </>
+      }
+    >
+      <TextField
+        multiline
+        rows={3}
+        label="결과 설명"
+        value={note}
+        maxLength={300}
+        showCount
+        error={error}
+        help="결과물이 파일이면 카드에 링크를 올리는 게 더 좋아요. 링크가 있으면 설명 없이도 완료돼요."
+        placeholder="예: 조사 결과를 팀 드라이브 '자료 조사' 폴더에 표 3장으로 정리했어요"
+        onChange={(e) => {
+          setNote(e.target.value);
+          if (error) setError(null);
         }}
       />
     </Dialog>

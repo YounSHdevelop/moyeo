@@ -2,13 +2,16 @@
 
 // 회의 메모 (E3): 0~5000자. 입력 중 3초마다 브라우저에 임시 저장.
 // 두 사람이 동시에 고치면 나중에 저장한 사람에게 "민지님이 먼저 수정했어요…" — 덮어쓰지 않는다 (notesVersion, notesReducer).
-import { Copy, RefreshCw } from "lucide-react";
+import { Copy, History, RefreshCw } from "lucide-react";
 import { useEffect, useReducer, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { NOTES_DRAFT_INTERVAL_MS, NOTES_MAX, initialNotesState, notesReducer } from "@/domain/meeting";
 import type { Meeting } from "@/domain/types";
+import { formatShortDateTime } from "@/domain/date";
 import { useAuth } from "@/hooks/useAuth";
+import { useNoteVersions } from "@/hooks/useNoteVersions";
 import { displayName, useTeam } from "@/hooks/useTeam";
 import { getClientDb } from "@/lib/firebase/client";
 import { NotesConflictError, lastNotesEditor, saveNotes } from "@/services/meetingService";
@@ -111,6 +114,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
     }
   };
 
+  const [historyOpen, setHistoryOpen] = useState(false);
   const who = state.conflictBy ? `${displayName(memberById(state.conflictBy))}님이` : "다른 팀원이";
   const over = state.draft.length > NOTES_MAX;
 
@@ -120,6 +124,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
         <h3 id="notes-h">
           <label htmlFor="meeting-notes">메모</label>
         </h3>
+        <span className={styles.inlineActions}>
         <span className={styles.muted} aria-live="polite">
           {state.status === "saving"
             ? "저장 중"
@@ -131,7 +136,14 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
                   ? "저장됨"
                   : ""}
         </span>
+        {meeting.notesVersion > 1 ? (
+          <Button size="sm" variant="ghost" icon={<History size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setHistoryOpen(true)}>
+            이전 버전 보기
+          </Button>
+        ) : null}
+        </span>
       </div>
+      <NotesHistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} meeting={meeting} />
       {state.status === "conflict" ? (
         <div className={styles.conflict} role="alert">
           <p>
@@ -189,5 +201,67 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
         {live}
       </p>
     </section>
+  );
+}
+
+/** 메모 이전 버전 (2차 검수 N8): 누가 언제 덮어썼는지와 그 전 내용. 읽기 전용, 복사만 */
+function NotesHistoryDialog({ open, onClose, meeting }: { open: boolean; onClose: () => void; meeting: Meeting }) {
+  const { teamId, memberById } = useTeam();
+  const toast = useToast();
+  const { versions, status } = useNoteVersions(teamId, meeting.id, open);
+  const [picked, setPicked] = useState<string | null>(null);
+  const current = versions.find((v) => v.id === picked) ?? versions[0] ?? null;
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("이 버전 내용을 복사했어요. 메모에 붙여넣어 되살릴 수 있어요.");
+    } catch {
+      toast.error("복사하지 못했어요. 내용을 직접 선택해 복사해 주세요.");
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        setPicked(null);
+        onClose();
+      }}
+      title="메모 이전 버전"
+      description="메모를 저장할 때마다 바로 전 내용이 최근 30개까지 남아요. 누구도 지울 수 없어요."
+    >
+      {status === "loading" ? (
+        <p className={styles.muted}>불러오는 중이에요.</p>
+      ) : versions.length === 0 ? (
+        <p className={styles.muted}>아직 남은 이전 버전이 없어요.</p>
+      ) : (
+        <div className={styles.historyLayout}>
+          <ul className={styles.historyList} aria-label="버전 목록">
+            {versions.map((v) => (
+              <li key={v.id}>
+                <button
+                  type="button"
+                  className={[styles.historyItem, current?.id === v.id ? styles.historyItemOn : ""].join(" ")}
+                  aria-pressed={current?.id === v.id}
+                  onClick={() => setPicked(v.id)}
+                >
+                  <span className={styles.strong}>{v.version}번째 저장본</span>
+                  <span className={styles.muted}>
+                    {formatShortDateTime(v.savedAt)} · {displayName(memberById(v.replacedBy))}님이 덮어씀
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {current ? (
+            <div className={styles.historyPreview}>
+              <pre className={styles.historyText}>{current.notes || "(빈 메모)"}</pre>
+              <Button size="sm" variant="secondary" icon={<Copy size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => void copy(current.notes)}>
+                이 내용 복사
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </Dialog>
   );
 }

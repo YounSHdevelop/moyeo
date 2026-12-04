@@ -26,7 +26,7 @@ import {
 } from "@/domain/case";
 import { caseBadgeText, caseOutcomeText, shortDateTime } from "@/domain/caseView";
 import { formatDateTime, formatRemaining } from "@/domain/date";
-import type { Case, Task, Vote } from "@/domain/types";
+import type { Case, Meeting, Task, Vote } from "@/domain/types";
 import { KICK_MIN_TEAM_SIZE, KICK_NO, KICK_YES, participantCount } from "@/domain/vote";
 import { useAuth } from "@/hooks/useAuth";
 import { useCase, useKickVote, useMyBallot } from "@/hooks/useCases";
@@ -156,6 +156,7 @@ export function CaseView({ caseId }: { caseId: string }) {
       vote={vote}
       tasks={records.tasks}
       votes={records.votes}
+      meetings={records.meetings}
       now={now}
       uid={uid}
       nameOf={nameOf}
@@ -178,6 +179,7 @@ interface BodyProps {
   vote: Vote | null;
   tasks: Task[];
   votes: Vote[];
+  meetings: Meeting[];
   now: number;
   uid: string | null;
   nameOf: NameOf;
@@ -185,7 +187,7 @@ interface BodyProps {
   onSync: () => Promise<void>;
 }
 
-function CaseBody({ c, vote, tasks, votes, now, uid, nameOf, syncing, onSync }: BodyProps) {
+function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, onSync }: BodyProps) {
   const { teamId, team } = useTeam();
   const toast = useToast();
   const online = useOnline();
@@ -197,7 +199,7 @@ function CaseBody({ c, vote, tasks, votes, now, uid, nameOf, syncing, onSync }: 
   const isTarget = uid === c.targetUid;
   const active = isCaseActive(c.status);
   const actions = caseViewerActions(c, uid ?? "", { now, memberUids: team.memberUids, tasks, vote: voteOutcome(vote, now) });
-  const notes = useMemo(() => referenceNotes(c.targetUid, tasks, votes, now), [c.targetUid, tasks, votes, now]);
+  const notes = useMemo(() => referenceNotes(c.targetUid, tasks, votes, now, meetings), [c.targetUid, tasks, votes, now, meetings]);
   const outcome = caseOutcomeText(c, nameOf, tasks);
   const firstTask = evidenceTaskIds(c)[0];
   const firstTaskLabel = c.evidence.find((e) => e.refId === firstTask)?.label;

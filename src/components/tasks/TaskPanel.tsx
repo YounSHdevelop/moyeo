@@ -2,12 +2,13 @@
 
 // 할 일 상세 패널 (C5, 4.4 화면 3 오른쪽) — TaskPanelContainer (6.7).
 // tasks/[taskId]/page.tsx가 보드(layout)의 children 자리에 그린다. 주소를 직접 열어도 같은 화면(딥링크).
-import { Archive, ArchiveRestore, Check, CircleAlert, Copy, NotebookPen, Pencil, ShieldAlert, X } from "lucide-react";
+import { Archive, ArchiveRestore, Check, CircleAlert, Copy, Flag, NotebookPen, Pencil, ShieldAlert, UserCog, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -23,13 +24,21 @@ import {
   acceptanceText,
   archiveBlockReason,
   completeBlockReason,
+  COMPLETION_NOTE_MIN,
+  agreeError,
+  disputeError,
   dueBadge,
-  dueChangeError,
+  dueError,
   isAssignmentStale,
+  isDuePast,
+  leaderActionError,
+  type LeaderAction,
+  type OversightContext,
   taskDescriptionField,
   taskTitleField,
 } from "@/domain/task";
 import type { Member, Task } from "@/domain/types";
+import { useActiveCases } from "@/hooks/useCases";
 import { useNow } from "@/hooks/useNow";
 import { useTeam } from "@/hooks/useTeam";
 import { TaskComments } from "./TaskComments";
@@ -90,7 +99,18 @@ export function TaskPanel() {
 }
 
 function TaskDetail({ task }: { task: Task }) {
-  const { teamId, memberById, members } = useTeam();
+  const { teamId, team, memberById, members } = useTeam();
+  const { cases } = useActiveCases(teamId);
+  // 팀장 대행 판정에 쓰는 진행 중 사건 정보 (서버 activeCaseInfo와 같은 기준, 서버가 다시 확인한다)
+  const oversight = useMemo<OversightContext>(
+    () => ({
+      leaderUid: team.leaderUid,
+      evidenceLocked: cases.some((c) => c.evidence.some((e) => e.refId === task.id)),
+      caseTargets: cases.map((c) => c.targetUid),
+      caseParties: cases.flatMap((c) => [c.targetUid, c.proposerUid, ...(c.seconderUid ? [c.seconderUid] : [])]),
+    }),
+    [team.leaderUid, cases, task.id],
+  );
   const { actions, closePanel, moveToTop, announce } = useTasksBoard();
   const toast = useToast();
   const now = useNow();
@@ -171,6 +191,17 @@ function TaskDetail({ task }: { task: Task }) {
         </div>
       ) : null}
 
+      {task.handover ? (
+        <div className={styles.notice}>
+          <UserCog size={16} strokeWidth={1.75} aria-hidden="true" />
+          <p>
+            팀장이 {memberById(task.handover.uid)?.nickname ?? "나간 팀원"}님에게서 넘겨받은 일이에요. 넘겨받기 전 기한을 넘긴 기록은 원래 담당자에게 남아요.
+          </p>
+        </div>
+      ) : null}
+
+      {task.dispute ? <DisputeBanner task={task} myUid={myUid} /> : null}
+
       {editing ? (
         <EditForm task={task} onDone={() => setEditing(false)} />
       ) : (
@@ -182,12 +213,21 @@ function TaskDetail({ task }: { task: Task }) {
             </dd>
             <dt>마감</dt>
             <dd>
-              <DueField task={task} myUid={myUid} now={now} disabled={archived} />
+              <DueField task={task} myUid={myUid} now={now} disabled={archived} leaderUid={team.leaderUid} />
             </dd>
             <dt id="task-status-label">상태</dt>
             <dd>
               <StatusField task={task} disabled={archived} onChange={(to) => moveToTop(task.id, to)} />
             </dd>
+            {task.status === "done" && task.completionNote ? (
+              <>
+                <dt>결과</dt>
+                <dd>
+                  <p className={styles.description}>{task.completionNote}</p>
+                  <p className={styles.muted}>마감이 지난 뒤 완료하며 남긴 설명이에요.</p>
+                </dd>
+              </>
+            ) : null}
             {task.sourceMeetingId ? (
               <>
                 <dt>출처</dt>
@@ -218,6 +258,8 @@ function TaskDetail({ task }: { task: Task }) {
       <TaskLinks task={task} disabled={archived} />
       <TaskComments task={task} disabled={archived} />
       <TaskHistory task={task} />
+
+      {!archived ? <OversightSection task={task} myUid={myUid} ctx={oversight} /> : null}
 
       {!archived ? (
         <div className={styles.panelFooter}>
@@ -374,11 +416,24 @@ function AssigneeField({
 
 /* ── 마감 (C4) ────────────────────────────────────────── */
 
-function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | null; now: number; disabled: boolean }) {
+function DueField({
+  task,
+  myUid,
+  now,
+  disabled,
+  leaderUid,
+}: {
+  task: Task;
+  myUid: string | null;
+  now: number;
+  disabled: boolean;
+  leaderUid: string;
+}) {
   const { actions, announce } = useTasksBoard();
   const current = task.dueAt === null ? "" : kstDateKey(task.dueAt);
   const [draft, setDraft] = useState(current);
   const [base, setBase] = useState(current);
+  const [reason, setReason] = useState("");
   if (current !== base) {
     // 다른 사람이 바꾸면 입력칸도 맞춘다
     setBase(current);
@@ -386,8 +441,12 @@ function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | 
   }
   const badge = dueBadge(task, now);
   const nextDue = draft ? dueAtFromDateKey(draft) : null;
-  const error = myUid ? dueChangeError(task, nextDue, myUid) : null;
+  // 이미 지난 마감은 팀장만, 이유를 적고 바꾼다 (2차 검수 N4 — 담당자에게 알림)
+  const needsReason = task.assigneeUid !== null && myUid === leaderUid && task.assigneeUid !== myUid && isDuePast(task, now);
   const dirty = draft !== current;
+  const error = myUid ? dueError(task, myUid, nextDue, now, false, leaderUid, needsReason && dirty ? reason : undefined) : null;
+  // 아직 아무것도 안 고쳤으면 "이유를 적어 주세요"는 띄우지 않는다
+  const shownError = dirty ? error : myUid ? dueError(task, myUid, task.dueAt === null ? now + 86_400_000 : task.dueAt + 86_400_000, now, false, leaderUid) : null;
 
   return (
     <div className={styles.fieldStack}>
@@ -401,7 +460,13 @@ function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | 
           onSubmit={(e) => {
             e.preventDefault();
             if (error || !dirty) return;
-            void actions.setDue(task, nextDue).then((ok) => ok && announce(nextDue ? `마감을 ${formatDate(nextDue)}(으)로 바꿨어요.` : "마감을 없앴어요."));
+            void actions
+              .setDue(task, nextDue, needsReason ? reason.trim() : undefined)
+              .then((ok) => {
+                if (!ok) return;
+                setReason("");
+                announce(nextDue ? `마감을 ${formatDate(nextDue)}(으)로 바꿨어요.` : "마감을 없앴어요.");
+              });
           }}
         >
           <label htmlFor="task-due-input" className={styles.subLabel}>
@@ -413,8 +478,9 @@ function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | 
               type="date"
               className={styles.select}
               value={draft}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "task-due-error" : "task-due-help"}
+              disabled={!dirty && shownError !== null}
+              aria-invalid={dirty && error ? true : undefined}
+              aria-describedby={shownError ? "task-due-error" : "task-due-help"}
               onChange={(e) => setDraft(e.target.value)}
             />
             {dirty ? (
@@ -428,14 +494,25 @@ function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | 
               </>
             ) : null}
           </div>
-          {error ? (
-            <p id="task-due-error" className={styles.fieldError} role="alert">
-              {error}
+          {needsReason && dirty ? (
+            <TextField
+              label="지난 마감을 바꾸는 이유"
+              value={reason}
+              maxLength={100}
+              showCount
+              help="팀장만 지난 마감을 바꿀 수 있어요. 이유는 활동 기록과 담당자 알림에 남아요."
+              placeholder="예: 도윤님이 입원해서 이틀 늦춰요"
+              onChange={(e) => setReason(e.target.value)}
+            />
+          ) : null}
+          {shownError && !(needsReason && dirty && error === null) ? (
+            <p id="task-due-error" className={dirty ? styles.fieldError : styles.muted} role={dirty ? "alert" : undefined}>
+              {shownError}
             </p>
           ) : (
             <p id="task-due-help" className={styles.muted}>
               {task.assigneeUid && task.assigneeUid !== actions.uid && (task.acceptance === "self" || task.acceptance === "accepted")
-                ? "그날 23:59까지예요. 담당자가 정한 마감이라 늦추기만 할 수 있어요."
+                ? "그날 23:59까지예요. 팀장은 담당자가 정한 마감을 늦추거나 없애기만 할 수 있어요."
                 : "그날 23:59까지예요."}
             </p>
           )}
@@ -525,3 +602,264 @@ function EditForm({ task, onDone }: { task: Task; onDone: () => void }) {
   );
 }
 
+/* ── 이의 제기 (2차 검수 N3: 한 명이 올리고 다른 한 명이 동의하면 완료 취소) ── */
+
+function DisputeBanner({ task, myUid }: { task: Task; myUid: string | null }) {
+  const { memberById } = useTeam();
+  const { actions, announce } = useTasksBoard();
+  const d = task.dispute;
+  if (!d) return null;
+  const agreeBlock = myUid ? agreeError(task, myUid) : "로그인이 필요해요";
+  const by = memberById(d.byUid)?.nickname ?? "나간 팀원";
+  return (
+    <div className={[styles.notice, styles.noticeWarning].join(" ")} role="status">
+      <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
+      <div className={styles.fieldStack}>
+        <div>
+          <p className={styles.noticeTitle}>{by}님이 이 완료에 이의를 올렸어요</p>
+          <p>&ldquo;{d.reason}&rdquo;</p>
+          <p>다른 팀원 1명이 동의하면 완료가 취소되고 진행 중으로 돌아가요. 완료한 사람에게 알림이 갔어요.</p>
+        </div>
+        <div className={styles.inlineRow}>
+          {agreeBlock === null ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void actions.agreeDispute(task).then((ok) => ok && announce("이의에 동의했어요. 완료가 취소됐어요."))}
+            >
+              이의에 동의
+            </Button>
+          ) : null}
+          {myUid === d.byUid ? (
+            <Button size="sm" variant="ghost" onClick={() => void actions.withdrawDispute(task).then((ok) => ok && announce("이의를 거뒀어요."))}>
+              이의 거두기
+            </Button>
+          ) : null}
+        </div>
+        {agreeBlock !== null && myUid !== d.byUid ? <p className={styles.muted}>{agreeBlock}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/* ── 팀장 대행 · 이의 올리기 (2차 검수 U1 · N3) ─────────── */
+
+const ACTION_LABEL: Record<LeaderAction, string> = {
+  reassign: "담당 바꾸기 (넘겨받기 · 넘기기)",
+  complete: "대신 완료",
+  reopen: "완료 취소",
+};
+
+function OversightSection({ task, myUid, ctx }: { task: Task; myUid: string | null; ctx: OversightContext }) {
+  const [leaderOpen, setLeaderOpen] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  if (!myUid) return null;
+  const isLeader = myUid === ctx.leaderUid;
+  const actionsAvail = (["reassign", "complete", "reopen"] as const).filter((a) => leaderActionError(task, myUid, a, ctx) === null);
+  // 팀장이 볼 때: 할 수 있는 게 없으면 왜 못 하는지 한 줄 (사건 보호 등)
+  const leaderBlock = isLeader && actionsAvail.length === 0 && task.assigneeUid !== myUid ? leaderActionError(task, myUid, task.status === "done" ? "reopen" : "reassign", ctx) : null;
+  const canDispute = task.status === "done" && disputeError(task, myUid) === null;
+  if (actionsAvail.length === 0 && !leaderBlock && !canDispute) return null;
+  return (
+    <section className={styles.section} aria-labelledby="task-oversight-h">
+      <div className={styles.sectionHead}>
+        <h3 id="task-oversight-h">막혔을 때</h3>
+      </div>
+      <div className={styles.fieldStack}>
+        {actionsAvail.length > 0 ? (
+          <div className={styles.inlineRow}>
+            <Button size="sm" variant="secondary" icon={<UserCog size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setLeaderOpen(true)}>
+              팀장으로 대신 처리
+            </Button>
+            <p className={styles.muted}>담당자가 연락이 안 될 때 이유를 적고 처리해요. 기록과 담당자 알림이 남아요.</p>
+          </div>
+        ) : null}
+        {leaderBlock ? <p className={styles.muted}>{leaderBlock}</p> : null}
+        {canDispute ? (
+          <div className={styles.inlineRow}>
+            <Button size="sm" variant="ghost" icon={<Flag size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setDisputeOpen(true)}>
+              완료에 이의 제기
+            </Button>
+            <p className={styles.muted}>결과가 없는데 완료됐다면, 다른 팀원 1명이 동의할 때 완료가 취소돼요.</p>
+          </div>
+        ) : null}
+      </div>
+      <LeaderActionDialog open={leaderOpen} onClose={() => setLeaderOpen(false)} task={task} available={actionsAvail} />
+      <DisputeDialog open={disputeOpen} onClose={() => setDisputeOpen(false)} task={task} />
+    </section>
+  );
+}
+
+function LeaderActionDialog({ open, onClose, task, available }: { open: boolean; onClose: () => void; task: Task; available: LeaderAction[] }) {
+  const { members, memberById } = useTeam();
+  const { actions, announce } = useTasksBoard();
+  const now = useNow();
+  const [action, setAction] = useState<LeaderAction | null>(null);
+  const [assignee, setAssignee] = useState("");
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [errors, setErrors] = useState<{ reason?: string; note?: string; assignee?: string }>({});
+  const chosen = action && available.includes(action) ? action : (available[0] ?? null);
+  const needsNote = chosen === "complete" && task.links.length === 0 && task.dueAt !== null && now > task.dueAt;
+  const close = () => {
+    setAction(null);
+    setAssignee("");
+    setReason("");
+    setNote("");
+    setErrors({});
+    onClose();
+  };
+  const submit = () => {
+    if (!chosen) return;
+    const next: typeof errors = {};
+    if ([...reason.trim()].length < 5) next.reason = "이유를 5자 이상 적어 주세요. 담당자와 팀원이 보게 돼요.";
+    if (chosen === "reassign" && !assignee) next.assignee = "누구에게 맡길지 골라 주세요.";
+    if (needsNote && [...note.trim()].length < COMPLETION_NOTE_MIN) next.note = `마감이 지난 일이라 결과 설명이 ${COMPLETION_NOTE_MIN}자 이상 필요해요.`;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    const input = { action: chosen, reason: reason.trim(), ...(chosen === "reassign" ? { assigneeUid: assignee } : {}), ...(needsNote ? { note: note.trim() } : {}) };
+    const who = memberById(task.assigneeUid)?.nickname;
+    void actions.leaderAction(task, input).then((ok) => {
+      if (ok) announce(`팀장으로서 "${task.title}"을(를) 처리했어요.${who ? ` ${who}님에게 알림이 갔어요.` : ""}`);
+    });
+    close();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title="팀장으로 대신 처리"
+      description={`"${task.title}" — 이유는 활동 기록에 남고 담당자 알림함에 가요. 진행 중인 경고와 관련된 카드는 처리할 수 없어요.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            취소
+          </Button>
+          <Button onClick={submit} disabled={!chosen}>
+            처리하기
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.fieldStack}>
+        <fieldset className={styles.radioGroup}>
+          <legend className={styles.subLabel}>무엇을 할까요?</legend>
+          {available.map((a) => (
+            <label key={a} className={styles.radioRow}>
+              <input type="radio" name="leader-action" value={a} checked={chosen === a} onChange={() => setAction(a)} />
+              {ACTION_LABEL[a]}
+            </label>
+          ))}
+        </fieldset>
+        {chosen === "reassign" ? (
+          <div className={styles.inlineField}>
+            <label htmlFor="leader-assignee" className={styles.subLabel}>
+              새 담당
+            </label>
+            <select
+              id="leader-assignee"
+              className={styles.select}
+              value={assignee}
+              aria-invalid={errors.assignee ? true : undefined}
+              aria-describedby={errors.assignee ? "leader-assignee-error" : "leader-assignee-help"}
+              onChange={(e) => setAssignee(e.target.value)}
+            >
+              <option value="">고르기</option>
+              {members
+                .filter((m) => m.uid !== task.assigneeUid)
+                .map((m) => (
+                  <option key={m.uid} value={m.uid}>
+                    {m.nickname}
+                    {m.uid === actions.uid ? " (내가 넘겨받기)" : ""}
+                  </option>
+                ))}
+            </select>
+            {errors.assignee ? (
+              <p id="leader-assignee-error" className={styles.fieldError} role="alert">
+                {errors.assignee}
+              </p>
+            ) : (
+              <p id="leader-assignee-help" className={styles.muted}>
+                다른 팀원을 고르면 그 사람이 수락해야 맡게 돼요.
+              </p>
+            )}
+          </div>
+        ) : null}
+        <TextField
+          label="이유"
+          value={reason}
+          maxLength={200}
+          showCount
+          error={errors.reason}
+          placeholder="예: 도윤님이 입원해서 사흘째 연락이 안 돼요"
+          onChange={(e) => setReason(e.target.value)}
+        />
+        {needsNote ? (
+          <TextField
+            multiline
+            rows={3}
+            label="결과 설명"
+            value={note}
+            maxLength={300}
+            showCount
+            error={errors.note}
+            help="마감이 지난 일이라 결과물 링크가 없으면 무엇을 했는지 적어야 해요."
+            onChange={(e) => setNote(e.target.value)}
+          />
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
+function DisputeDialog({ open, onClose, task }: { open: boolean; onClose: () => void; task: Task }) {
+  const { memberById } = useTeam();
+  const { actions, announce } = useTasksBoard();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const owner = memberById(task.completedBy ?? task.assigneeUid)?.nickname ?? "완료한 사람";
+  const close = () => {
+    setReason("");
+    setError(null);
+    onClose();
+  };
+  const submit = () => {
+    if ([...reason.trim()].length < 10) {
+      setError("무엇이 빠졌는지 10자 이상 적어 주세요.");
+      return;
+    }
+    void actions.raiseDispute(task, reason.trim()).then((ok) => ok && announce("이의를 올렸어요. 다른 팀원 1명이 동의하면 완료가 취소돼요."));
+    close();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title="완료에 이의를 제기할까요?"
+      description={`${owner}님에게 알림이 가고, 다른 팀원 1명이 동의하면 "${task.title}"이(가) 진행 중으로 돌아가요. 이의와 동의는 활동 기록에 남아요.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            취소
+          </Button>
+          <Button onClick={submit}>이의 올리기</Button>
+        </>
+      }
+    >
+      <TextField
+        multiline
+        rows={3}
+        label="이의 내용"
+        value={reason}
+        maxLength={200}
+        showCount
+        error={error}
+        placeholder="예: 올린 링크가 빈 문서예요. 조사 내용이 없어요."
+        onChange={(e) => {
+          setReason(e.target.value);
+          if (error) setError(null);
+        }}
+      />
+    </Dialog>
+  );
+}

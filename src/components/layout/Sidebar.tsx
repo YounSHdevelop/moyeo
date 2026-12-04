@@ -21,6 +21,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useCopyInvite } from "@/hooks/useCopyInvite";
 import { useMyTeams } from "@/hooks/useMyTeams";
 import { useTeam } from "@/hooks/useTeam";
+import { InboxBell } from "./InboxBell";
 import { Logo } from "./Logo";
 import styles from "./Sidebar.module.css";
 
@@ -130,6 +131,9 @@ export function Sidebar() {
           </ul>
 
           <ul className={[styles.list, styles.bottom].join(" ")}>
+            <li>
+              <InboxBell itemClassName={styles.item} labelClassName={styles.label} onNavigate={() => setOpen(false)} />
+            </li>
             <li>{item(`${base}/settings`, "팀 설정", Settings, settingsActive)}</li>
             <li>
               <button type="button" className={styles.item} title="초대 링크 복사" onClick={() => copyInvite(team)}>
