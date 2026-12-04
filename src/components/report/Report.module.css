@@ -19,7 +19,16 @@
 }
 
 .tableScroll {
+  /* 화면 읽기용 캡션(sr-only, absolute)이 이 상자 기준으로 놓이게: 없으면 좁은 화면에서 페이지 전체가 가로로 넘친다 */
+  position: relative;
   overflow-x: auto;
+}
+/* 좁은 화면: 칸을 한 글자씩 접지 말고 표 상자 안에서 가로로 넘긴다 */
+@media (max-width: 767px) {
+  .tableScroll .table th,
+  .tableScroll .table td {
+    white-space: nowrap;
+  }
 }
 .table {
   width: 100%;

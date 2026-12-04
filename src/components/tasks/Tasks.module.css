@@ -939,6 +939,10 @@
 }
 
 @media (max-width: 767px) {
+  /* 전체 화면 패널은 위쪽 막대(z-index 60)보다 위에: 아니면 제목 · 닫기 버튼이 막대에 가려진다 */
+  .panelOpen {
+    z-index: 70;
+  }
   .page {
     padding: var(--space-5) var(--content-gutter) var(--space-8);
   }
