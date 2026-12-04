@@ -1,24 +1,19 @@
-// 할 일 서비스 (6.8절) — Firestore 직접 쓰기. 모든 변경은 "할 일 변경 + 기록 추가"를 한 묶음(writeBatch)으로.
-// 보안 규칙(firestore.rules tasks · logs)이 요구하는 형식을 그대로 지킨다:
-//  - 시각 필드는 serverTimestamp(), 카드에 lastLogId = 같은 묶음의 새 기록 ID, updatedAt
-//  - 순서만 바꿀 때(order + updatedAt)는 기록 없이
-// 화면은 SDK의 지연 보정으로 즉시 바뀌고, 서버가 거부하면 SDK가 되돌린다(6.10). commit()의 실패는 호출한 쪽이 토스트로 알린다.
+// 할 일 서비스 (6.8절). 보안 리뷰(docs/review/fable-review.md C2 · C3) 뒤로 모든 쓰기는 서버 API로 보낸다 —
+// 서버가 권한을 판정하고 카드 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다.
+// 화면은 보내기 전에 낙관적으로 바뀌고(src/lib/optimistic.ts), 서버가 거부하면 바로 원래 값으로 돌아간다(6.10).
+// 함수 모양(인자 · 반환)은 예전 Firestore 직접 쓰기 때와 같게 두어 화면 코드는 그대로 쓴다.
+import { collection, doc, type Firestore } from "firebase/firestore";
+import { ApiError } from "@/domain/errors";
 import {
-  Timestamp,
-  collection,
-  doc,
-  increment,
-  serverTimestamp,
-  updateDoc,
-  writeBatch,
-  type DocumentReference,
-  type Firestore,
-  type Transaction,
-  type WriteBatch,
-} from "firebase/firestore";
+  commentWriteResponse,
+  taskWriteResponse,
+  type CreateTaskBody,
+} from "@/domain/schemas";
 import { linkKindFromUrl, type LinkInput } from "@/domain/task";
-import type { LinkAttachment, LogType, Ms, Task, TaskStatus, Uid } from "@/domain/types";
+import type { LinkAttachment, Ms, Task, TaskStatus, Uid } from "@/domain/types";
+import { caughtUpAt, optimisticInsert, optimisticPatch, withOptimistic } from "@/lib/optimistic";
 import { nowMs } from "@/services/serverClock";
+import { api } from "./apiClient";
 
 /** 누가 어느 팀에서 하는가 */
 export interface TaskActor {
@@ -26,7 +21,6 @@ export interface TaskActor {
   uid: Uid;
 }
 
-type LogValue = string | number | boolean | null;
 type TaskRef = Pick<Task, "id" | "title">;
 
 /* ── 경로 ─────────────────────────────────────────────── */
@@ -49,53 +43,26 @@ export function newId(db: Firestore, teamId: string): string {
   return doc(logsCol(db, teamId)).id;
 }
 
-/* ── 공통 조각 ────────────────────────────────────────── */
+/* ── 공통 ─────────────────────────────────────────────── */
 
-/** 브라우저가 쓰는 기록 문서 (7.4 logs 규칙: 정확히 이 7개 필드) */
-export function taskLogDoc(actor: TaskActor, type: LogType, task: TaskRef, data: Record<string, LogValue> = {}) {
-  return {
-    type,
-    actorUid: actor.uid,
-    targetType: "task" as const,
-    targetId: task.id,
-    targetLabel: task.title.slice(0, 100),
-    data,
-    createdAt: serverTimestamp(),
-  };
-}
+const enc = encodeURIComponent;
+const taskUrl = (teamId: string, taskId?: string) => `/api/teams/${enc(teamId)}/tasks${taskId ? `/${enc(taskId)}` : ""}`;
+const tasksPath = (teamId: string) => `teams/${teamId}/tasks`;
+const commentsPath = (teamId: string, taskId: string) => `teams/${teamId}/tasks/${taskId}/comments`;
 
-/** 담당을 새로 정할 때의 필드: 없음 → none / 나 → self(바로 확정) / 남 → pending(수락 대기) */
-export function assignmentFields(assigneeUid: Uid | null, myUid: Uid) {
+/** 담당을 새로 정할 때 화면에 먼저 보일 값 (서버가 같은 규칙으로 정한다) */
+export function assignmentFields(assigneeUid: Uid | null, myUid: Uid, now: Ms = nowMs()) {
   if (assigneeUid === null) {
     return { assigneeUid: null, acceptance: "none" as const, assignedBy: null, assignedAt: null, acceptedAt: null };
   }
-  if (assigneeUid === myUid) {
-    return { assigneeUid, acceptance: "self" as const, assignedBy: myUid, assignedAt: serverTimestamp(), acceptedAt: serverTimestamp() };
-  }
-  return { assigneeUid, acceptance: "pending" as const, assignedBy: myUid, assignedAt: serverTimestamp(), acceptedAt: null };
+  if (assigneeUid === myUid) return { assigneeUid, acceptance: "self" as const, assignedBy: myUid, assignedAt: now, acceptedAt: now };
+  return { assigneeUid, acceptance: "pending" as const, assignedBy: myUid, assignedAt: now, acceptedAt: null };
 }
 
-const ts = (ms: Ms | null) => (ms === null ? null : Timestamp.fromMillis(ms));
-
-function linkToFirestore(l: LinkAttachment) {
-  return { id: l.id, url: l.url, title: l.title, kind: l.kind, addedBy: l.addedBy, addedAt: Timestamp.fromMillis(l.addedAt) };
-}
-
-/** 카드 변경 + 새 기록을 한 묶음으로 */
-function commitWithLog(
-  db: Firestore,
-  actor: TaskActor,
-  task: TaskRef,
-  patch: Record<string, unknown>,
-  type: LogType,
-  data: Record<string, LogValue> = {},
-  label?: string,
-): Promise<void> {
-  const b = writeBatch(db);
-  const logRef = doc(logsCol(db, actor.teamId));
-  b.update(taskDoc(db, actor.teamId, task.id), { ...patch, updatedAt: serverTimestamp(), lastLogId: logRef.id });
-  b.set(logRef, taskLogDoc(actor, type, { id: task.id, title: label ?? task.title }, data));
-  return b.commit();
+/** 카드 하나를 먼저 바꿔 보이고 서버에 보낸다 */
+async function patchAndSend(actor: TaskActor, taskId: string, patch: Record<string, unknown>, method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, body: unknown): Promise<void> {
+  const token = optimisticPatch(tasksPath(actor.teamId), taskId, { ...patch, updatedAt: nowMs() });
+  await withOptimistic([token], () => api(method, url, body, taskWriteResponse), (r) => caughtUpAt(r.updatedAt));
 }
 
 /* ── 만들기 ───────────────────────────────────────────── */
@@ -110,182 +77,168 @@ export interface NewTaskInput {
   sourceMeetingId?: string | null;
 }
 
-export interface TaskCreateWrites {
-  taskRef: DocumentReference;
-  logRef: DocumentReference;
-  task: Record<string, unknown>;
-  log: ReturnType<typeof taskLogDoc>;
-}
-
-/** 할 일 만들기 문서 두 개(카드 + task.create 기록). 회의 결정 사항 → 할 일(트랜잭션)에서도 쓴다 */
-export function buildTaskCreate(db: Firestore, actor: TaskActor, input: NewTaskInput, taskId?: string): TaskCreateWrites {
-  const taskRef = taskId ? taskDoc(db, actor.teamId, taskId) : doc(tasksCol(db, actor.teamId));
-  const logRef = doc(logsCol(db, actor.teamId));
+/** 새 카드 ID는 바로 돌려주고(패널을 먼저 열 수 있게), 저장은 committed로 기다린다 */
+export function createTask(db: Firestore, actor: TaskActor, input: NewTaskInput): { id: string; committed: Promise<void> } {
+  const id = doc(tasksCol(db, actor.teamId)).id; // 쓰기 없이 ID만
+  const now = nowMs();
   const status = input.status ?? "todo";
-  const title = input.title.trim();
-  const task = {
-    title,
+  const body: CreateTaskBody = {
+    id,
+    title: input.title.trim(),
     description: (input.description ?? "").trim(),
+    assigneeUid: input.assigneeUid,
+    dueAt: input.dueAt,
     status,
     order: input.order,
-    ...assignmentFields(input.assigneeUid, actor.uid),
-    dueAt: ts(input.dueAt),
+  };
+  const preview: Task = {
+    id,
+    title: body.title,
+    description: body.description,
+    status,
+    order: input.order,
+    ...assignmentFields(input.assigneeUid, actor.uid, now),
+    dueAt: input.dueAt,
     links: [],
     commentCount: 0,
     archived: false,
     caseLock: null,
     sourceMeetingId: input.sourceMeetingId ?? null,
     createdBy: actor.uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    completedAt: status === "done" ? serverTimestamp() : null,
-    lastLogId: logRef.id,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: status === "done" ? now : null,
+    lastLogId: "pending",
   };
-  const log = taskLogDoc(actor, "task.create", { id: taskRef.id, title }, { status, assigneeUid: input.assigneeUid });
-  return { taskRef, logRef, task, log };
-}
-
-export function applyTaskCreate(writer: WriteBatch | Transaction, w: TaskCreateWrites): void {
-  // WriteBatch.set과 Transaction.set은 모양이 같지만 타입이 달라 나눠 부른다
-  if (isBatch(writer)) {
-    writer.set(w.taskRef, w.task);
-    writer.set(w.logRef, w.log);
-  } else {
-    writer.set(w.taskRef, w.task);
-    writer.set(w.logRef, w.log);
-  }
-}
-
-function isBatch(writer: WriteBatch | Transaction): writer is WriteBatch {
-  return "commit" in writer;
-}
-
-/** 새 카드 ID는 바로 돌려주고(패널을 먼저 열 수 있게), 저장은 committed로 기다린다 */
-export function createTask(db: Firestore, actor: TaskActor, input: NewTaskInput): { id: string; committed: Promise<void> } {
-  const w = buildTaskCreate(db, actor, input);
-  const b = writeBatch(db);
-  applyTaskCreate(b, w);
-  return { id: w.taskRef.id, committed: b.commit() };
+  const token = optimisticInsert(tasksPath(actor.teamId), preview);
+  const committed = withOptimistic([token], () => api("POST", taskUrl(actor.teamId), body, taskWriteResponse), (r) => caughtUpAt(r.updatedAt)).then(
+    () => undefined,
+  );
+  return { id, committed };
 }
 
 /* ── 상태 · 순서 (C2) ─────────────────────────────────── */
 
-/** 다른 열로 옮기기(task.status 기록) 또는 같은 열 안 순서만 바꾸기(기록 없음) */
-export function moveTask(db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "status">, to: TaskStatus, order: number): Promise<void> {
-  if (to === task.status) {
-    return updateDoc(taskDoc(db, actor.teamId, task.id), { order, updatedAt: serverTimestamp() });
+/**
+ * 다른 열로 옮기기 또는 같은 열 안 순서만 바꾸기. 완료에서 되돌릴 때는 reason(이유)이 필요하다 —
+ * 서버가 "완료한 담당자만 · 사유 필수"를 확인한다 (보안 리뷰 C2).
+ */
+export function moveTask(
+  _db: Firestore,
+  actor: TaskActor,
+  task: Pick<Task, "id" | "title" | "status">,
+  to: TaskStatus,
+  order: number,
+  reason?: string,
+): Promise<void> {
+  const now = nowMs();
+  const patch: Record<string, unknown> = { order };
+  if (to !== task.status) {
+    patch.status = to;
+    patch.completedAt = to === "done" ? now : null;
   }
-  return commitWithLog(
-    db,
-    actor,
-    task,
-    { status: to, order, completedAt: to === "done" ? serverTimestamp() : null },
-    "task.status",
-    { from: task.status, to },
-  );
+  return patchAndSend(actor, task.id, patch, "POST", `${taskUrl(actor.teamId, task.id)}/move`, { status: to, order, ...(reason ? { reason } : {}) });
 }
 
 /* ── 담당 (C3) ────────────────────────────────────────── */
 
-export function assignTask(db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "assigneeUid">, assigneeUid: Uid | null): Promise<void> {
-  return commitWithLog(db, actor, task, assignmentFields(assigneeUid, actor.uid), "task.assign", { from: task.assigneeUid, to: assigneeUid });
+export function assignTask(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "assigneeUid">, assigneeUid: Uid | null): Promise<void> {
+  return patchAndSend(actor, task.id, assignmentFields(assigneeUid, actor.uid), "PUT", `${taskUrl(actor.teamId, task.id)}/assignee`, { assigneeUid });
 }
 
 /** 수락: 담당자 본인만 (pending → accepted) */
-export function acceptTask(db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
-  return commitWithLog(db, actor, task, { acceptance: "accepted", acceptedAt: serverTimestamp() }, "task.accept");
+export function acceptTask(_db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
+  return patchAndSend(actor, task.id, { acceptance: "accepted", acceptedAt: nowMs() }, "POST", `${taskUrl(actor.teamId, task.id)}/accept`, undefined);
 }
 
 /** 거절: 담당자 없음으로 + 사유 */
-export function declineTask(db: Firestore, actor: TaskActor, task: TaskRef, reason: string): Promise<void> {
-  return commitWithLog(db, actor, task, assignmentFields(null, actor.uid), "task.decline", { reason: reason.slice(0, 100) });
+export function declineTask(_db: Firestore, actor: TaskActor, task: TaskRef, reason: string): Promise<void> {
+  return patchAndSend(actor, task.id, assignmentFields(null, actor.uid), "POST", `${taskUrl(actor.teamId, task.id)}/decline`, { reason: reason.trim().slice(0, 100) });
 }
 
 /* ── 마감 (C4) ────────────────────────────────────────── */
 
-export function setDue(db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "dueAt">, dueAt: Ms | null): Promise<void> {
-  return commitWithLog(db, actor, task, { dueAt: ts(dueAt) }, "task.due", { from: task.dueAt, to: dueAt });
+export function setDue(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "dueAt">, dueAt: Ms | null): Promise<void> {
+  return patchAndSend(actor, task.id, { dueAt }, "PUT", `${taskUrl(actor.teamId, task.id)}/due`, { dueAt });
 }
 
 /* ── 제목 · 설명 ──────────────────────────────────────── */
 
 export function editTask(
-  db: Firestore,
+  _db: Firestore,
   actor: TaskActor,
   task: Pick<Task, "id" | "title" | "description">,
   patch: { title?: string; description?: string },
 ): Promise<void> {
-  const next: Record<string, unknown> = {};
-  const fields: string[] = [];
-  if (patch.title !== undefined && patch.title.trim() !== task.title) {
-    next.title = patch.title.trim();
-    fields.push("title");
-  }
-  if (patch.description !== undefined && patch.description.trim() !== task.description) {
-    next.description = patch.description.trim();
-    fields.push("description");
-  }
-  if (fields.length === 0) return Promise.resolve();
-  return commitWithLog(db, actor, task, next, "task.edit", { fields: fields.join(",") }, (next.title as string | undefined) ?? task.title);
+  const next: { title?: string; description?: string } = {};
+  if (patch.title !== undefined && patch.title.trim() !== task.title) next.title = patch.title.trim();
+  if (patch.description !== undefined && patch.description.trim() !== task.description) next.description = patch.description.trim();
+  if (next.title === undefined && next.description === undefined) return Promise.resolve();
+  return patchAndSend(actor, task.id, next, "PATCH", taskUrl(actor.teamId, task.id), next);
 }
 
-/* ── 링크 (C6) ────────────────────────────────────────── */
+/* ── 링크 (C6, M3) ────────────────────────────────────── */
 
-export function addLink(db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "links">, input: LinkInput): Promise<void> {
-  const link: LinkAttachment = {
-    id: newId(db, actor.teamId),
+export function addLink(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "links">, input: LinkInput): Promise<void> {
+  const preview: LinkAttachment = {
+    id: `pending-${nowMs()}`,
     url: input.url.trim(),
     title: input.title.trim(),
     kind: linkKindFromUrl(input.url),
     addedBy: actor.uid,
-    addedAt: nowMs(), // 배열 안에는 serverTimestamp를 쓸 수 없다
+    addedAt: nowMs(),
   };
-  const links = [...task.links.map(linkToFirestore), linkToFirestore(link)];
-  return commitWithLog(db, actor, task, { links }, "task.link_add", { title: link.title.slice(0, 60), count: 1 });
+  return patchAndSend(actor, task.id, { links: [...task.links, preview] }, "POST", `${taskUrl(actor.teamId, task.id)}/links`, {
+    url: preview.url,
+    title: preview.title,
+  });
 }
 
-export function removeLink(db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "links">, linkId: string): Promise<void> {
-  const target = task.links.find((l) => l.id === linkId);
-  const links = task.links.filter((l) => l.id !== linkId).map(linkToFirestore);
-  return commitWithLog(db, actor, task, { links }, "task.link_remove", { title: target?.title.slice(0, 60) ?? "" });
+export function removeLink(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "links">, linkId: string): Promise<void> {
+  return patchAndSend(actor, task.id, { links: task.links.filter((l) => l.id !== linkId) }, "DELETE", `${taskUrl(actor.teamId, task.id)}/links/${enc(linkId)}`, undefined);
 }
 
 /* ── 보관 (C9) ────────────────────────────────────────── */
 
-export function archiveTask(db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
-  return commitWithLog(db, actor, task, { archived: true }, "task.archive");
+export function archiveTask(_db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
+  return patchAndSend(actor, task.id, { archived: true }, "POST", `${taskUrl(actor.teamId, task.id)}/archive`, undefined);
 }
 
-export function restoreTask(db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
-  return commitWithLog(db, actor, task, { archived: false }, "task.restore");
+export function restoreTask(_db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
+  return patchAndSend(actor, task.id, { archived: false }, "POST", `${taskUrl(actor.teamId, task.id)}/restore`, undefined);
 }
 
 /* ── 의견 (C7) ────────────────────────────────────────── */
 
-/** 의견 추가: 의견 + 카드(commentCount +1, 새 lastLogId) + comment.add 기록 */
-export function addComment(db: Firestore, actor: TaskActor, task: TaskRef, body: string): { id: string; committed: Promise<void> } {
-  const b = writeBatch(db);
-  const commentRef = doc(commentsCol(db, actor.teamId, task.id));
-  const logRef = doc(logsCol(db, actor.teamId));
-  b.set(commentRef, { authorUid: actor.uid, body: body.trim(), createdAt: serverTimestamp(), editedAt: null, deleted: false });
-  b.update(taskDoc(db, actor.teamId, task.id), { commentCount: increment(1), updatedAt: serverTimestamp(), lastLogId: logRef.id });
-  b.set(logRef, taskLogDoc(actor, "comment.add", task, { commentId: commentRef.id }));
-  return { id: commentRef.id, committed: b.commit() };
+/** 의견 추가: 의견을 먼저 보이고(의견 수 +1) 서버에 보낸다 */
+export function addComment(db: Firestore, actor: TaskActor, task: TaskRef & Partial<Pick<Task, "commentCount">>, body: string): { id: string; committed: Promise<void> } {
+  const id = doc(commentsCol(db, actor.teamId, task.id)).id;
+  const text = body.trim();
+  const tokens = [optimisticInsert(commentsPath(actor.teamId, task.id), { id, authorUid: actor.uid, body: text, createdAt: nowMs(), editedAt: null, deleted: false })];
+  if (task.commentCount !== undefined) tokens.push(optimisticPatch(tasksPath(actor.teamId), task.id, { commentCount: task.commentCount + 1 }));
+  const committed = withOptimistic(tokens, () => api("POST", `${taskUrl(actor.teamId, task.id)}/comments`, { id, body: text }, commentWriteResponse)).then(() => undefined);
+  return { id, committed };
 }
 
 /** 내 의견 고치기 (기록 없음) */
-export function editComment(db: Firestore, actor: TaskActor, taskId: string, commentId: string, body: string): Promise<void> {
-  return updateDoc(doc(commentsCol(db, actor.teamId, taskId), commentId), { body: body.trim(), editedAt: serverTimestamp() });
+export function editComment(_db: Firestore, actor: TaskActor, taskId: string, commentId: string, body: string): Promise<void> {
+  const text = body.trim();
+  const token = optimisticPatch(commentsPath(actor.teamId, taskId), commentId, { body: text, editedAt: nowMs() });
+  return withOptimistic(
+    [token],
+    () => api("PATCH", `${taskUrl(actor.teamId, taskId)}/comments/${enc(commentId)}`, { body: text }, commentWriteResponse),
+    () => (d) => d.body === text,
+  ).then(() => undefined);
 }
 
-/** 내 의견 지우기: "삭제된 의견이에요" 자리 표시로 남김 + comment.delete 기록 */
-export function deleteComment(db: Firestore, actor: TaskActor, task: TaskRef, commentId: string): Promise<void> {
-  const b = writeBatch(db);
-  const logRef = doc(logsCol(db, actor.teamId));
-  b.update(doc(commentsCol(db, actor.teamId, task.id), commentId), { body: "", deleted: true, editedAt: serverTimestamp() });
-  b.update(taskDoc(db, actor.teamId, task.id), { updatedAt: serverTimestamp(), lastLogId: logRef.id });
-  b.set(logRef, taskLogDoc(actor, "comment.delete", task, { commentId }));
-  return b.commit();
+/** 내 의견 지우기: "삭제된 의견이에요" 자리 표시로 남김 + comment.delete 기록 (서버) */
+export function deleteComment(_db: Firestore, actor: TaskActor, task: TaskRef, commentId: string): Promise<void> {
+  const token = optimisticPatch(commentsPath(actor.teamId, task.id), commentId, { body: "", deleted: true, editedAt: nowMs() });
+  return withOptimistic(
+    [token],
+    () => api("DELETE", `${taskUrl(actor.teamId, task.id)}/comments/${enc(commentId)}`, undefined, commentWriteResponse),
+    () => (d) => d.deleted === true,
+  ).then(() => undefined);
 }
 
 /* ── 오류 문구 ────────────────────────────────────────── */
@@ -294,8 +247,14 @@ export function firestoreErrorCode(e: unknown): string | null {
   return typeof e === "object" && e !== null && typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : null;
 }
 
-/** 쓰기 실패 → 사람이 읽을 이유 (토스트 뒤에 붙인다) */
+/** 쓰기 실패 → 사람이 읽을 이유 (토스트 뒤에 붙인다). 서버가 알려 준 이유(해요체)가 있으면 그대로 */
 export function writeErrorHint(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === "NETWORK" || e.code === "UNAVAILABLE") return "인터넷 연결을 확인해 주세요.";
+    if (e.code === "INTERNAL") return "잠시 뒤 다시 시도해 주세요.";
+    if (e.code === "VALIDATION_FAILED" && e.fields) return Object.values(e.fields)[0] ?? e.message;
+    return e.message;
+  }
   const code = firestoreErrorCode(e);
   if (code === "permission-denied") return "권한이 없거나 그사이 다른 사람이 바꿨어요.";
   if (code === "unavailable") return "인터넷 연결을 확인해 주세요.";

@@ -1,61 +1,39 @@
-// 일정 (6.8절): Firestore에 직접 쓴다. 보안 규칙이 요구하는 형식(7.4) 그대로 —
-// 만들기 · 확정은 같은 writeBatch에 새 기록을 함께, 가능한 시간은 내 응답 문서만.
-import { collection, doc, getCountFromServer, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from "firebase/firestore";
-import { DAY } from "@/domain/date";
-import type { LogType, Uid } from "@/domain/types";
+// 일정 (6.8절). 보안 리뷰(docs/review/fable-review.md C3) 뒤로 쓰기는 서버 API로 보낸다 —
+// 만들기 · 확정(회의 만들기 포함) · 가능한 시간 저장 · 장소 투표 연결을 서버가 확인하고 기록과 함께 저장한다.
+// 함수 모양은 예전과 같게 두어 화면 코드는 그대로 쓴다. 가능한 시간은 화면(paintReducer)이 먼저 그려 두고 실패하면 되돌린다.
+import { collection, doc, getCountFromServer, type Firestore } from "firebase/firestore";
+import {
+  scheduleConfirmResponse,
+  scheduleSlotsResponse,
+  scheduleWriteResponse,
+} from "@/domain/schemas";
+import type { Uid } from "@/domain/types";
 import { getClientDb } from "@/lib/firebase/client";
-import { toTimestamp } from "./converters";
+import { api } from "./apiClient";
 
+const enc = encodeURIComponent;
 const teamDoc = (db: Firestore, teamId: string) => doc(db, "teams", teamId);
-const schedulesOf = (db: Firestore, teamId: string) => collection(teamDoc(db, teamId), "schedules");
-const logsOf = (db: Firestore, teamId: string) => collection(teamDoc(db, teamId), "logs");
 const meetingsOf = (db: Firestore, teamId: string) => collection(teamDoc(db, teamId), "meetings");
-
-function logDoc(type: LogType, actorUid: Uid, targetType: "schedule" | "meeting", targetId: string, targetLabel: string, data: Record<string, string | number | boolean | null> = {}) {
-  return { type, actorUid, targetType, targetId, targetLabel: targetLabel.slice(0, 100), data, createdAt: serverTimestamp() };
-}
+const scheduleUrl = (teamId: string, scheduleId?: string) => `/api/teams/${enc(teamId)}/schedules${scheduleId ? `/${enc(scheduleId)}` : ""}`;
 
 export interface NewSchedule {
   title: string; // 1~40자
   days: string[]; // 7개 "YYYY-MM-DD"
   startHour: number;
   endHour: number;
-  closesAt: number;
+  /** 입력 마감 (없으면 서버가 max(첫날 전날 23:59, 지금 + 24시간)) */
+  closesAt?: number;
 }
 
-/** 일정 만들기 + schedule.create 기록 (한 묶음). 새 일정 ID를 돌려준다 */
-export async function createSchedule(teamId: string, uid: Uid, input: NewSchedule): Promise<string> {
-  const db = getClientDb();
-  const ref = doc(schedulesOf(db, teamId));
-  const logRef = doc(logsOf(db, teamId));
-  const batch = writeBatch(db);
-  batch.set(ref, {
-    title: input.title,
-    days: input.days,
-    startHour: input.startHour,
-    endHour: input.endHour,
-    closesAt: toTimestamp(input.closesAt),
-    status: "open",
-    confirmed: null,
-    placeVoteId: null,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-    lastLogId: logRef.id,
-  });
-  batch.set(logRef, logDoc("schedule.create", uid, "schedule", ref.id, input.title, { days: input.days.length }));
-  await batch.commit();
-  return ref.id;
+/** 일정 만들기 + schedule.create 기록 (서버). 새 일정 ID를 돌려준다 */
+export async function createSchedule(teamId: string, _uid: Uid, input: NewSchedule): Promise<string> {
+  const r = await api("POST", scheduleUrl(teamId), input, scheduleWriteResponse);
+  return r.scheduleId;
 }
 
 /** 내 가능한 시간 저장 (드래그가 끝났을 때 한 번). none이면 "이번 주는 전부 안 돼요" */
-export async function saveMySlots(teamId: string, scheduleId: string, uid: Uid, slots: string[], none = false): Promise<void> {
-  const db = getClientDb();
-  await setDoc(doc(schedulesOf(db, teamId), scheduleId, "responses", uid), {
-    uid,
-    slots: none ? [] : [...slots].sort(),
-    none,
-    updatedAt: serverTimestamp(),
-  });
+export async function saveMySlots(teamId: string, scheduleId: string, _uid: Uid, slots: string[], none = false): Promise<void> {
+  await api("PUT", `${scheduleUrl(teamId, scheduleId)}/responses/me`, { slots: none ? [] : [...slots].sort(), none }, scheduleSlotsResponse);
 }
 
 export interface ConfirmInput {
@@ -63,6 +41,7 @@ export interface ConfirmInput {
   date: string;
   startHour: number;
   endHour: number;
+  /** 화면 표시용 (서버는 date · 시각으로 다시 계산한다) */
   startMs: number;
   endMs: number;
   /** 새 회의 제목 (1~40자) · 장소 (0~40자) */
@@ -70,63 +49,20 @@ export interface ConfirmInput {
   place: string;
 }
 
-/**
- * 확정 (D3): 한 묶음에 일정 확정 + schedule.confirm 기록 + 새 회의 + meeting.create 기록.
- * 새 회의 ID를 돌려준다.
- */
-export async function confirmSlot(teamId: string, scheduleId: string, uid: Uid, input: ConfirmInput): Promise<string> {
-  const db = getClientDb();
-  const scheduleRef = doc(schedulesOf(db, teamId), scheduleId);
-  const meetingRef = doc(meetingsOf(db, teamId));
-  const logS = doc(logsOf(db, teamId));
-  const logM = doc(logsOf(db, teamId));
-  const batch = writeBatch(db);
-  batch.update(scheduleRef, {
-    status: "confirmed",
-    confirmed: {
-      date: input.date,
-      startHour: input.startHour,
-      endHour: input.endHour,
-      meetingId: meetingRef.id,
-      byUid: uid,
-      at: serverTimestamp(),
-    },
-    lastLogId: logS.id,
-  });
-  batch.set(
-    logS,
-    logDoc("schedule.confirm", uid, "schedule", scheduleId, input.scheduleTitle, {
-      date: input.date,
-      startHour: input.startHour,
-      endHour: input.endHour,
-      meetingId: meetingRef.id,
-    }),
+/** 확정 (D3): 서버가 한 트랜잭션에서 일정 확정 + 기록 + 새 회의 + 기록. 새 회의 ID를 돌려준다 */
+export async function confirmSlot(teamId: string, scheduleId: string, _uid: Uid, input: ConfirmInput): Promise<string> {
+  const r = await api(
+    "POST",
+    `${scheduleUrl(teamId, scheduleId)}/confirm`,
+    { date: input.date, startHour: input.startHour, endHour: input.endHour, meetingTitle: input.meetingTitle.trim().slice(0, 40), place: input.place.trim().slice(0, 40) },
+    scheduleConfirmResponse,
   );
-  batch.set(meetingRef, {
-    title: input.meetingTitle.slice(0, 40),
-    heldAt: toTimestamp(input.startMs),
-    endAt: toTimestamp(input.endMs),
-    place: input.place.slice(0, 40),
-    attendance: {},
-    attendanceLockAt: toTimestamp(input.startMs + DAY),
-    notes: "",
-    notesVersion: 0,
-    decisions: [],
-    scheduleId,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    lastLogId: logM.id,
-  });
-  batch.set(logM, logDoc("meeting.create", uid, "meeting", meetingRef.id, input.meetingTitle, { scheduleId, heldAt: input.startMs }));
-  await batch.commit();
-  return meetingRef.id;
+  return r.meetingId;
 }
 
-/** 장소 투표 연결 (일정마다 한 번만 — 보안 규칙) */
+/** 장소 투표 연결 (일정마다 한 번만 — 서버가 확인) */
 export async function linkPlaceVote(teamId: string, scheduleId: string, voteId: string): Promise<void> {
-  const db = getClientDb();
-  await updateDoc(doc(schedulesOf(db, teamId), scheduleId), { placeVoteId: voteId });
+  await api("PUT", `${scheduleUrl(teamId, scheduleId)}/place-vote`, { voteId }, scheduleWriteResponse);
 }
 
 /** 지금까지 만든 회의 수 (확정할 때 "N차 회의" 제목용) */
