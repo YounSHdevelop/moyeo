@@ -19,13 +19,14 @@ import { POST as closeVoteRoute } from "@/app/api/teams/[teamId]/votes/[voteId]/
 import { POST as createVoteRoute } from "@/app/api/teams/[teamId]/votes/route";
 import { POST as createTeamRoute } from "@/app/api/teams/route";
 import { POST as createMeetingRoute } from "@/app/api/teams/[teamId]/meetings/route";
+import { POST as createScheduleRoute } from "@/app/api/teams/[teamId]/schedules/route";
 import { PUT as attendanceRoute } from "@/app/api/teams/[teamId]/meetings/[meetingId]/attendance/[uid]/route";
 import { PUT as notesRoute } from "@/app/api/teams/[teamId]/meetings/[meetingId]/notes/route";
 import { POST as moveRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/move/route";
 import { PUT as assigneeRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/assignee/route";
 import { PUT as dueRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/due/route";
 import { POST as addLinkRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/links/route";
-import { DAY, HOUR, endOfKstDay, kstParts } from "@/domain/date";
+import { DAY, HOUR, endOfKstDay, kstDateKey, kstParts } from "@/domain/date";
 import { caseSchema } from "@/domain/schemas";
 import type { Case } from "@/domain/types";
 import { KICK_YES } from "@/domain/vote";
@@ -433,5 +434,51 @@ describe.skipIf(!EMULATOR)("API 회귀: 리뷰 치명 · 높음 (서버로 옮�
     expect((await call(addLinkRoute, { user: f.u.s, params, body: { url: "javascript:alert(1)", title: "결과물" } })).status).toBe(422);
     expect((await call(addLinkRoute, { user: f.u.s, params, body: { url: "https://a.b/c", title: "결과물", addedBy: f.u.t.uid } })).status).toBe(200);
     expect((await db().doc(`teams/${f.teamId}/tasks/k6`).get()).get("links")[0].addedBy).toBe(f.u.s.uid);
+  });
+});
+
+/* ── 3부: QA가 찾은 서버 문제 (2026-12-05) ── */
+
+describe.skipIf(!EMULATOR)("API 회귀: QA — 시연 시계 · 일정 입력 마감", () => {
+  afterEach(() => resetServerNow());
+
+  it("QA1 시연 시계를 켜면 팀 만들기 · 가입 · 할 일 기록의 createdAt도 시연 시각(서버가 쓰는 모든 시각이 같은 시계)", async () => {
+    const demo = Date.now() - 9 * DAY;
+    setServerNow(demo);
+    const f = await makeTeam();
+    const team = normalizeTimestamps((await db().doc(`teams/${f.teamId}`).get()).data()) as Record<string, number>;
+    const logs = await db().collection(`teams/${f.teamId}/logs`).get();
+    expect(logs.size).toBeGreaterThan(0);
+    for (const l of logs.docs) {
+      const at = (l.get("createdAt") as { toMillis(): number }).toMillis();
+      expect(Math.abs(at - demo)).toBeLessThan(5 * 60_000);
+    }
+    expect(Math.abs(team.createdAt - demo)).toBeLessThan(5 * 60_000);
+  });
+
+  it("QA2 밤 23시에 만든 다음 날 시작 일정 — 입력 마감 기본값은 지금 + 24시간 이후 · closesAt을 직접 줄 수 있다", async () => {
+    const f = await makeTeam();
+    const base = endOfKstDay(Date.now() + DAY) - HOUR + 60_000; // 내일 23:00 (KST)
+    setServerNow(base);
+    const days = Array.from({ length: 7 }, (_, i) => kstDateKey(base + (i + 1) * DAY));
+    const s = await call<{ scheduleId: string }>(createScheduleRoute, {
+      user: f.u.s,
+      params: { teamId: f.teamId },
+      body: { title: "밤에 만든 일정", days, startHour: 9, endHour: 22 },
+    });
+    expect(s.status).toBe(201);
+    const doc1 = normalizeTimestamps((await db().doc(`teams/${f.teamId}/schedules/${s.data.scheduleId}`).get()).data()) as Record<string, number>;
+    expect(doc1.closesAt).toBeGreaterThanOrEqual(base + DAY - 60_000);
+    const custom = base + 3 * DAY;
+    const s2 = await call<{ scheduleId: string }>(createScheduleRoute, {
+      user: f.u.s,
+      params: { teamId: f.teamId },
+      body: { title: "마감 직접", days, startHour: 9, endHour: 22, closesAt: custom },
+    });
+    expect(s2.status).toBe(201);
+    const doc2 = normalizeTimestamps((await db().doc(`teams/${f.teamId}/schedules/${s2.data.scheduleId}`).get()).data()) as Record<string, number>;
+    expect(doc2.closesAt).toBe(custom);
+    const past = await call(createScheduleRoute, { user: f.u.s, params: { teamId: f.teamId }, body: { title: "지난 마감", days, startHour: 9, endHour: 22, closesAt: base - HOUR } });
+    expect(past.status).toBe(422);
   });
 });
