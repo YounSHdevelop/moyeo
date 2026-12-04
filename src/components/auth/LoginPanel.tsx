@@ -31,6 +31,7 @@ export function LoginPanel() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
+  const expired = params.get("expired") === "1";
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
   const [popupBlocked, setPopupBlocked] = useState(false);
@@ -81,6 +82,15 @@ export function LoginPanel() {
         <h1>로그인</h1>
         <p className={styles.sub}>구글 계정 하나로 시작해요. 팀원은 초대 링크로 들어와요.</p>
       </div>
+
+      {expired ? (
+        <div className={styles.notice} role="alert">
+          <TriangleAlert size={16} strokeWidth={1.75} aria-hidden="true" />
+          <div className={styles.noticeBody}>
+            <span>로그인이 만료됐어요. 다시 로그인해 주세요.</span>
+          </div>
+        </div>
+      ) : null}
 
       <Button onClick={google} loading={pending === "google"} disabled={busy} fullWidth className={styles.google} icon={<GoogleMark />}>
         구글로 로그인

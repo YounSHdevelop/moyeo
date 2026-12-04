@@ -12,7 +12,7 @@ import {
   signOut as fbSignOut,
   type User,
 } from "firebase/auth";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getClientAuth } from "@/lib/firebase/client";
 
 export type AuthStatus = "loading" | "in" | "out";
@@ -29,6 +29,10 @@ export interface AuthState {
   signOut: () => Promise<void>;
   /** 사용자가 직접 로그아웃했는지 (AuthGate가 로그인 화면 대신 첫 화면으로 보낸다) */
   signedOutByUser: boolean;
+  /** 로그인해 있다가 스스로 로그아웃하지 않았는데 풀렸는지 (로그인 만료 · 다른 탭에서 로그아웃 · 서버가 토큰 거절) */
+  sessionExpired: boolean;
+  /** 서버가 토큰을 받아 주지 않을 때: 로그인을 풀고 만료로 표시한다 (4.5 "로그인 만료") */
+  expireSession: () => Promise<void>;
   /** 계정 삭제 전 최근 로그인 확인: 구글 계정이면 팝업으로 다시 로그인. 할 수 없으면 false */
   reauthenticate: () => Promise<boolean>;
 }
@@ -45,13 +49,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [signedOutByUser, setSignedOutByUser] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const byUser = useRef(false);
+  const hadUser = useRef(false);
 
   useEffect(() => {
     const auth = getClientAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setStatus(u ? "in" : "out");
-      if (u) setSignedOutByUser(false);
+      if (u) {
+        setSignedOutByUser(false);
+        setSessionExpired(false);
+        byUser.current = false;
+      } else if (hadUser.current && !byUser.current) {
+        setSessionExpired(true);
+      }
+      hadUser.current = u !== null;
     });
     // 리다이렉트 로그인에서 돌아온 경우 결과를 처리한다 (오류는 조용히 무시: 로그인 화면에 그대로 머문다)
     getRedirectResult(auth).catch(() => undefined);
@@ -72,10 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await signInWithEmailAndPassword(getClientAuth(), email, password);
       },
       signOut: async () => {
+        byUser.current = true;
         setSignedOutByUser(true);
         await fbSignOut(getClientAuth());
       },
       signedOutByUser,
+      sessionExpired,
+      expireSession: async () => {
+        byUser.current = false;
+        await fbSignOut(getClientAuth());
+      },
       reauthenticate: async () => {
         const current = getClientAuth().currentUser;
         if (!current || !current.providerData.some((p) => p.providerId === "google.com")) return false;
@@ -83,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return true;
       },
     }),
-    [user, status, signedOutByUser],
+    [user, status, signedOutByUser, sessionExpired],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

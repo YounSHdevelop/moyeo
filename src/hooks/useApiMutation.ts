@@ -35,7 +35,8 @@ export function useApiMutation<A extends unknown[], R>(
         const apiError = e instanceof ApiError ? e : new ApiError("INTERNAL");
         setError(apiError);
         // 422는 입력칸 아래에 보여 주므로 토스트를 띄우지 않는다
-        if (toastOnError && apiError.code !== "VALIDATION_FAILED") toast.error(errorMessage(apiError));
+        // 로그인 만료(401)는 SessionExpiredDialog 창이 알리므로 토스트를 겹쳐 띄우지 않는다
+        if (toastOnError && apiError.code !== "VALIDATION_FAILED" && apiError.code !== "UNAUTHENTICATED") toast.error(errorMessage(apiError));
         if (throwOnError) throw apiError;
         return undefined;
       } finally {
