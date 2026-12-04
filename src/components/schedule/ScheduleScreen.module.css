@@ -1,0 +1,185 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 1180px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.gridCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.gridHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.gridTitles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cardTitle {
+  font: var(--text-h3);
+}
+
+.gridMeta {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.modeSwitch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  border: var(--border-1);
+}
+
+.modeBtn {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: var(--text-body-strong);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.modeBtn[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+}
+
+.modeBtn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.gridWrap {
+  position: relative;
+}
+
+.overlayEmpty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: rgba(255, 255, 255, 0.75);
+  font: var(--text-body-strong);
+  color: var(--color-text);
+}
+
+.gridFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.gridFoot:empty {
+  display: none;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.help {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.editorFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.saveState {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.savingDot {
+  color: var(--color-primary);
+}
+
+.missing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-3);
+  border-top: var(--border-1);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.missingLabel {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.allIn {
+  color: var(--color-success-text);
+  vertical-align: -3px;
+  margin-right: var(--space-1);
+}
+
+.confirmed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.confirmed > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.confirmedTitle {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+}
+
+.confirmedMeta {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}

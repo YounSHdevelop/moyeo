@@ -1,6 +1,6 @@
 // 일정 (6.8절): Firestore에 직접 쓴다. 보안 규칙이 요구하는 형식(7.4) 그대로 —
 // 만들기 · 확정은 같은 writeBatch에 새 기록을 함께, 가능한 시간은 내 응답 문서만.
-import { collection, doc, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from "firebase/firestore";
+import { collection, doc, getCountFromServer, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from "firebase/firestore";
 import { DAY } from "@/domain/date";
 import type { LogType, Uid } from "@/domain/types";
 import { getClientDb } from "@/lib/firebase/client";
@@ -127,4 +127,11 @@ export async function confirmSlot(teamId: string, scheduleId: string, uid: Uid, 
 export async function linkPlaceVote(teamId: string, scheduleId: string, voteId: string): Promise<void> {
   const db = getClientDb();
   await updateDoc(doc(schedulesOf(db, teamId), scheduleId), { placeVoteId: voteId });
+}
+
+/** 지금까지 만든 회의 수 (확정할 때 "N차 회의" 제목용) */
+export async function countMeetings(teamId: string): Promise<number> {
+  const db = getClientDb();
+  const snap = await getCountFromServer(meetingsOf(db, teamId));
+  return snap.data().count;
 }
