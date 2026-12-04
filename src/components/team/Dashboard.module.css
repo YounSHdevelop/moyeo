@@ -1,3 +1,17 @@
+/* 대시보드 (4.4 화면 2) — 3열 격자 repeat(3), 간격 16px (5.4) */
+
+.banner:empty {
+  display: none;
+}
+
+.banner {
+  margin-top: var(--space-4);
+}
+
+.banner > * {
+  border-radius: var(--radius-md);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -26,6 +40,37 @@
   justify-content: center;
 }
 
+.headerLink {
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0;
+  padding: 0 var(--space-3);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+/* 카드 안 상태 */
+.cardLoading {
+  flex: 1;
+  padding-top: var(--space-1);
+}
+
+.cardError {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.cardErrorText {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-body-strong);
+  color: var(--color-text-secondary);
+}
+
 /* ① D-day */
 .ddayTop {
   color: var(--color-text-secondary);
@@ -39,13 +84,27 @@
 }
 
 .ddayAfter {
-  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
+}
+
+.ddayEmpty {
+  flex: 1;
+}
+
+.ddayBottom {
+  margin-top: auto;
 }
 
 .progressText {
-  font: var(--text-small);
+  font: var(--text-body);
   color: var(--color-text-secondary);
   margin-bottom: var(--space-2);
+}
+
+.progressStrong {
+  color: var(--color-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .progressBar {
@@ -56,9 +115,17 @@
   margin-bottom: var(--space-4);
 }
 
+.progressFill {
+  display: block;
+  height: 100%;
+  width: var(--progress, 0%);
+  background: var(--color-primary);
+  border-radius: inherit;
+}
+
 .goal {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   font: var(--text-small);
   color: var(--color-text-secondary);
   padding-top: var(--space-3);
@@ -72,19 +139,200 @@
 }
 
 /* ② 공지 */
+.noticeBy {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+  margin-bottom: var(--space-1);
+}
+
 .noticeText {
-  font: var(--text-body);
+  font: var(--text-body-strong);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin-bottom: var(--space-3);
 }
 
 .noticeMeta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-2);
   font: var(--text-small);
   color: var(--color-text-tertiary);
   margin-top: auto;
+}
+
+/* ③ 내 할 일 */
+.rowList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 calc(var(--space-2) * -1);
+}
+
+.taskRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--motion-fast);
+}
+
+.taskRow:hover {
+  background: var(--color-surface-muted);
+}
+
+.taskTitle {
+  flex: 1;
+  min-width: 0;
+  font: var(--text-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowChevron {
+  flex: none;
+  color: var(--color-text-tertiary);
+}
+
+.pendingRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.pendingTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rowTitleLink {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+  text-decoration: none;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.rowTitleLink:hover {
+  text-decoration: underline;
+}
+
+.rowMeta {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+.rowMetaInline {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.moreHint {
+  margin-top: var(--space-2);
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+.declineBox {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.declineLegend {
+  font: var(--text-body-strong);
+  margin-bottom: var(--space-2);
+}
+
+.radioRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  font: var(--text-body);
+  cursor: pointer;
+}
+
+.radioRow input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+/* ④ 투표 */
+.voteList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.voteList > li + li {
+  border-top: var(--border-1);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.voteItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.voteMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.voteMeta > svg {
+  color: var(--color-text-tertiary);
+  flex: none;
+}
+
+.voteTitle {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+  text-decoration: none;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.voteTitle:hover {
+  text-decoration: underline;
+}
+
+.myChoice {
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-primary);
 }
 
 /* ⑤ 팀원 */
@@ -92,19 +340,30 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .memberRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
+  padding: var(--space-1) 0;
+}
+
+.memberWarn {
+  padding: var(--space-2) var(--space-3);
+  margin: 0 calc(var(--space-3) * -1);
+  border: 1px solid var(--color-warning-border);
+  box-shadow: inset 0 0 0 1px var(--color-warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
 }
 
 .memberText {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -117,9 +376,121 @@
   font: var(--text-body-strong);
 }
 
+.memberRole {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
 .memberSub {
   font: var(--text-small);
   color: var(--color-text-tertiary);
+}
+
+.memberWarn .memberSub,
+.memberWarn .memberRole {
+  color: var(--color-text-secondary);
+}
+
+.memberCounts {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.countPlain {
+  color: var(--color-text-secondary);
+}
+
+.countOverdue {
+  color: var(--color-warning-strong);
+  font-weight: 600;
+}
+
+.countOverdue > span[aria-hidden="true"] {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.caseLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  min-height: 32px;
+  margin-top: var(--space-1);
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-warning-text);
+  text-decoration: none;
+}
+
+.caseLink:hover > span:not([class]) {
+  text-decoration: underline;
+}
+
+/* ⑥ 최근 활동 */
+.unreadSummary {
+  font: var(--text-caption);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.activityList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(var(--space-2) * -1);
+}
+
+.activityRow {
+  display: grid;
+  grid-template-columns: 12px 120px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.activityLink {
+  transition: background-color var(--motion-fast);
+}
+
+.activityLink:hover {
+  background: var(--color-surface-muted);
+}
+
+.dotSlot {
+  display: flex;
+  justify-content: center;
+}
+
+.unreadDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+}
+
+.activityTime {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activityText {
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.moreRow {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--border-1);
 }
 
 @media (max-width: 1279px) {
@@ -134,5 +505,14 @@
 @media (max-width: 767px) {
   .grid {
     grid-template-columns: 1fr;
+  }
+  .activityRow {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+  .activityTime {
+    grid-column: 2;
+  }
+  .activityText {
+    grid-column: 2;
   }
 }
