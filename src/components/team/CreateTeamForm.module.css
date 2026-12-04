@@ -1,5 +1,6 @@
 .wrap {
   max-width: 560px;
+  margin-inline: auto;
 }
 
 .form {

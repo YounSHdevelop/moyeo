@@ -13,6 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
+import { josa } from "@/domain/activity";
 import { TEAM_CAPACITY } from "@/domain/invite";
 import { dueAtFromDateKey, formatDate, formatDateTime, kstDateKey } from "@/domain/date";
 import { nicknameField, roleLabelField, teamNameField, courseField } from "@/domain/schemas";
@@ -523,7 +524,7 @@ function DeleteSection() {
         }
       >
         <TextField
-          label={`확인을 위해 팀 이름 "${team.name}"을(를) 입력해 주세요`}
+          label={`확인을 위해 팀 이름 "${team.name}"${josa(team.name, "을/를")} 입력해 주세요`}
           value={confirmName}
           onChange={(e) => setConfirmName(e.target.value)}
           autoComplete="off"

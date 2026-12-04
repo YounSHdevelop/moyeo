@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { josa } from "@/domain/activity";
 import { dueAtFromDateKey, kstDateKey } from "@/domain/date";
 import { INVITE_TTL_MS } from "@/domain/invite";
 import { createTeamBody } from "@/domain/schemas";
@@ -93,7 +94,10 @@ export function CreateTeamForm() {
             <span className={styles.doneIcon} aria-hidden="true">
               <CircleCheck size={22} strokeWidth={1.75} />
             </span>
-            <h1>{created.name}을(를) 만들었어요</h1>
+            <h1>
+              {created.name}
+              {josa(created.name, "을/를")} 만들었어요
+            </h1>
             <p>팀원에게 아래 초대 링크를 보내 주세요. 링크는 {Math.round(INVITE_TTL_MS / 86_400_000)}일 뒤 만료되고, 팀 설정에서 다시 발급할 수 있어요.</p>
             <div className={styles.linkBox}>
               <span className={styles.linkText}>{url}</span>
