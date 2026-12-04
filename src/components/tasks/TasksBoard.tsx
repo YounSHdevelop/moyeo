@@ -589,7 +589,10 @@ function ReopenDialog({
         showCount
         error={error}
         placeholder="예: 검토에서 고칠 곳이 나왔어요"
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => {
+          setReason(e.target.value);
+          if (error) setError(null);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
