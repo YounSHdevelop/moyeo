@@ -42,11 +42,13 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(full ? "full" : null);
+  // 방금 들어온 경우: 팀 목록 구독이 먼저 갱신돼 "이미 팀원이에요"가 잠깐 보이지 않게, 이동할 때까지 뼈대만
+  const [entered, setEntered] = useState(false);
 
   const alreadyMember = status === "in" && teams.some((t) => t.id === teamId);
   const checking = status === "loading" || (status === "in" && teamsStatus === "loading");
 
-  if (checking) return <Skeleton count={3} />;
+  if (checking || entered) return <Skeleton count={3} />;
 
   if (alreadyMember) {
     return (
@@ -122,6 +124,7 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
         }
       }
       const result = await joinByInvite(code, parsed.data);
+      setEntered(true);
       toast.success(result.joined ? `${teamName}에 들어왔어요.` : `이미 ${teamName}의 팀원이에요.`);
       router.push(`/teams/${result.teamId}`);
     } catch (err) {
