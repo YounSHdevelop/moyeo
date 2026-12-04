@@ -129,7 +129,15 @@ export function HeatmapGrid({
         </span>
         {days.map((d) => (
           <span role="columnheader" key={d} className={styles.colHead}>
-            {formatDayHeader(d)}
+            {(() => {
+              // "월 11/30" → 요일 · 날짜를 따로 감싸 좁은 화면에서는 두 줄로 (칸 폭보다 길어 겹치지 않게)
+              const [dow, ...rest] = formatDayHeader(d).split(" ");
+              return (
+                <>
+                  <span className={styles.dow}>{dow}</span> <span className={styles.date}>{rest.join(" ")}</span>
+                </>
+              );
+            })()}
           </span>
         ))}
       </div>
@@ -175,11 +183,9 @@ export function HeatmapGrid({
                 onPointerDown={(e) => pointerDown(e, slot, row, col)}
               >
                 {mode === "overlap" ? (
-                  count > 0 ? (
-                    <span className={styles.num} aria-hidden="true">
-                      {count}
-                    </span>
-                  ) : null
+                  // 숫자는 CSS(::after)로 그린다: 칸의 이름(aria-label)에 이미 "n명 가능"이 있어,
+                  // 글자 노드로 두면 "보이는 글자가 이름에 없다"(2.5.3)로 잡힌다
+                  count > 0 ? <span className={styles.num} data-count={count} aria-hidden="true" /> : null
                 ) : isMine ? (
                   <Check size={16} strokeWidth={2.25} aria-hidden="true" />
                 ) : null}
@@ -200,7 +206,7 @@ export function HeatmapGrid({
 /** 범례 "0명 ▢▢▢▢▢ 4명" (숫자와 함께) */
 export function HeatLegend({ responded }: { responded: number }) {
   return (
-    <div className={styles.legend} aria-label={`색이 진할수록 가능한 사람이 많아요. 0명부터 ${responded}명까지`}>
+    <div className={styles.legend} role="img" aria-label={`색이 진할수록 가능한 사람이 많아요. 0명부터 ${responded}명까지`}>
       <span aria-hidden="true">0명</span>
       {[0, 1, 2, 3, 4].map((l) => (
         <span key={l} className={[styles.swatch, styles[`h${l}`]].join(" ")} aria-hidden="true" />

@@ -18,7 +18,8 @@ export function CaseStepper({ c, nameOf }: { c: Case; nameOf: NameOf }) {
   const steps = caseSteps(c, nameOf);
   const current = steps.find((s) => s.state === "current") ?? steps[5];
   return (
-    <div className={styles.stepperWrap}>
+    // 좁은 화면에서는 가로로 넘겨 보므로 키보드로도 스크롤할 수 있게 포커스를 받는다
+    <div className={styles.stepperWrap} tabIndex={0} role="region" aria-label="사건 진행 단계">
       <p className="sr-only">
         6단계 중 {current.n}단계 · {current.label}
       </p>
