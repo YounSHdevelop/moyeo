@@ -15,7 +15,8 @@ interface SeedMember {
   joinedAt: number;
 }
 
-async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[]) {
+/** lastSeenAt: 대시보드 "최근 활동"의 안 읽음 점 기준 (원고 4.4 화면 2: 오늘 11:40 · 14:02 항목만 안 읽음) */
+async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[], lastSeenAt: number) {
   const { db } = ctx;
   const teamRef = db.collection("teams").doc(team.id);
   const batch = db.batch();
@@ -49,7 +50,7 @@ async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[]) {
       colorIndex: m.colorIndex,
       joinedAt: m.joinedAt,
       leftAt: null,
-      lastSeenAt: ctx.now,
+      lastSeenAt,
     };
     batch.set(teamRef.collection("members").doc(m.uid), memberToFirestore(member));
     batch.set(db.collection("users").doc(m.uid), { uid: m.uid, updatedAt: ts(ctx.now) }, { merge: true });
@@ -118,7 +119,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     createdAt: kst("2026-11-05T19:00"),
   };
 
-  await writeTeam(ctx, web3, web3Members);
-  await writeTeam(ctx, db2, db2Members);
+  await writeTeam(ctx, web3, web3Members, kst("2026-11-26T09:30"));
+  await writeTeam(ctx, db2, db2Members, kst("2026-11-26T09:30"));
   return { teams: 2, members: web3Members.length + db2Members.length };
 }

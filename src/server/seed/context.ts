@@ -39,7 +39,8 @@ export const EXAMPLE_NOW = kst("2026-11-26T14:30");
 
 export interface SeedContext {
   db: Firestore;
-  /** 실제 지금 시각 (만료 같은 값은 이 기준으로 살려 둔다) */
+  /** 지금 = 서버 시각(serverNow). 시연 시계가 켜져 있으면 원고의 "오늘"과 같다.
+   *  만료 · 마감처럼 "지금 이후여야 쓸 수 있는" 값만 max(원고 값, now 기준)으로 살려 둔다 — 시연 시계에선 원고 값 그대로 */
   now: number;
   uid: typeof UID;
   teamId: typeof TEAM_ID;

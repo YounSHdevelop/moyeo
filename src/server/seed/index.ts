@@ -5,8 +5,8 @@ import "server-only";
 // 각 모듈은 src/server/seed/<이름>.ts 에 `export async function seed(ctx: SeedContext)`를 두면 된다.
 // 아직 없는 모듈은 건너뛴다.
 import { adminDb } from "../admin";
-import { serverNow } from "../clock";
-import { TEAM_ID, UID, kst, type SeedContext, type SeedModule } from "./context";
+import { restartDemoClock, serverNow } from "../clock";
+import { EXAMPLE_NOW, TEAM_ID, UID, kst, type SeedContext, type SeedModule } from "./context";
 import { seed as seedTeams } from "./team";
 import { seedUsers } from "./users";
 
@@ -30,7 +30,14 @@ export interface SeedResult {
   modules: Record<string, Record<string, number> | "skipped" | "done">;
 }
 
-export async function runSeed(now = serverNow()): Promise<SeedResult> {
+/**
+ * 시각 원칙: 예시 데이터는 원고 4.4의 시각 그대로 쓰고, 넣을 때 서버 시연 시계를 원고의 "오늘"
+ * (2026-11-26 14:30, 또는 MOYEO_DEMO_NOW)로 다시 맞춘다 → 넣은 직후 모든 화면 · 판정이 원고와 같다.
+ * `now`를 넘기면(테스트) 시계는 건드리지 않고 그 값을 쓴다.
+ */
+export async function runSeed(nowArg?: number): Promise<SeedResult> {
+  if (nowArg === undefined) restartDemoClock(EXAMPLE_NOW);
+  const now = nowArg ?? serverNow();
   const db = adminDb();
   const ctx: SeedContext = { db, now, uid: UID, teamId: TEAM_ID, kst };
 
