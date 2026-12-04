@@ -20,6 +20,7 @@ export const RATE = {
   createTeam: { limit: 5, windowMs: HOUR }, // 사용자당
   vote: { limit: 30, windowMs: MIN }, // 사용자당
   proposeCase: { limit: 3, windowMs: 24 * HOUR }, // 사용자당
+  sync: { limit: 30, windowMs: MIN }, // 시간 경과 처리(팀 · 사건 sync), 사용자당 — 쓰기 한도와 따로 (보안 리뷰 L1)
   default: { limit: 60, windowMs: MIN }, // 그 밖의 쓰기, 사용자당
 } as const satisfies Record<string, RateRule>;
 

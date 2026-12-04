@@ -7,6 +7,6 @@ import { rateLimit, RATE } from "@/server/rateLimit";
 
 export const POST = withApi<{ teamId: string; caseId: string }>(async (req, { params }) => {
   const user = await requireUser(req);
-  await rateLimit(`write:${user.uid}`, RATE.default);
+  await rateLimit(`sync:${user.uid}`, RATE.sync);
   return ok(await syncCase(user.uid, params.teamId, params.caseId, serverNow()));
 });
