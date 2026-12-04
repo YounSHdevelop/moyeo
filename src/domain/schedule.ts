@@ -1,7 +1,7 @@
 // src/domain/schedule.ts
 // 일정(시간 맞추기) 계산 (3.2 D1~D3, 4.4 화면 4). 겹침 · 히트맵 단계 · 추천 시간 · 칠하기 reducer.
 // 순수 함수만 둔다. React · Firebase import 금지.
-import { kstDateKeyToMs, kstParts, slotKey } from "./date";
+import { DAY, endOfKstDay, kstDateKeyToMs, kstParts, slotKey } from "./date";
 import type { Schedule, ScheduleResponse, Uid } from "./types";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
@@ -228,4 +228,18 @@ export function sameSlots(a: ReadonlySet<string>, b: ReadonlySet<string>): boole
   if (a.size !== b.size) return false;
   for (const k of a) if (!b.has(k)) return false;
   return true;
+}
+
+/* ── 입력 마감 기본값 ─────────────────────────────────── */
+
+/**
+ * 입력 마감 기본값: max(첫날 전날 23:59, 지금 + 24시간). 밤에 만들어도 몇 시간 만에 마감되지 않게.
+ * 마지막 날 밤을 넘지는 않는다. 날짜를 읽지 못하면 지금 + 24시간.
+ */
+export function defaultScheduleClosesAt(days: readonly string[], now: number): number {
+  const first = days.length ? kstDateKeyToMs(days[0]) : null;
+  const last = days.length ? kstDateKeyToMs(days[days.length - 1]) : null;
+  const dayBefore = first === null ? now : endOfKstDay(first - DAY);
+  const base = Math.max(dayBefore, now + DAY);
+  return last === null ? base : Math.min(base, endOfKstDay(last));
 }

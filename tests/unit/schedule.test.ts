@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bestBlocks,
+  defaultScheduleClosesAt,
   computeHeat,
   formatBlock,
   formatDayHeader,
@@ -151,5 +152,18 @@ describe("voteFormReducer", () => {
     ]);
     s = voteFormReducer(s, { type: "SET_FIELD", field: "durationMs", value: HOUR });
     expect(voteFormToBody(s, 0).closesAt).toBeGreaterThan(HOUR);
+  });
+});
+
+describe("입력 마감 기본값 (QA: 밤에 만들면 몇 시간 만에 마감)", () => {
+  // 2026-12-05 23:00 KST, 다음 날부터 7일
+  const now = Date.UTC(2026, 11, 5, 14, 0);
+  const days = ["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"];
+  it("첫날 전날 23:59가 1시간도 안 남았으면 지금 + 24시간", () => {
+    expect(defaultScheduleClosesAt(days, now)).toBe(now + 24 * 3_600_000);
+  });
+  it("첫날이 멀면 첫날 전날 23:59", () => {
+    const later = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"];
+    expect(defaultScheduleClosesAt(later, now)).toBe(Date.UTC(2026, 11, 9, 14, 59, 59, 999));
   });
 });

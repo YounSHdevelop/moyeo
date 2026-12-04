@@ -2,7 +2,7 @@ import "server-only";
 // 일정 · 고정 공지 서버 로직 (보안 리뷰 C3 반영 — 예전에는 브라우저가 Firestore에 직접 썼다).
 // 일정 확정은 회의를 만들고(회의는 경고 근거가 된다), 공지는 팀 화면 맨 위에 걸리므로 서버가 기록과 함께 쓴다.
 import type { DocumentReference } from "firebase-admin/firestore";
-import { blockTimes, gridSlotKeys } from "@/domain/schedule";
+import { blockTimes, defaultScheduleClosesAt, gridSlotKeys } from "@/domain/schedule";
 import { scheduleSchema, type ConfirmScheduleBody, type CreateScheduleBody } from "@/domain/schemas";
 import type { Ms, Schedule, Uid } from "@/domain/types";
 import { adminDb } from "./admin";
@@ -20,6 +20,8 @@ const schedulesOf = (teamRef: DocumentReference) => teamRef.collection("schedule
 
 export async function createSchedule(uid: Uid, teamId: string, body: CreateScheduleBody, now: Ms): Promise<{ scheduleId: string }> {
   if (new Set(body.days).size !== body.days.length) throw validationError({ days: "같은 날짜가 두 번 들어 있어요." });
+  const closesAt = body.closesAt ?? defaultScheduleClosesAt(body.days, now);
+  if (closesAt <= now) throw validationError({ closesAt: "입력 마감은 지금보다 뒤여야 해요." });
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireMember(teamId, uid, tx);
     assertTeamActive(team);
@@ -39,7 +41,7 @@ export async function createSchedule(uid: Uid, teamId: string, body: CreateSched
       days: body.days,
       startHour: body.startHour,
       endHour: body.endHour,
-      closesAt: ts(body.closesAt),
+      closesAt: ts(closesAt),
       status: "open",
       confirmed: null,
       placeVoteId: null,

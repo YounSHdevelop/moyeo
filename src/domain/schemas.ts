@@ -634,7 +634,8 @@ export const createScheduleBody = z
     days: z.array(dateKeyField).length(7, "날짜는 7일이에요."),
     startHour: hourField,
     endHour: hourField,
-    closesAt: ms,
+    /** 입력 마감 (선택). 없으면 서버가 max(첫날 전날 23:59, 지금 + 24시간) */
+    closesAt: ms.optional(),
   })
   .refine((b) => b.startHour < b.endHour, { message: "끝 시각은 시작 시각보다 뒤여야 해요.", path: ["endHour"] });
 export type CreateScheduleBody = z.infer<typeof createScheduleBody>;

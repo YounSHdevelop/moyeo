@@ -3710,7 +3710,7 @@ paths:
       tags: [ 할 일 · 회의 · 일정 ]
       summary: 일정 조율 만들기
       description: |-
-        `schedule.create` 기록.
+        `schedule.create` 기록. `closesAt`(입력 마감)은 선택 — 없으면 max(첫날 전날 23:59, 지금 + 24시간), 마지막 날 밤을 넘지 않음. 지금보다 앞이면 422.
 
         보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
       operationId: createSchedule
