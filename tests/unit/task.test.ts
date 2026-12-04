@@ -179,3 +179,31 @@ describe("할 일 만들기 양식 (taskFormReducer)", () => {
     expect(s).toEqual(initialTaskForm({ title: "발표 대본" }));
   });
 });
+
+describe("보안 리뷰 C2 · H2: 서버 권한 판정", () => {
+  const base = {
+    status: "doing" as const, assigneeUid: "u1", acceptance: "accepted" as const, caseLock: null, links: [], archived: false,
+    dueAt: 1_000, createdBy: "u9",
+  };
+  it("상태: 확정 담당은 본인만, 완료 취소는 완료한 사람 + 사유, 근거 카드 완료는 링크 필요", async () => {
+    const { moveError, PERMISSION_TEXT } = await import("../../src/domain/task");
+    expect(moveError(base, "u2", "done", undefined)).toBe(PERMISSION_TEXT.moveCommitted);
+    expect(moveError(base, "u1", "done", undefined)).toBeNull();
+    expect(moveError({ ...base, assigneeUid: null, acceptance: "none" }, "u2", "done", undefined)).toBeNull();
+    const done = { ...base, status: "done" as const, completedBy: "u1" };
+    expect(moveError(done, "u2", "doing", "이유")).toBe(PERMISSION_TEXT.reopenOwner);
+    expect(moveError(done, "u1", "doing", "")).toBe(PERMISSION_TEXT.reopenReason);
+    expect(moveError(done, "u1", "doing", "표가 빠졌어요")).toBeNull();
+    expect(moveError({ ...base, caseLock: "c1" }, "u1", "done", undefined)).toBe(PERMISSION_TEXT.completeNeedsLink);
+  });
+  it("마감 · 담당 · 보관: 이미 지난 내 마감은 미루기 · 내려놓기 · 보관 불가, 근거 카드는 누구도 못 바꿈", async () => {
+    const { dueError, assignError, archiveError, PERMISSION_TEXT } = await import("../../src/domain/task");
+    const now = 5_000;
+    expect(dueError(base, "u1", 9_000, now)).toBe(PERMISSION_TEXT.duePastOwn);
+    expect(dueError({ ...base, dueAt: 9_000 }, "u1", 8_000, now)).toBeNull();
+    expect(dueError({ ...base, dueAt: 9_000 }, "u2", 10_000, now, true)).toBe(PERMISSION_TEXT.dueLocked);
+    expect(assignError(base, "u1", null, now)).toBe(PERMISSION_TEXT.assignPastDue);
+    expect(assignError({ ...base, status: "done" }, "u1", "u2", now)).toBe(PERMISSION_TEXT.assignDone);
+    expect(archiveError({ ...base, createdBy: "u1" }, "u1", now)).toBe(PERMISSION_TEXT.archivePastDue);
+  });
+});

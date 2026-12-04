@@ -401,7 +401,7 @@ describe.skipIf(!EMULATOR)("경고 사건 API (에뮬레이터)", () => {
       expect(again.error?.code).toBe("CASE_WRONG_STATE");
       expect((await act(secondRoute, f, "no-such-case", f.u.o)).status).toBe(404);
     });
-    it("재청 기한(48시간)이 지나면 소멸 — 늦은 재청은 409, 사건은 lapsed로 저장 + 쿨다운", async () => {
+    it("재청 기한(48시간)이 지나면 소멸 — 늦은 재청은 409, 사건은 lapsed로 저장 (재청 전이라 대상자 쿨다운 없음, 보안 리뷰 H3)", async () => {
       const f = await makeTeam();
       const p = await propose(f, f.u.p);
       const late = p.data.secondDueAt; // 정확히 48시간이 된 순간부터 소멸
@@ -409,7 +409,7 @@ describe.skipIf(!EMULATOR)("경고 사건 API (에뮬레이터)", () => {
       const c = await readCase(f.teamId, p.data.caseId);
       expect(c.status).toBe("lapsed");
       expect(c.closedAt).toBe(p.data.secondDueAt);
-      expect(c.cooldownUntil).toBe(p.data.secondDueAt + 7 * DAY);
+      expect(c.cooldownUntil).toBeNull();
       expect(await logTypes(f.teamId)).toContain("case.lapsed");
     });
     it("재청 시점에 근거가 사라졌으면(과제 완료) 소멸", async () => {
@@ -668,17 +668,19 @@ describe.skipIf(!EMULATOR)("경고 사건 API (에뮬레이터)", () => {
       expect(c).toMatchObject({ status: "target_left", cooldownUntil: null });
       expect((await readVote(f.teamId, voteId)).status).toBe("cancelled");
       expect(await logTypes(f.teamId)).toEqual(expect.arrayContaining(["case.target_left", "vote.cancel"]));
-      // 추방이 아니므로 재가입 제한 없음
-      expect((await db().doc(`teams/${f.teamId}`).get()).get("removedUids")).not.toContain(f.u.t.uid);
+      // 추방(removedUids)은 아니지만, 바로 다시 들어오는 것은 정해진 시각까지 막는다 (보안 리뷰 H4)
+      const team = await db().doc(`teams/${f.teamId}`).get();
+      expect(team.get("removedUids")).not.toContain(f.u.t.uid);
+      expect(team.get("rejoinBlockedUntil")?.[f.u.t.uid]).toBeGreaterThan(Date.now());
     });
-    it("발의자가 재청 전에 나가면 철회로 처리 (쿨다운)", async () => {
+    it("발의자가 재청 전에 나가면 철회로 처리 (재청 전이라 대상자 쿨다운 없음, 보안 리뷰 H3)", async () => {
       const f = await makeTeam();
       const p = await propose(f, f.u.p);
       await call(leaveRoute, { user: f.u.p, params: { teamId: f.teamId }, body: {} });
       await onMemberLeftCases(f.teamId, f.u.p.uid, Date.now());
       const c = await readCase(f.teamId, p.data.caseId);
       expect(c.status).toBe("withdrawn");
-      expect(c.cooldownUntil).not.toBeNull();
+      expect(c.cooldownUntil).toBeNull();
     });
     it("재청 뒤 발의자가 나가면 사건은 그대로 (재청자가 이어서 진행)", async () => {
       const f = await makeTeam();

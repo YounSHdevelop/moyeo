@@ -20,7 +20,11 @@ import {
   reviewDueAt,
   usedEvidenceKeys,
   voteAvailableAt,
+  caseMembers,
+  effectiveDueForProposal,
+  isEvidenceMeeting,
 } from "../../src/domain/case";
+import { personalLockAt } from "../../src/domain/meeting";
 import { DAY, HOUR, dueAtFromDateKey, formatRemaining, formatShortDateTime, kstMs } from "../../src/domain/date";
 import type { Case, CaseStatus, Meeting, Task } from "../../src/domain/types";
 import { NOW, PROPOSED_AT, SECONDED_AT, U, meetings, proposedCase, tasks, team, votes } from "./fixtures/webp3";
@@ -240,7 +244,8 @@ describe("caseTransition — 재청", () => {
     expect(late.ok).toBe(false);
     if (late.ok) return;
     expect(late.code).toBe("CASE_WRONG_STATE");
-    expect(late.synced?.case).toMatchObject({ status: "lapsed", closedAt: c.secondDueAt, cooldownUntil: c.secondDueAt + COOLDOWN });
+    // 재청 전에 끝난 사건은 대상자 쿨다운 없음 (보안 리뷰 H3)
+    expect(late.synced?.case).toMatchObject({ status: "lapsed", closedAt: c.secondDueAt, cooldownUntil: null });
     expect(late.synced?.logs).toEqual(["case.lapsed"]);
   });
 
@@ -375,10 +380,11 @@ describe("caseTransition — 추방 투표", () => {
 });
 
 describe("caseTransition — 철회 · 대상자 탈퇴", () => {
-  it("발의자는 투표 전 언제든 철회 (쿨다운 7일)", () => {
+  it("발의자는 투표 전 언제든 철회 (재청 뒤면 대상자 쿨다운 7일, 재청 전이면 없음 — 보안 리뷰 H3)", () => {
     for (const c of [proposedCase(), defenseCase()]) {
       const r = caseTransition(c, { type: "withdraw", by: U.minji }, ctx({ now: SECONDED_AT + HOUR }));
-      expect(r.ok && r.case).toMatchObject({ status: "withdrawn", cooldownUntil: SECONDED_AT + HOUR + COOLDOWN });
+      const cooldown = c.seconderUid === null ? null : SECONDED_AT + HOUR + COOLDOWN;
+      expect(r.ok && r.case).toMatchObject({ status: "withdrawn", cooldownUntil: cooldown });
       expect(caseTransition(c, { type: "withdraw", by: U.seojun }, ctx({ now: SECONDED_AT + HOUR }))).toMatchObject({ code: "FORBIDDEN" });
     }
   });
@@ -451,5 +457,57 @@ describe("화면용", () => {
     expect(caseViewerActions(c, U.haeun, ctx())).toMatchObject({ isDriver: false, canWithdraw: false, canOpenVote: false });
     expect(caseViewerActions(c, U.doyun, ctx())).toMatchObject({ canWriteDefense: true, isDriver: false });
     expect(caseViewerActions(c, U.seojun, ctx({ now: kstMs(2026, 11, 29, 0, 0) }))).toMatchObject({ canOpenVote: true, canClose: true });
+  });
+});
+
+describe("보안 리뷰 반영", () => {
+  it("C1 지난 시각으로 만든(backdated) 회의는 연속 불참 근거에서 빠진다", () => {
+    const absentTwice = meetings.map((m) => ({ ...m, attendance: { ...m.attendance, [U.doyun]: "absent" as const } }));
+    const base = computeEvidence(tasks, absentTwice, [], NOW, U.doyun).filter((e) => e.kind === "meeting_absence");
+    expect(base.length).toBeGreaterThanOrEqual(2);
+    const backdated = absentTwice.map((m) => ({ ...m, backdated: true }));
+    expect(computeEvidence(tasks, backdated, [], NOW, U.doyun).filter((e) => e.kind === "meeting_absence")).toEqual([]);
+    // backdated 표시가 없는 예전 문서도 createdAt으로 판정
+    const old = absentTwice.map((m) => ({ ...m, createdAt: m.heldAt + 2 * HOUR }));
+    expect(old.every((m) => !isEvidenceMeeting(m))).toBe(true);
+  });
+
+  it("C1 남이 잠금 직전에 바꾼 참석은 본인 고침 시간(12시간)이 지나야 근거가 된다", () => {
+    const m = meetings[0];
+    const lastMinute = { ...m, attendance: { [U.doyun]: "absent" as const }, attendanceMarks: { [U.doyun]: { by: U.minji, at: m.attendanceLockAt - 60_000 } } };
+    expect(personalLockAt(lastMinute, U.doyun)).toBe(m.attendanceLockAt - 60_000 + 12 * HOUR);
+    expect(personalLockAt({ ...lastMinute, attendanceMarks: { [U.doyun]: { by: U.doyun, at: m.attendanceLockAt - 60_000 } } }, U.doyun)).toBe(m.attendanceLockAt);
+  });
+
+  it("H3 재청 전에 끝난 사건의 근거는 '이미 쓴 근거'가 아니고, 발의자 본인만 7일 쿨다운", () => {
+    const ev = evidenceAt(PROPOSED_AT);
+    const withdrawn = { ...proposedCase(ev), status: "withdrawn" as const, closedAt: PROPOSED_AT + HOUR, cooldownUntil: null };
+    expect(usedEvidenceKeys([withdrawn], U.doyun).size).toBe(0);
+    const seconded = { ...withdrawn, seconderUid: U.seojun };
+    expect(usedEvidenceKeys([seconded], U.doyun).size).toBe(ev.length);
+    const now = PROPOSED_AT + 2 * HOUR;
+    const evidence = computeEvidence(tasks, meetings, [], now, U.doyun);
+    const other = checkProposal({ now, proposerUid: U.seojun, targetUid: U.doyun, team, cases: [withdrawn], evidence });
+    expect(other.allowed).toBe(true);
+    const same = checkProposal({ now, proposerUid: withdrawn.proposerUid, targetUid: U.doyun, team, cases: [withdrawn], evidence });
+    expect(same).toMatchObject({ allowed: false, reasonCode: "CASE_COOLDOWN", availableAt: PROPOSED_AT + HOUR + COOLDOWN });
+  });
+
+  it("H5 재청 · 투표권 · 4명 판정은 발의 시점 팀원 ∩ 지금 팀원", () => {
+    const snap = [U.minji, U.seojun, U.doyun];
+    const c = { ...proposedCase(evidenceAt(PROPOSED_AT)), memberSnapshot: snap };
+    expect(caseMembers(c, [...snap, U.haeun])).toEqual(snap);
+    const r = caseTransition(c, { type: "second", by: U.haeun, evidence: evidenceAt(SECONDED_AT) }, ctx({ now: SECONDED_AT, memberUids: [...snap, U.haeun] }));
+    expect(r).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    const vote = makeKickVote({ ...defenseCase(), memberSnapshot: [U.minji, U.seojun, U.haeun, U.doyun] }, members5, U.minji, NOW);
+    expect(vote.eligibleUids).not.toContain(U.me);
+  });
+
+  it("H6 발표일을 바꾼 뒤 24시간은 이전 발표일로 '3일 전'을 본다", () => {
+    const now = NOW;
+    const t = { dueAt: now + 2 * DAY, dueAtPrev: now + 20 * DAY, dueAtChangedAt: now - HOUR };
+    expect(effectiveDueForProposal(t, now)).toBe(now + 20 * DAY);
+    expect(effectiveDueForProposal({ ...t, dueAtChangedAt: now - 25 * HOUR }, now)).toBe(now + 2 * DAY);
+    expect(effectiveDueForProposal({ dueAt: now + 2 * DAY }, now)).toBe(now + 2 * DAY);
   });
 });

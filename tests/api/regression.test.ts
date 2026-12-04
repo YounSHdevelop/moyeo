@@ -18,6 +18,13 @@ import { PUT as ballotRoute } from "@/app/api/teams/[teamId]/votes/[voteId]/ball
 import { POST as closeVoteRoute } from "@/app/api/teams/[teamId]/votes/[voteId]/close/route";
 import { POST as createVoteRoute } from "@/app/api/teams/[teamId]/votes/route";
 import { POST as createTeamRoute } from "@/app/api/teams/route";
+import { POST as createMeetingRoute } from "@/app/api/teams/[teamId]/meetings/route";
+import { PUT as attendanceRoute } from "@/app/api/teams/[teamId]/meetings/[meetingId]/attendance/[uid]/route";
+import { PUT as notesRoute } from "@/app/api/teams/[teamId]/meetings/[meetingId]/notes/route";
+import { POST as moveRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/move/route";
+import { PUT as assigneeRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/assignee/route";
+import { PUT as dueRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/due/route";
+import { POST as addLinkRoute } from "@/app/api/teams/[teamId]/tasks/[taskId]/links/route";
 import { DAY, HOUR, endOfKstDay, kstParts } from "@/domain/date";
 import { caseSchema } from "@/domain/schemas";
 import type { Case } from "@/domain/types";
@@ -334,3 +341,97 @@ async function leaderOf(f: RegFixture): Promise<TestUser> {
   const leader = team.get("leaderUid") as string;
   return (Object.values(f.u).find((x) => x.uid === leader) ?? f.u.p) as TestUser;
 }
+
+/* ── 2부: 치명 C1~C3 · 높음 H1 · H2 · 중간 M3 — 서버로 옮긴 쓰기 경로 (브라우저 직접 쓰기 거부는 tests/rules/regression.test.ts) ── */
+
+describe.skipIf(!EMULATOR)("API 회귀: 리뷰 치명 · 높음 (서버로 옮긴 쓰기)", () => {
+  afterEach(() => resetServerNow());
+
+  it("C1 지난 시각(23시간 59분 전)으로 만든 회의는 기록용 — 남을 불참으로 적어도 경고 근거가 되지 않는다", async () => {
+    const f = await makeTeam();
+    const now = Date.now();
+    for (const i of [1, 2]) {
+      const m = await call<{ meetingId: string }>(createMeetingRoute, {
+        user: f.u.s,
+        params: { teamId: f.teamId },
+        body: { title: `긴급 회의 ${i}`, heldAt: now - DAY + 60_000 * i, endAt: null, place: "" },
+      });
+      expect(m.status).toBe(201);
+      expect((await db().doc(`teams/${f.teamId}/meetings/${m.data.meetingId}`).get()).get("backdated")).toBe(true);
+      const a = await call(attendanceRoute, { method: "PUT", user: f.u.s, params: { teamId: f.teamId, meetingId: m.data.meetingId, uid: f.u.t.uid }, body: { value: "absent" } });
+      expect(a.status).toBe(200);
+    }
+    setServerNow(now + 2 * DAY);
+    const el = await call<{ evidence: Array<{ kind: string }> }>(eligibilityRoute, {
+      method: "GET",
+      user: f.u.s,
+      params: { teamId: f.teamId },
+      path: `/api/teams/${f.teamId}/cases/eligibility?targetUid=${f.u.t.uid}`,
+    });
+    expect(el.data.evidence.some((e) => e.kind === "meeting_absence")).toBe(false);
+  });
+
+  it("C2 남의 완료 카드를 되돌리거나 담당을 나로 바꾸지 못하고, 리포트 완료 수는 완료한 사람(completedBy) 기준", async () => {
+    const f = await makeTeam(["p", "s", "o", "t"]);
+    const ref = db().doc(`teams/${f.teamId}/tasks/kDone`);
+    await ref.set({ ...(await db().doc(`teams/${f.teamId}/tasks/k6`).get()).data(), title: "끝낸 일", dueAt: ts(Date.now() + DAY) });
+    const params = { teamId: f.teamId, taskId: "kDone" };
+    expect((await call(moveRoute, { user: f.u.t, params, body: { status: "done", order: 1 } })).status).toBe(200);
+    expect((await call(moveRoute, { user: f.u.s, params, body: { status: "doing", order: 1, reason: "다시" } })).status).toBe(403);
+    expect((await call(assigneeRoute, { method: "PUT", user: f.u.s, params, body: { assigneeUid: f.u.s.uid } })).status).toBe(409);
+    const snap = await ref.get();
+    expect(snap.get("completedBy")).toBe(f.u.t.uid);
+    // 리포트 완료 수가 completedBy를 따르는 것은 tests/unit/report.test.ts (C2)
+  });
+
+  it("C3 지난 회의 메모 덮어쓰기는 기록(meeting.edit)과 이전 버전이 남는다 · 기록 종류는 서버가 정한다", async () => {
+    const f = await makeTeam(["p", "s", "t"]);
+    const m = await call<{ meetingId: string }>(createMeetingRoute, { user: f.u.p, params: { teamId: f.teamId }, body: { title: "회의", heldAt: Date.now() - HOUR, endAt: null, place: "" } });
+    const mp = { teamId: f.teamId, meetingId: m.data.meetingId };
+    await call(notesRoute, { method: "PUT", user: f.u.p, params: mp, body: { notes: "중요한 회의록", baseVersion: 0 } });
+    const r = await call(notesRoute, { method: "PUT", user: f.u.s, params: mp, body: { notes: "", baseVersion: 1, type: "comment.delete" } });
+    expect(r.status).toBe(200);
+    const meeting = await db().doc(`teams/${f.teamId}/meetings/${m.data.meetingId}`).get();
+    const log = (await db().doc(`teams/${f.teamId}/logs/${meeting.get("lastLogId")}`).get()).data();
+    expect(log).toMatchObject({ type: "meeting.edit", actorUid: f.u.s.uid, data: { fields: "notes" } });
+    const versions = await meeting.ref.collection("noteVersions").get();
+    expect(versions.docs.map((d) => d.get("notes"))).toContain("중요한 회의록");
+  });
+
+  it("H1 형식이 틀린 값은 서버가 거부하고, 예전에 망가진 카드도 근거 판정에 들어간다", async () => {
+    const f = await makeTeam();
+    const bad = await call(moveRoute, { user: f.u.t, params: { teamId: f.teamId, taskId: "k6" }, rawBody: '{"status":"doing","order":"NaN"}' });
+    expect(bad.status).toBe(422);
+    // 예전 브라우저 쓰기로 이미 망가진 문서 (links에 문자열)
+    await db().doc(`teams/${f.teamId}/tasks/k6`).update({ links: ["junk"], order: "x" });
+    const el = await call<{ evidence: Array<{ kind: string; refId: string }> }>(eligibilityRoute, {
+      method: "GET",
+      user: f.u.s,
+      params: { teamId: f.teamId },
+      path: `/api/teams/${f.teamId}/cases/eligibility?targetUid=${f.u.t.uid}`,
+    });
+    expect(el.data.evidence.some((e) => e.refId === "k6")).toBe(true);
+  });
+
+  it("H2 담당자가 이미 지난 자기 마감을 30일 뒤로 미루기 → 409", async () => {
+    const f = await makeTeam();
+    const r = await call(dueRoute, { method: "PUT", user: f.u.t, params: { teamId: f.teamId, taskId: "k6" }, body: { dueAt: Date.now() + 30 * DAY } });
+    expect(r.status).toBe(409);
+    expect((await call(assigneeRoute, { method: "PUT", user: f.u.t, params: { teamId: f.teamId, taskId: "k6" }, body: { assigneeUid: null } })).status).toBe(409);
+  });
+
+  it("H2 발의(재청 전)된 근거 카드는 팀장 · 만든 사람도 마감을 못 바꾼다", async () => {
+    const f = await makeTeam();
+    expect((await propose(f, f.u.p)).status).toBe(201);
+    const r = await call(dueRoute, { method: "PUT", user: f.u.p, params: { teamId: f.teamId, taskId: "k6" }, body: { dueAt: Date.now() + 30 * DAY } });
+    expect(r.status).toBe(409);
+  });
+
+  it("M3 javascript: 주소 · 남의 이름으로 링크 올리기 → 422 · addedBy는 올린 사람", async () => {
+    const f = await makeTeam(["p", "s", "t"]);
+    const params = { teamId: f.teamId, taskId: "k6" };
+    expect((await call(addLinkRoute, { user: f.u.s, params, body: { url: "javascript:alert(1)", title: "결과물" } })).status).toBe(422);
+    expect((await call(addLinkRoute, { user: f.u.s, params, body: { url: "https://a.b/c", title: "결과물", addedBy: f.u.t.uid } })).status).toBe(200);
+    expect((await db().doc(`teams/${f.teamId}/tasks/k6`).get()).get("links")[0].addedBy).toBe(f.u.s.uid);
+  });
+});

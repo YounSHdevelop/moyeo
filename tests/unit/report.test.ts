@@ -76,3 +76,28 @@ describe("기여도 리포트 (화면 7 표 ①)", () => {
     expect(formatRatio(r[0].completed, r[0].committed)).toBe("—");
   });
 });
+
+describe("보안 리뷰 C2: 완료 수는 완료한 사람(completedBy) 기준", () => {
+  it("완료 뒤 담당이 바뀐 문서여도 완료한 사람에게 센다", () => {
+    const done = tasks.find((t) => t.status === "done" && t.assigneeUid !== null);
+    if (!done) throw new Error("fixture");
+    const finisher = done.assigneeUid as string;
+    const other = members.find((m) => m.uid !== finisher && m.status === "active")?.uid as string;
+    const moved = tasks.map((t) => (t.id === done.id ? { ...t, assigneeUid: other, acceptance: "self" as const, completedBy: finisher } : t));
+    const before = buildContributionReport({ members, tasks, meetings, votes, now: NOW });
+    const after = buildContributionReport({ members, tasks: moved, meetings, votes, now: NOW });
+    const row = (rows: typeof before, uid: string) => rows.find((r) => r.uid === uid);
+    expect(row(after, finisher)?.completed).toBe(row(before, finisher)?.completed);
+    expect(row(after, other)?.completed).toBe(row(before, other)?.completed);
+  });
+
+  it("담당 없이 완료된 카드(completedBy null)는 누구의 완료로도 세지 않는다", () => {
+    const done = tasks.find((t) => t.status === "done" && t.assigneeUid !== null);
+    if (!done) throw new Error("fixture");
+    const anon = tasks.map((t) => (t.id === done.id ? { ...t, completedBy: null } : t));
+    const total = (rows: ReturnType<typeof buildContributionReport>) => rows.reduce((n, r) => n + r.completed, 0);
+    expect(total(buildContributionReport({ members, tasks: anon, meetings, votes, now: NOW }))).toBe(
+      total(buildContributionReport({ members, tasks, meetings, votes, now: NOW })) - 1,
+    );
+  });
+});

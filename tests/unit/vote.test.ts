@@ -266,3 +266,17 @@ describe("투표 카드 7상태", () => {
     expect(voteCardState(v("v4"), U.me, NOW, v("v4r"))).toBe("closed");
   });
 });
+
+describe("보안 리뷰 M1 · M2: 득표수 공개", () => {
+  it("항상 공개 · 기명만 공개 집계, 나머지(추방 · 마감 뒤 · 투표한 뒤 · 익명)는 비공개 집계", async () => {
+    const { usesPrivateTally, sharesTallyAfterVote, effectiveResultVisibility } = await import("../../src/domain/vote");
+    expect(usesPrivateTally({ type: "agenda", resultVisibility: "always", anonymous: false })).toBe(false);
+    expect(usesPrivateTally({ type: "agenda", resultVisibility: "afterVote", anonymous: false })).toBe(true);
+    expect(usesPrivateTally({ type: "agenda", resultVisibility: "always", anonymous: true })).toBe(true);
+    expect(usesPrivateTally({ type: "kick", resultVisibility: "always", anonymous: true })).toBe(true);
+    expect(sharesTallyAfterVote({ type: "agenda", resultVisibility: "afterVote", anonymous: false })).toBe(true);
+    expect(sharesTallyAfterVote({ type: "agenda", resultVisibility: "afterVote", anonymous: true })).toBe(false);
+    expect(effectiveResultVisibility(true, "always")).toBe("afterClose");
+    expect(effectiveResultVisibility(false, "afterVote")).toBe("afterVote");
+  });
+});

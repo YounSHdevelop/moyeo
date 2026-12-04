@@ -372,10 +372,13 @@ describe.skipIf(!EMULATOR)("추방 흐름 (사건 ↔ 투표 ↔ 팀, Route Hand
     const agenda = await readVote(f.teamId, f.agendaVoteId);
     expect(agenda.eligibleUids).not.toContain(f.u.doyun.uid);
     expect(agenda.quorum).toBe(quorumFor("agenda", 4));
-    // 추방이 아니므로 다시 들어올 수 있다
+    // 보안 리뷰 H4: 나갔다가 바로 들어와 경고를 지우는 것을 막는다 — 종료 + 7일(투표 마감이 더 늦으면 그때)까지 재가입 불가
     const rejoin = await call(joinRoute, { user: f.u.doyun, params: { code: f.inviteCode }, body: { nickname: "도윤" } });
-    expect(rejoin.status).toBe(201);
-    // 다시 들어와도 취소된 투표 · 끝난 사건은 그대로 (동기화를 여러 번 불러도 같다)
+    expect(rejoin.status).toBe(403);
+    expect(rejoin.error?.code).toBe("REJOIN_BLOCKED");
+    const blocked = (await db().doc(`teams/${f.teamId}`).get()).get("rejoinBlockedUntil") as Record<string, number>;
+    expect(blocked[f.u.doyun.uid]).toBeGreaterThanOrEqual(Date.now() + 7 * DAY - 60_000);
+    // 취소된 투표 · 끝난 사건은 그대로 (동기화를 여러 번 불러도 같다)
     await call(syncRoute, { user: f.u.minji, params: { teamId: f.teamId } });
     await call(syncRoute, { user: f.u.minji, params: { teamId: f.teamId } });
     expect((await readVote(f.teamId, voteId)).status).toBe("cancelled");
