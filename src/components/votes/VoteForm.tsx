@@ -26,6 +26,7 @@ import { useTeam } from "@/hooks/useTeam";
 import { ApiError } from "@/services/apiClient";
 import { createVote } from "@/services/voteApi";
 import styles from "./VoteForm.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 const TYPES: { value: VoteFormType; label: string }[] = [
   { value: "place", label: "장소" },
@@ -93,7 +94,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
       return;
     }
     try {
-      const r = await mutation.run(voteFormToBody(state, Date.now()));
+      const r = await mutation.run(voteFormToBody(state, nowMs()));
       if (!r) return;
       toast.success("투표를 열었어요.");
       await onCreated(r.voteId);

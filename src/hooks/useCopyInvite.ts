@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { formatInviteCode } from "@/domain/invite";
 import type { Team } from "@/domain/types";
+import { nowMs } from "@/lib/serverClock";
 
 /** 초대 링크 주소 (예: https://…/join/WEB3-7KQ2) */
 export function inviteUrl(code: string): string {
@@ -16,7 +17,7 @@ export function useCopyInvite() {
   const toast = useToast();
   return useCallback(
     async (team: Pick<Team, "inviteCode" | "inviteExpiresAt">) => {
-      if (team.inviteExpiresAt <= Date.now()) {
+      if (team.inviteExpiresAt <= nowMs()) {
         toast.info("초대 링크가 만료됐어요. 팀 설정에서 새로 발급해 주세요.");
         return false;
       }

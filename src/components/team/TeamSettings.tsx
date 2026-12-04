@@ -22,6 +22,7 @@ import { useNow } from "@/hooks/useNow";
 import { displayName, useTeam } from "@/hooks/useTeam";
 import { cancelDelete, leaveTeam, requestDelete, rotateInvite, transferLeader, updateMyProfile, updateTeam } from "@/services/teamApi";
 import styles from "./TeamSettings.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
 
@@ -70,7 +71,7 @@ function TeamInfoSection() {
       dueAt = dueAtFromDateKey(date);
       if (dueAt === null) next.date = "날짜를 확인해 주세요.";
       const changed = dueAt !== team.dueAt;
-      if (changed && date < kstDateKey(Date.now())) next.date = "지난 날짜는 고를 수 없어요.";
+      if (changed && date < kstDateKey(nowMs())) next.date = "지난 날짜는 고를 수 없어요.";
     }
     setErrors(next);
     if (next.name || next.course || next.date) return;

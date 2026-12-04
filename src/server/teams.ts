@@ -17,6 +17,7 @@ import { inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
 import type { CreateTeamBody, UpdateMyProfileBody, UpdateTeamBody } from "@/domain/schemas";
 import type { Invite, Member, Team } from "@/domain/types";
 import { adminAuth, adminDb } from "./admin";
+import { serverNow } from "./clock";
 import { assertTeamActive, requireLeader, requireMember } from "./auth";
 import { memberToFirestore, readDoc, readMember, readTeam, snapToData, teamToFirestore, ts } from "./docs";
 import { normalizeTimestamps } from "@/lib/normalize";
@@ -87,7 +88,7 @@ export type InviteLookup =
     };
 
 /** 초대 코드 조회 (로그인 전에도 — 팀 이름 · 과목 · 인원만, 팀원 이름은 없음) */
-export async function lookupInvite(rawCode: string, now = Date.now()): Promise<InviteLookup> {
+export async function lookupInvite(rawCode: string, now = serverNow()): Promise<InviteLookup> {
   const code = normalizeInviteCode(rawCode);
   if (!code) return { state: "notFound" };
   const invite = await readDoc(invites().doc(code), inviteSchema);
@@ -109,7 +110,7 @@ export async function lookupInvite(rawCode: string, now = Date.now()): Promise<I
 
 /* ── #4 팀 만들기 ──────────────────────────────────── */
 
-export async function createTeam(uid: string, body: CreateTeamBody, now = Date.now()): Promise<{ teamId: string; inviteCode: string }> {
+export async function createTeam(uid: string, body: CreateTeamBody, now = serverNow()): Promise<{ teamId: string; inviteCode: string }> {
   assertDueNotPast(body.dueAt, now);
   const db = adminDb();
   const teamRef = teams().doc();
@@ -170,7 +171,7 @@ export async function joinTeam(
   uid: string,
   rawCode: string,
   nickname: string,
-  now = Date.now(),
+  now = serverNow(),
 ): Promise<{ teamId: string; joined: boolean }> {
   const code = normalizeInviteCode(rawCode);
   if (!code) throw apiError("NOT_FOUND");
@@ -224,7 +225,7 @@ export async function joinTeam(
 
 /* ── #5 팀 정보 수정 ───────────────────────────────── */
 
-export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBody, now = Date.now()): Promise<{ teamId: string }> {
+export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBody, now = serverNow()): Promise<{ teamId: string }> {
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
     assertTeamActive(team);
@@ -266,7 +267,7 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
 
 /* ── #6 초대 링크 재발급 ───────────────────────────── */
 
-export async function rotateInvite(uid: string, teamId: string, now = Date.now()): Promise<{ inviteCode: string; inviteExpiresAt: number }> {
+export async function rotateInvite(uid: string, teamId: string, now = serverNow()): Promise<{ inviteCode: string; inviteExpiresAt: number }> {
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
     const code = await freshInviteCode(tx);
@@ -418,7 +419,7 @@ export async function leaveTeam(
   uid: string,
   teamId: string,
   successorUid: string | undefined,
-  now = Date.now(),
+  now = serverNow(),
 ): Promise<{ left: true; newLeaderUid: string | null }> {
   const result = await adminDb().runTransaction((tx) => leaveInTx(tx, uid, teamId, now, { successorUid }));
   // TODO(votes/cases): 탈퇴 후속 처리 호출 — 진행 중 투표의 투표권자에서 빼기 · 정족수 재계산 · 자동 마감(9.1 #6~8),
@@ -443,7 +444,7 @@ export async function requestDeleteTeam(
   uid: string,
   teamId: string,
   confirmName: string,
-  now = Date.now(),
+  now = serverNow(),
 ): Promise<{ status: "pendingDelete"; deleteAfter: number } | { status: "deleted" }> {
   const outcome = await adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
@@ -493,7 +494,7 @@ export async function restoreTeam(uid: string, teamId: string): Promise<{ status
  * 시간이 지나서 생기는 일을 처리한다 (팀 화면에 들어올 때 호출, 여러 번 불러도 결과가 같다).
  * 지금은 팀 삭제 유예 만료만 처리한다.
  */
-export async function syncTeam(uid: string, teamId: string, now = Date.now()): Promise<{ status: "active" | "pendingDelete" | "deleted" }> {
+export async function syncTeam(uid: string, teamId: string, now = serverNow()): Promise<{ status: "active" | "pendingDelete" | "deleted" }> {
   const { team } = await requireMember(teamId, uid);
   if (team.status === "pendingDelete" && team.deleteAfter !== null && now >= team.deleteAfter) {
     await deleteTeamNow(teamId);
@@ -505,8 +506,9 @@ export async function syncTeam(uid: string, teamId: string, now = Date.now()): P
 
 /* ── #13 계정 삭제 ─────────────────────────────────── */
 
-export async function deleteAccount(uid: string, authTimeMs: number, now = Date.now()): Promise<{ deleted: true }> {
-  if (now - authTimeMs > RECENT_LOGIN_MS) throw apiError("RECENT_LOGIN_REQUIRED");
+export async function deleteAccount(uid: string, authTimeMs: number, now = serverNow()): Promise<{ deleted: true }> {
+  // 로그인 시각(토큰)은 실제 시계라 실제 지금과 비교한다 (시연 시계 MOYEO_DEMO_NOW와 섞지 않음)
+  if (Date.now() - authTimeMs > RECENT_LOGIN_MS) throw apiError("RECENT_LOGIN_REQUIRED");
   const db = adminDb();
 
   // 1) 참여 중인 팀마다 나가기 (팀장이면 자동 위임). 혼자인 팀은 바로 삭제

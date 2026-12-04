@@ -24,6 +24,7 @@ import { DecisionList } from "./DecisionList";
 import { useMeetingsList } from "./MeetingsShell";
 import { NotesEditor } from "./NotesEditor";
 import styles from "./Meetings.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 /** 회의를 고르지 않았을 때 (meetings/page.tsx) */
 export function MeetingDetailEmpty() {
@@ -225,7 +226,7 @@ function MeetingEditForm({ meeting, now, onDone }: { meeting: Meeting; now: numb
           setErrors(r.errors);
           return;
         }
-        if (!started && r.value.heldAt !== meeting.heldAt && r.value.heldAt <= Date.now()) {
+        if (!started && r.value.heldAt !== meeting.heldAt && r.value.heldAt <= nowMs()) {
           setErrors({ startTime: "시각은 지금보다 뒤로만 옮길 수 있어요." });
           return;
         }

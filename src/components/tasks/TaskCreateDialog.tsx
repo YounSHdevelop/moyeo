@@ -13,6 +13,7 @@ import { DESCRIPTION_MAX, TASK_LIMIT, TITLE_MAX, initialTaskForm, orderAt, taskF
 import { useTeam } from "@/hooks/useTeam";
 import { useTasksBoard } from "./TasksContext";
 import styles from "./Tasks.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 export interface TaskCreateDialogProps {
   open: boolean;
@@ -55,7 +56,7 @@ function TaskCreateForm({ initialTitle, onClose, onCreated }: Omit<TaskCreateDia
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const todayKey = kstDateKey(Date.now());
+    const todayKey = kstDateKey(nowMs());
     const verdict = taskFormVerdict(state, todayKey);
     dispatch({ type: "VALIDATE", todayKey });
     if (verdict === "invalid") {

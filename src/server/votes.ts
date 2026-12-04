@@ -24,6 +24,7 @@ import {
   type Decision,
 } from "@/domain/vote";
 import { adminDb } from "./admin";
+import { serverNow } from "./clock";
 import { assertTeamActive, requireMember } from "./auth";
 import { applyKickVoteResult } from "./cases";
 import { readDoc, ts } from "./docs";
@@ -185,7 +186,7 @@ export async function closeVoteTx(tx: Transaction, teamId: string, voteId: strin
 
 /* ── #14 투표 만들기 ───────────────────────────────── */
 
-export async function createVote(uid: Uid, teamId: string, body: CreateVoteBody, now = Date.now()): Promise<{ voteId: string }> {
+export async function createVote(uid: Uid, teamId: string, body: CreateVoteBody, now = serverNow()): Promise<{ voteId: string }> {
   if (!isValidClosesAt(now, body.closesAt)) {
     throw validationError({ closesAt: "마감은 1시간 뒤부터 14일 뒤까지 고를 수 있어요." });
   }
@@ -256,7 +257,7 @@ export async function castBallot(
   teamId: string,
   voteId: string,
   optionIds: string[],
-  now = Date.now(),
+  now = serverNow(),
 ): Promise<{ voteId: string; optionIds: string[]; autoClosed: boolean }> {
   return adminDb().runTransaction(async (tx) => {
     // 읽기 ──
@@ -302,7 +303,7 @@ export async function castBallot(
 
 /* ── #16 후보 추가 ─────────────────────────────────── */
 
-export async function addOption(uid: Uid, teamId: string, voteId: string, body: AddOptionBody, now = Date.now()): Promise<{ optionId: string }> {
+export async function addOption(uid: Uid, teamId: string, voteId: string, body: AddOptionBody, now = serverNow()): Promise<{ optionId: string }> {
   return adminDb().runTransaction(async (tx) => {
     // 읽기 ──
     await requireMember(teamId, uid, tx);
@@ -333,7 +334,7 @@ export async function addOption(uid: Uid, teamId: string, voteId: string, body: 
 
 /* ── #17 마감 (API) ────────────────────────────────── */
 
-export async function closeVote(uid: Uid, teamId: string, voteId: string, now = Date.now()): Promise<CloseResult> {
+export async function closeVote(uid: Uid, teamId: string, voteId: string, now = serverNow()): Promise<CloseResult> {
   return adminDb().runTransaction(async (tx) => {
     await requireMember(teamId, uid, tx);
     return closeVoteTx(tx, teamId, voteId, now);
@@ -342,7 +343,7 @@ export async function closeVote(uid: Uid, teamId: string, voteId: string, now = 
 
 /* ── #18 취소 ──────────────────────────────────────── */
 
-export async function cancelVote(uid: Uid, teamId: string, voteId: string, now = Date.now()): Promise<{ status: "cancelled" }> {
+export async function cancelVote(uid: Uid, teamId: string, voteId: string, now = serverNow()): Promise<{ status: "cancelled" }> {
   return adminDb().runTransaction(async (tx) => {
     // 읽기 ──
     await requireMember(teamId, uid, tx);
@@ -380,7 +381,7 @@ export interface SyncVotesResult {
  * 마감 시각이 지난 open 투표를 확정한다 (#12 팀 동기화에서 호출, 9.1 #4).
  * 각 투표를 자기 트랜잭션으로 처리하므로 여러 번 · 동시에 불러도 결과는 같다. 하나가 실패해도 나머지는 계속한다.
  */
-export async function syncVotes(teamId: string, now = Date.now()): Promise<SyncVotesResult> {
+export async function syncVotes(teamId: string, now = serverNow()): Promise<SyncVotesResult> {
   const snap = await votesOf(teamId).where("status", "==", "open").get();
   const due = snap.docs.filter((d) => {
     const closesAt = d.get("closesAt") as { toMillis?: () => number } | undefined;
@@ -410,7 +411,7 @@ export interface MemberLeftVotesResult {
  * - 추방 투표의 투표권자가 3명 미만이 되면 바로 마감(무효 → 사건 쪽에서 소멸 처리)
  * leaveTeam 트랜잭션이 끝난 뒤 부른다 (투표마다 따로 트랜잭션).
  */
-export async function onMemberLeftVotes(teamId: string, uid: Uid, now = Date.now()): Promise<MemberLeftVotesResult> {
+export async function onMemberLeftVotes(teamId: string, uid: Uid, now = serverNow()): Promise<MemberLeftVotesResult> {
   const snap = await votesOf(teamId).where("eligibleUids", "array-contains", uid).get();
   const out: MemberLeftVotesResult = { updated: [], closed: [] };
   for (const doc of snap.docs) {

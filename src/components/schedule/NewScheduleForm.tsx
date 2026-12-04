@@ -12,10 +12,11 @@ import { useOnline } from "@/hooks/useOnline";
 import { useTeam } from "@/hooks/useTeam";
 import { createSchedule } from "@/services/scheduleService";
 import styles from "./NewScheduleForm.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 /** 입력 기한: 첫날 전날 밤 (이미 지났으면 오늘 밤, 마지막 날 밤을 넘지 않게) */
 function deadlineFor(firstDay: number, lastDay: number): number {
-  return Math.min(endOfKstDay(lastDay), Math.max(endOfKstDay(firstDay - DAY), endOfKstDay(Date.now())));
+  return Math.min(endOfKstDay(lastDay), Math.max(endOfKstDay(firstDay - DAY), endOfKstDay(nowMs())));
 }
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
@@ -27,7 +28,7 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
   const online = useOnline();
   const id = useId();
   const [title, setTitle] = useState("");
-  const [start, setStart] = useState(() => kstDateKey(Date.now() + DAY));
+  const [start, setStart] = useState(() => kstDateKey(nowMs() + DAY));
   const [startHour, setStartHour] = useState(9);
   const [endHour, setEndHour] = useState(21);
   const [errors, setErrors] = useState<Record<string, string>>({});

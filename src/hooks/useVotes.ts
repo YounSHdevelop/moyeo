@@ -13,6 +13,7 @@ import { castBallot, closeVote } from "@/services/voteApi";
 import { useAuth } from "./useAuth";
 import { useCollection, type SubscriptionStatus } from "./useCollection";
 import { useDoc } from "./useDoc";
+import { nowMs } from "@/lib/serverClock";
 
 export interface VotesState {
   /** 팀의 모든 투표 (결선 · 추방 포함) */
@@ -77,7 +78,7 @@ export function useAutoFinalize(teamId: string, votes: readonly Vote[]): void {
   const asked = useRef(new Set<string>());
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    const now = Date.now();
+    const now = nowMs();
     const open = votes.filter((v) => v.status === "open");
     for (const v of open) {
       if (v.closesAt <= now && !asked.current.has(v.id)) {

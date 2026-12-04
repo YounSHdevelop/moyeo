@@ -16,6 +16,7 @@ import { CaseHistoryTable, memberStatusText } from "./ReportParts";
 import { REPORT_FOOTNOTE } from "./ReportView";
 import { useReportData } from "./useReportData";
 import styles from "./Report.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
 export const PRINT_DISCLAIMER = "이 문서는 모여의 기록을 그대로 출력한 것이며 평가 점수가 아닙니다";
@@ -30,7 +31,7 @@ export function PrintView() {
 
   useEffect(() => {
     document.title = `팀 활동 기록 · ${team.name}`;
-    const before = () => setPrintedAt(Date.now());
+    const before = () => setPrintedAt(nowMs());
     window.addEventListener("beforeprint", before);
     return () => window.removeEventListener("beforeprint", before);
   }, [team.name]);

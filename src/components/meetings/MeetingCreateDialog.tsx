@@ -15,6 +15,7 @@ import { getClientDb } from "@/lib/firebase/client";
 import { createMeeting } from "@/services/meetingService";
 import { writeErrorHint } from "@/services/taskService";
 import styles from "./Meetings.module.css";
+import { nowMs } from "@/lib/serverClock";
 
 type Errors = Partial<Record<keyof MeetingFormInput, string>>;
 
@@ -32,7 +33,7 @@ function MeetingCreateForm({ onClose, nextTitle }: { onClose: () => void; nextTi
   const { user } = useAuth();
   const router = useRouter();
   const toast = useToast();
-  const [form, setForm] = useState<MeetingFormInput>(() => ({ title: nextTitle, date: kstDateKey(Date.now()), startTime: "16:00", endTime: "17:00", place: "" }));
+  const [form, setForm] = useState<MeetingFormInput>(() => ({ title: nextTitle, date: kstDateKey(nowMs()), startTime: "16:00", endTime: "17:00", place: "" }));
   const [errors, setErrors] = useState<Errors>({});
 
   const set = (k: keyof MeetingFormInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));

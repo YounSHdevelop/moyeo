@@ -5,6 +5,7 @@ import "server-only";
 // 각 모듈은 src/server/seed/<이름>.ts 에 `export async function seed(ctx: SeedContext)`를 두면 된다.
 // 아직 없는 모듈은 건너뛴다.
 import { adminDb } from "../admin";
+import { serverNow } from "../clock";
 import { TEAM_ID, UID, kst, type SeedContext, type SeedModule } from "./context";
 import { seed as seedTeams } from "./team";
 import { seedUsers } from "./users";
@@ -29,7 +30,7 @@ export interface SeedResult {
   modules: Record<string, Record<string, number> | "skipped" | "done">;
 }
 
-export async function runSeed(now = Date.now()): Promise<SeedResult> {
+export async function runSeed(now = serverNow()): Promise<SeedResult> {
   const db = adminDb();
   const ctx: SeedContext = { db, now, uid: UID, teamId: TEAM_ID, kst };
 

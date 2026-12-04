@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { linkKindFromUrl, type LinkInput } from "@/domain/task";
 import type { LinkAttachment, LogType, Ms, Task, TaskStatus, Uid } from "@/domain/types";
+import { nowMs } from "@/lib/serverClock";
 
 /** 누가 어느 팀에서 하는가 */
 export interface TaskActor {
@@ -237,7 +238,7 @@ export function addLink(db: Firestore, actor: TaskActor, task: Pick<Task, "id" |
     title: input.title.trim(),
     kind: linkKindFromUrl(input.url),
     addedBy: actor.uid,
-    addedAt: Date.now(), // 배열 안에는 serverTimestamp를 쓸 수 없다
+    addedAt: nowMs(), // 배열 안에는 serverTimestamp를 쓸 수 없다
   };
   const links = [...task.links.map(linkToFirestore), linkToFirestore(link)];
   return commitWithLog(db, actor, task, { links }, "task.link_add", { title: link.title.slice(0, 60), count: 1 });
