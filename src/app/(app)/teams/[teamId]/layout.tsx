@@ -3,6 +3,9 @@ import { Suspense, type ReactNode } from "react";
 import { TeamProvider } from "@/components/layout/TeamProvider";
 import { TeamShell, TeamShellSkeleton } from "@/components/layout/TeamShell";
 
+// 팀 데이터는 브라우저에서 실시간 구독으로 받는다 (앱 영역 layout과 같은 이유)
+export const instant = false;
+
 export default function TeamLayout({ children, params }: LayoutProps<"/teams/[teamId]">) {
   return (
     <Suspense fallback={<TeamShellSkeleton />}>

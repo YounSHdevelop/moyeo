@@ -72,6 +72,12 @@
   background: var(--color-border);
 }
 
+.testSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .testList {
   list-style: none;
   display: grid;

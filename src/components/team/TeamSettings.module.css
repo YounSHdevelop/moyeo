@@ -45,6 +45,12 @@
   color: var(--color-text-secondary);
 }
 
+/* 카드 안에서 설명 문장과 앞뒤 블록 사이 간격 */
+.dl + .note,
+.note + .inline {
+  margin-top: var(--space-4);
+}
+
 .linkBox {
   display: flex;
   align-items: center;

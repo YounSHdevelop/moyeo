@@ -3,6 +3,18 @@
   min-height: 100vh;
 }
 
+/* 사이드바는 sticky(높이 100vh)라 본문이 길면 아래쪽 배경이 비어 보인다 → 같은 폭의 흰 띠를 배경에 깐다 */
+@media (min-width: 1024px) {
+  .shell {
+    background-image: linear-gradient(
+      to right,
+      var(--color-surface) calc(var(--sidebar-width) - 1px),
+      var(--color-border) calc(var(--sidebar-width) - 1px) var(--sidebar-width),
+      transparent var(--sidebar-width)
+    );
+  }
+}
+
 .column {
   flex: 1;
   min-width: 0;

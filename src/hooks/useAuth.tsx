@@ -27,6 +27,8 @@ export interface AuthState {
   /** 에뮬레이터 전용 테스트 계정 로그인 */
   signInWithTestAccount: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** 사용자가 직접 로그아웃했는지 (AuthGate가 로그인 화면 대신 첫 화면으로 보낸다) */
+  signedOutByUser: boolean;
   /** 계정 삭제 전 최근 로그인 확인: 구글 계정이면 팝업으로 다시 로그인. 할 수 없으면 false */
   reauthenticate: () => Promise<boolean>;
 }
@@ -42,12 +44,14 @@ function googleProvider() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
+  const [signedOutByUser, setSignedOutByUser] = useState(false);
 
   useEffect(() => {
     const auth = getClientAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setStatus(u ? "in" : "out");
+      if (u) setSignedOutByUser(false);
     });
     // 리다이렉트 로그인에서 돌아온 경우 결과를 처리한다 (오류는 조용히 무시: 로그인 화면에 그대로 머문다)
     getRedirectResult(auth).catch(() => undefined);
@@ -68,8 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await signInWithEmailAndPassword(getClientAuth(), email, password);
       },
       signOut: async () => {
+        setSignedOutByUser(true);
         await fbSignOut(getClientAuth());
       },
+      signedOutByUser,
       reauthenticate: async () => {
         const current = getClientAuth().currentUser;
         if (!current || !current.providerData.some((p) => p.providerId === "google.com")) return false;
@@ -77,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return true;
       },
     }),
-    [user, status],
+    [user, status, signedOutByUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

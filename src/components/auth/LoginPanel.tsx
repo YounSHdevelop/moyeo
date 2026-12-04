@@ -101,7 +101,7 @@ export function LoginPanel() {
       <p className={styles.info}>가입 시 저장되는 정보: 구글 계정 식별값, 팀에서 쓸 닉네임. 이메일은 팀원에게 보이지 않아요.</p>
 
       {USE_EMULATORS ? (
-        <section aria-labelledby="test-accounts">
+        <section aria-labelledby="test-accounts" className={styles.testSection}>
           <p className={styles.divider} id="test-accounts">
             테스트 계정으로 로그인 (에뮬레이터 전용)
           </p>
