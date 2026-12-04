@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { MyCasesCard } from "@/components/case/MyCasesCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyTeams } from "@/hooks/useMyTeams";
 import { ApiError } from "@/services/apiClient";
@@ -111,6 +112,8 @@ export function AccountView() {
           </ul>
         )}
       </Card>
+
+      <MyCasesCard />
 
       <Card aria-labelledby="account-actions">
         <CardHeader id="account-actions" title="로그아웃" />

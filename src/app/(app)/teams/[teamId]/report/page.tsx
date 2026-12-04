@@ -1,11 +1,11 @@
-// 임시 자리 — 담당 에이전트가 이 파일을 실제 화면으로 바꾼다
+// 기여도 리포트 (4.4 화면 7) — 서버는 틀만, 내용은 실시간 구독(CSR)
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/layout/ComingSoon";
+import { ReportView } from "@/components/report/ReportView";
 
 export const metadata: Metadata = { title: "기여도 리포트" };
 
 export default function Page() {
-  return <ComingSoon title="기여도 리포트" />;
+  return <ReportView />;
 }
 
 // 로그인 확인 · 실시간 구독(브라우저)으로 그리는 화면 → 즉시 이동 검사 제외 (앱 영역 layout 참고)

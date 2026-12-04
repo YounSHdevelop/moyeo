@@ -483,4 +483,20 @@ export const meCaseResponse = z.object({
   case: caseSchema,
   teamName: z.string(),
   voteOutcome: z.string().nullable(),
+  /** (추가) 발의자 · 재청자 · 대상자의 팀 안 이름 — 나간 뒤에는 팀원 문서를 읽을 수 없어서 */
+  names: z.record(z.string(), z.string()).default({}),
+});
+/** (추가) GET /api/me/cases — 나에 대한 사건 목록 */
+export const myCasesResponse = z.object({
+  cases: z.array(
+    z.object({
+      caseId: z.string(),
+      teamId: z.string(),
+      teamName: z.string(),
+      status: z.enum(["proposed", "defense", "review", "voting", "passed", "rejected", "resolved", "withdrawn", "lapsed", "target_left"]),
+      proposedAt: ms,
+      closedAt: ms.nullable(),
+      member: z.boolean(),
+    }),
+  ),
 });

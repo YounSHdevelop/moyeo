@@ -1,0 +1,110 @@
+// 리포트 · 인쇄 화면이 함께 쓰는 조각: 사건 처리 내역 표, 나간 사람 표시
+import Link from "next/link";
+import { caseStatusLabel, currentDeadline, isCaseActive } from "@/domain/case";
+import { formatMonthDay, formatShortDateTime } from "@/domain/date";
+import type { ContributionRow } from "@/domain/report";
+import type { Case, Vote } from "@/domain/types";
+import styles from "./Report.module.css";
+
+/** "나감(11/30)" / "제외됨(12/1)" */
+export function memberStatusText(r: Pick<ContributionRow, "status" | "leftAt">): string {
+  const day = r.leftAt !== null ? `(${formatMonthDay(r.leftAt)})` : "";
+  return r.status === "removed" ? `제외됨${day}` : r.status === "left" ? `나감${day}` : "";
+}
+
+/** "소명 기간(기한 11/28 23:59)" / "부결(12/1 09:00)" */
+export function caseStateText(c: Case): string {
+  const label = caseStatusLabel(c.status);
+  if (isCaseActive(c.status)) {
+    const due = currentDeadline(c);
+    return due !== null ? `${label}(기한 ${formatShortDateTime(due)})` : label;
+  }
+  return c.closedAt !== null ? `${label}(${formatShortDateTime(c.closedAt)})` : label;
+}
+
+function voteText(c: Case, vote: Vote | null): string {
+  if (!c.voteId) return "열리지 않음";
+  if (!vote) return "기록 없음";
+  const n = `${vote.votedUids.length}/${vote.eligibleUids.length}명 참여`;
+  if (vote.status === "open") return `진행 중 · ${n}`;
+  if (vote.status === "cancelled") return "취소됨";
+  const r = vote.result?.outcome;
+  return `${r === "passed" ? "가결" : r === "rejected" ? "부결" : "무효"} · ${n}`;
+}
+
+export function CaseHistoryTable({
+  cases,
+  nameOf,
+  voteById,
+  teamId,
+  print = false,
+}: {
+  cases: readonly Case[];
+  nameOf: (uid: string | null) => string;
+  voteById: (id: string | null) => Vote | null;
+  teamId?: string;
+  print?: boolean;
+}) {
+  return (
+    <div className={styles.tableScroll}>
+      <table className={[styles.table, styles.caseTable, print ? styles.printTable : ""].join(" ")}>
+        <thead>
+          <tr>
+            <th scope="col">번호</th>
+            <th scope="col">대상</th>
+            <th scope="col">발의</th>
+            <th scope="col">재청</th>
+            <th scope="col">상태</th>
+            <th scope="col">소명</th>
+            <th scope="col">추방 투표</th>
+            {!print ? (
+              <th scope="col">
+                <span className="sr-only">사건 화면</span>
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {cases.map((c, i) => (
+            <tr key={c.id}>
+              <td className={styles.num}>{i + 1}</td>
+              <th scope="row">{c.targetNickname}</th>
+              <td>
+                {nameOf(c.proposerUid)} <span className={styles.dateLine}>{formatShortDateTime(c.proposedAt)}</span>
+              </td>
+              <td>
+                {c.seconderUid && c.defenseStartedAt !== null ? (
+                  <>
+                    {nameOf(c.seconderUid)} <span className={styles.dateLine}>{formatShortDateTime(c.defenseStartedAt)}</span>
+                  </>
+                ) : (
+                  "없음"
+                )}
+              </td>
+              <td className={styles.strong}>{caseStateText(c)}</td>
+              <td>
+                {c.defense ? (
+                  print ? (
+                    c.defense.body
+                  ) : (
+                    <>
+                      있음 <span className={styles.dateLine}>{formatShortDateTime(c.defense.updatedAt)}</span>
+                    </>
+                  )
+                ) : (
+                  "없음"
+                )}
+              </td>
+              <td>{voteText(c, voteById(c.voteId))}</td>
+              {!print && teamId ? (
+                <td>
+                  <Link href={`/teams/${teamId}/cases/${c.id}`}>사건 보기</Link>
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
