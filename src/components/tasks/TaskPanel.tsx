@@ -1,0 +1,526 @@
+"use client";
+
+// 할 일 상세 패널 (C5, 4.4 화면 3 오른쪽) — TaskPanelContainer (6.7).
+// tasks/[taskId]/page.tsx가 보드(layout)의 children 자리에 그린다. 주소를 직접 열어도 같은 화면(딥링크).
+import { Archive, ArchiveRestore, Check, CircleAlert, Copy, NotebookPen, Pencil, ShieldAlert, X } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
+import { dueAtFromDateKey, formatDate, kstDateKey } from "@/domain/date";
+import {
+  DECLINE_REASONS,
+  DESCRIPTION_MAX,
+  STATUS_LABEL,
+  TASK_STATUSES,
+  TITLE_MAX,
+  acceptanceText,
+  archiveBlockReason,
+  completeBlockReason,
+  dueBadge,
+  dueChangeError,
+  isAssignmentStale,
+  taskDescriptionField,
+  taskTitleField,
+} from "@/domain/task";
+import type { Member, Task } from "@/domain/types";
+import { useNow } from "@/hooks/useNow";
+import { useTeam } from "@/hooks/useTeam";
+import { TaskComments } from "./TaskComments";
+import { TaskHistory } from "./TaskHistory";
+import { TaskLinks } from "./TaskLinks";
+import { useTasksBoard } from "./TasksContext";
+import styles from "./Tasks.module.css";
+
+const ICON = { size: 18, strokeWidth: 1.75 } as const;
+
+/** 카드를 고르지 않았을 때 (tasks/page.tsx) */
+export function TaskPanelEmpty() {
+  return (
+    <div className={styles.panelEmpty}>
+      <EmptyState compact title="카드를 고르면 여기에 자세한 내용이 보여요" description="담당 · 마감 · 자료 링크 · 의견 · 기록을 한곳에서 볼 수 있어요." />
+    </div>
+  );
+}
+
+export function TaskPanel() {
+  const params = useParams<{ taskId: string }>();
+  const taskId = decodeURIComponent(params.taskId);
+  const { tasks, closePanel } = useTasksBoard();
+
+  // 이 패널에서 이미 본 카드인가 ("방금 삭제됐어요"와 "없는 할 일" 구분)
+  const task = tasks.all.find((t) => t.id === taskId);
+  const [seenId, setSeenId] = useState<string | null>(null);
+  if (task && seenId !== taskId) setSeenId(taskId);
+
+  if (tasks.status === "loading") {
+    return (
+      <div className={styles.panelInner} aria-busy="true">
+        <Skeleton count={2} width="70%" />
+        <Skeleton variant="card" height={180} />
+        <Skeleton count={4} />
+      </div>
+    );
+  }
+  if (!task) {
+    const vanished = seenId === taskId;
+    return (
+      <div className={styles.panelEmpty}>
+        <EmptyState
+          compact
+          icon={<CircleAlert {...ICON} />}
+          title={vanished ? "방금 삭제됐어요" : "지워졌거나 없는 할 일이에요"}
+          description={vanished ? "다른 사람이 이 카드를 지웠어요." : "주소를 다시 확인하거나 보드에서 카드를 골라 주세요."}
+          action={
+            <Button variant="secondary" size="sm" onClick={closePanel}>
+              패널 닫기
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+  return <TaskDetail key={task.id} task={task} />;
+}
+
+function TaskDetail({ task }: { task: Task }) {
+  const { teamId, memberById, members } = useTeam();
+  const { actions, closePanel, moveToTop, announce } = useTasksBoard();
+  const toast = useToast();
+  const now = useNow();
+  const myUid = actions.uid;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const assignee = memberById(task.assigneeUid);
+
+  // 열리면 제목으로 포커스 ("담당 바꾸기"로 왔으면 담당 선택 상자로)
+  useEffect(() => {
+    if (window.location.hash === "#assignee") {
+      document.getElementById("task-assignee-select")?.focus();
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    } else {
+      headingRef.current?.focus();
+    }
+  }, []);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    e.preventDefault();
+    closePanel();
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/teams/${teamId}/tasks/${task.id}`);
+      toast.success("링크를 복사했어요. 단톡에 붙여넣어 보세요.");
+    } catch {
+      toast.error("복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.");
+    }
+  };
+
+  const [editing, setEditing] = useState(false);
+  const archived = task.archived;
+  const archiveBlock = myUid ? archiveBlockReason(task, myUid) : "로그인이 필요해요";
+
+  return (
+    <div className={styles.panelInner} onKeyDown={onKeyDown}>
+      <div className={styles.panelHead}>
+        <h2 className={styles.panelTitle} ref={headingRef} tabIndex={-1}>
+          {task.title}
+        </h2>
+        <div className={styles.panelHeadActions}>
+          <Button variant="ghost" size="sm" iconOnly aria-label="이 할 일 링크 복사" icon={<Copy {...ICON} aria-hidden="true" />} onClick={copyLink} />
+          <Button variant="ghost" size="sm" iconOnly aria-label="패널 닫기" icon={<X {...ICON} aria-hidden="true" />} onClick={closePanel} />
+        </div>
+      </div>
+
+      {archived ? (
+        <div className={styles.notice}>
+          <Archive size={16} strokeWidth={1.75} aria-hidden="true" />
+          <p>보관된 할 일이에요. 보드에는 보이지 않아요.</p>
+          {myUid && (task.createdBy === myUid || task.assigneeUid === myUid) ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<ArchiveRestore size={16} strokeWidth={1.75} aria-hidden="true" />}
+              onClick={() => void actions.restore(task).then((ok) => ok && announce(`"${task.title}"을(를) 보드로 꺼냈어요.`))}
+            >
+              꺼내기
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {task.caseLock ? (
+        <div className={[styles.notice, styles.noticeWarning].join(" ")}>
+          <ShieldAlert size={16} strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <p className={styles.noticeTitle}>경고 사건의 근거가 된 카드예요</p>
+            <p>사건이 끝날 때까지 담당을 바꾸거나 보관할 수 없어요. 완료하려면 결과물 링크를 하나 이상 올려 주세요.</p>
+            <Link href={`/teams/${teamId}/cases/${task.caseLock}`} className={styles.inlineLink}>
+              사건 보기
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {editing ? (
+        <EditForm task={task} onDone={() => setEditing(false)} />
+      ) : (
+        <>
+          <dl className={styles.fields}>
+            <dt>담당</dt>
+            <dd>
+              <AssigneeField task={task} assignee={assignee} members={members} myUid={myUid} now={now} disabled={archived} />
+            </dd>
+            <dt>마감</dt>
+            <dd>
+              <DueField task={task} myUid={myUid} now={now} disabled={archived} />
+            </dd>
+            <dt id="task-status-label">상태</dt>
+            <dd>
+              <StatusField task={task} disabled={archived} onChange={(to) => moveToTop(task.id, to)} />
+            </dd>
+            {task.sourceMeetingId ? (
+              <>
+                <dt>출처</dt>
+                <dd>
+                  <Link href={`/teams/${teamId}/meetings/${task.sourceMeetingId}`} className={styles.inlineLink}>
+                    <NotebookPen size={14} strokeWidth={1.75} aria-hidden="true" />
+                    회의 결정 사항에서 만든 일 · 회의록 보기
+                  </Link>
+                </dd>
+              </>
+            ) : null}
+          </dl>
+
+          <section className={styles.section} aria-labelledby="task-desc-h">
+            <div className={styles.sectionHead}>
+              <h3 id="task-desc-h">설명</h3>
+              {!archived ? (
+                <Button variant="ghost" size="sm" icon={<Pencil size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setEditing(true)}>
+                  제목 · 설명 고치기
+                </Button>
+              ) : null}
+            </div>
+            {task.description ? <p className={styles.description}>{task.description}</p> : <p className={styles.muted}>설명이 없어요.</p>}
+          </section>
+        </>
+      )}
+
+      <TaskLinks task={task} disabled={archived} />
+      <TaskComments task={task} disabled={archived} />
+      <TaskHistory task={task} />
+
+      {!archived ? (
+        <div className={styles.panelFooter}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Archive size={16} strokeWidth={1.75} aria-hidden="true" />}
+            disabled={archiveBlock !== null}
+            aria-describedby={archiveBlock ? "archive-block" : undefined}
+            onClick={() => {
+              void actions.archive(task).then((ok) => ok && announce(`"${task.title}"을(를) 보관했어요. 보관함에서 다시 꺼낼 수 있어요.`));
+              closePanel();
+            }}
+          >
+            보관
+          </Button>
+          {archiveBlock ? (
+            <p id="archive-block" className={styles.muted}>
+              {archiveBlock}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── 담당 · 수락 · 거절 (C3) ──────────────────────────── */
+
+function AssigneeField({
+  task,
+  assignee,
+  members,
+  myUid,
+  now,
+  disabled,
+}: {
+  task: Task;
+  assignee: Member | undefined;
+  members: Member[];
+  myUid: string | null;
+  now: number;
+  disabled: boolean;
+}) {
+  const { actions, announce } = useTasksBoard();
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState<string>(DECLINE_REASONS[0]);
+  const mineToAnswer = task.acceptance === "pending" && task.assigneeUid === myUid;
+  const locked = task.caseLock !== null;
+
+  return (
+    <div className={styles.fieldStack}>
+      <div className={styles.assigneeRow}>
+        {assignee ? (
+          <>
+            <Avatar name={assignee.nickname} colorIndex={assignee.colorIndex} size={24} inactive={assignee.status !== "active"} />
+            <span className={styles.strong}>
+              {assignee.nickname}
+              {assignee.status !== "active" ? " (나감)" : ""}
+            </span>
+            {task.acceptance === "pending" ? (
+              <StatusBadge kind="pending">수락 대기</StatusBadge>
+            ) : (
+              <span className={styles.muted}>({acceptanceText(task)})</span>
+            )}
+          </>
+        ) : (
+          <span className={styles.muted}>담당 없음</span>
+        )}
+      </div>
+      {task.acceptance === "pending" && isAssignmentStale(task, now) ? (
+        <p className={styles.muted}>배정한 지 72시간이 지나도록 응답이 없어요.</p>
+      ) : null}
+
+      {mineToAnswer && !disabled ? (
+        declining ? (
+          <fieldset className={styles.declineBox}>
+            <legend>거절하는 이유</legend>
+            {DECLINE_REASONS.map((r) => (
+              <label key={r} className={styles.radioRow}>
+                <input type="radio" name={`decline-${task.id}`} value={r} checked={reason === r} onChange={() => setReason(r)} />
+                {r}
+              </label>
+            ))}
+            <div className={styles.confirmActions}>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  setDeclining(false);
+                  void actions.decline(task, reason).then((ok) => ok && announce("배정을 거절했어요. 담당자 없음으로 바뀌었어요."));
+                }}
+              >
+                거절하기
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setDeclining(false)}>
+                취소
+              </Button>
+            </div>
+          </fieldset>
+        ) : (
+          <div className={styles.confirmActions}>
+            <Button
+              size="sm"
+              icon={<Check size={16} strokeWidth={1.75} aria-hidden="true" />}
+              onClick={() => void actions.accept(task).then((ok) => ok && announce("배정을 수락했어요."))}
+            >
+              수락
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setDeclining(true)}>
+              거절
+            </Button>
+          </div>
+        )
+      ) : null}
+
+      {!disabled ? (
+        <div className={styles.inlineField}>
+          <label htmlFor="task-assignee-select" className={styles.subLabel}>
+            담당 바꾸기
+          </label>
+          <select
+            id="task-assignee-select"
+            className={styles.select}
+            value={task.assigneeUid ?? ""}
+            disabled={locked}
+            aria-describedby={locked ? "assignee-locked" : undefined}
+            onChange={(e) => {
+              const to = e.target.value || null;
+              void actions.assign(task, to).then((ok) => {
+                if (!ok) return;
+                if (to === null) announce("담당을 비웠어요.");
+                else if (to === myUid) announce("내가 맡았어요.");
+                else announce(`${members.find((m) => m.uid === to)?.nickname ?? ""}님에게 배정했어요. 수락을 기다려요.`);
+              });
+            }}
+          >
+            <option value="">담당 없음</option>
+            {members.map((m) => (
+              <option key={m.uid} value={m.uid}>
+                {m.uid === myUid ? `${m.nickname} (나)` : m.nickname}
+              </option>
+            ))}
+          </select>
+          {locked ? (
+            <p id="assignee-locked" className={styles.muted}>
+              경고 근거 카드라 담당을 바꿀 수 없어요.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── 마감 (C4) ────────────────────────────────────────── */
+
+function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | null; now: number; disabled: boolean }) {
+  const { actions, announce } = useTasksBoard();
+  const current = task.dueAt === null ? "" : kstDateKey(task.dueAt);
+  const [draft, setDraft] = useState(current);
+  const [base, setBase] = useState(current);
+  if (current !== base) {
+    // 다른 사람이 바꾸면 입력칸도 맞춘다
+    setBase(current);
+    setDraft(current);
+  }
+  const badge = dueBadge(task, now);
+  const nextDue = draft ? dueAtFromDateKey(draft) : null;
+  const error = myUid ? dueChangeError(task, nextDue, myUid) : null;
+  const dirty = draft !== current;
+
+  return (
+    <div className={styles.fieldStack}>
+      <div className={styles.assigneeRow}>
+        {task.dueAt !== null ? <span className={styles.strong}>{formatDate(task.dueAt)}</span> : <span className={styles.muted}>마감 없음</span>}
+        {badge ? <StatusBadge kind={badge.tone === "overdue" ? "overdue" : badge.tone === "soon" ? "soon" : "neutral"}>{badge.label}</StatusBadge> : null}
+      </div>
+      {!disabled ? (
+        <form
+          className={styles.inlineField}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (error || !dirty) return;
+            void actions.setDue(task, nextDue).then((ok) => ok && announce(nextDue ? `마감을 ${formatDate(nextDue)}(으)로 바꿨어요.` : "마감을 없앴어요."));
+          }}
+        >
+          <label htmlFor="task-due-input" className={styles.subLabel}>
+            마감 바꾸기
+          </label>
+          <div className={styles.inlineRow}>
+            <input
+              id="task-due-input"
+              type="date"
+              className={styles.select}
+              value={draft}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "task-due-error" : "task-due-help"}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            {dirty ? (
+              <>
+                <Button type="submit" size="sm" disabled={error !== null}>
+                  저장
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setDraft(current)}>
+                  취소
+                </Button>
+              </>
+            ) : null}
+          </div>
+          {error ? (
+            <p id="task-due-error" className={styles.fieldError} role="alert">
+              {error}
+            </p>
+          ) : (
+            <p id="task-due-help" className={styles.muted}>
+              그날 23:59까지예요. 남의 카드 마감은 늦추기만 할 수 있어요.
+            </p>
+          )}
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── 상태 (구분 버튼 = 라디오) ─────────────────────────── */
+
+function StatusField({ task, disabled, onChange }: { task: Task; disabled: boolean; onChange: (to: Task["status"]) => void }) {
+  const block = completeBlockReason(task);
+  return (
+    <div className={styles.fieldStack}>
+      <div className={styles.segmented} role="radiogroup" aria-labelledby="task-status-label">
+        {TASK_STATUSES.map((s) => {
+          const off = disabled || (s === "done" && task.status !== "done" && block !== null);
+          return (
+            <label key={s} className={[styles.segment, task.status === s ? styles.segmentOn : "", off ? styles.segmentOff : ""].join(" ")}>
+              <input
+                type="radio"
+                name={`status-${task.id}`}
+                value={s}
+                checked={task.status === s}
+                disabled={off}
+                onChange={() => onChange(s)}
+                className={styles.segmentInput}
+              />
+              {STATUS_LABEL[s]}
+            </label>
+          );
+        })}
+      </div>
+      {block && task.status !== "done" ? <p className={styles.muted}>{block}</p> : null}
+    </div>
+  );
+}
+
+/* ── 제목 · 설명 고치기 ──────────────────────────────── */
+
+function EditForm({ task, onDone }: { task: Task; onDone: () => void }) {
+  const { actions } = useTasksBoard();
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description);
+  const [errors, setErrors] = useState<{ title?: string; description?: string }>({});
+  return (
+    <form
+      className={styles.form}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        const t = taskTitleField.safeParse(title);
+        const d = taskDescriptionField.safeParse(description);
+        const next = { title: t.success ? undefined : t.error.issues[0]?.message, description: d.success ? undefined : d.error.issues[0]?.message };
+        setErrors(next);
+        if (next.title || next.description) {
+          document.getElementById(next.title ? "edit-task-title" : "edit-task-desc")?.focus();
+          return;
+        }
+        void actions.edit(task, { title, description });
+        onDone();
+      }}
+    >
+      <TextField id="edit-task-title" label="제목" value={title} maxLength={TITLE_MAX} showCount error={errors.title} onChange={(e) => setTitle(e.target.value)} />
+      <TextField
+        id="edit-task-desc"
+        multiline
+        rows={4}
+        label="설명"
+        optional
+        value={description}
+        maxLength={DESCRIPTION_MAX}
+        showCount
+        error={errors.description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      <div className={styles.formFooter}>
+        <Button variant="secondary" size="sm" onClick={onDone}>
+          취소
+        </Button>
+        <Button type="submit" size="sm">
+          저장
+        </Button>
+      </div>
+    </form>
+  );
+}
+
