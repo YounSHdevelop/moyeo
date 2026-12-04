@@ -36,10 +36,20 @@ export function adminApp(): App {
   return app;
 }
 
+// 개발 서버에서는 화면 · Route Handler마다 이 모듈이 따로 묶여 `db` 변수가 여러 벌일 수 있지만,
+// getFirestore(app)은 같은 객체를 돌려준다 → settings()는 프로세스에서 한 번만 (두 번 부르면 오류)
+const settingsDone = new WeakSet<Firestore>();
+const shared = globalThis as typeof globalThis & { __moyeoFirestoreSettings?: WeakSet<Firestore> };
+
 export function adminDb(): Firestore {
   if (!db) {
-    db = getFirestore(adminApp());
-    db.settings({ ignoreUndefinedProperties: true });
+    const instance = getFirestore(adminApp());
+    const done = (shared.__moyeoFirestoreSettings ??= settingsDone);
+    if (!done.has(instance)) {
+      instance.settings({ ignoreUndefinedProperties: true });
+      done.add(instance);
+    }
+    db = instance;
   }
   return db;
 }
