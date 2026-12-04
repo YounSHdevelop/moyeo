@@ -13,7 +13,9 @@ import {
   caseTransition,
   checkProposal,
   computeEvidence,
+  conflictMessage,
   createCase,
+  evidenceConflictUntil,
   evidenceTaskIds,
   isCaseActive,
   makeKickVote,
@@ -33,7 +35,7 @@ import { normalizeTimestamps } from "@/lib/normalize";
 import { adminAuth, adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
 import { assertHashReady, emailHash } from "./hash";
-import { readDoc, readTeam, snapToData, toFirestore, ts } from "./docs";
+import { readDoc, readTeam, toFirestore, ts } from "./docs";
 import { apiError, validationError, type ErrorCode } from "./http";
 import { notify } from "./inbox";
 import { appendLog } from "./logs";
@@ -441,21 +443,28 @@ function syncedView(cases: Case[], team: Team, tasks: Task[], votes: Vote[], now
   });
 }
 
+/** 근거 문구에 쓸 팀 안 이름 ("이의 합의로 완료 취소(서준·하은, 12/3)") — 나간 사람도 당시 이름으로 */
+function nameOfMembers(members: readonly Pick<Member, "uid" | "nickname">[]): (uid: Uid) => string {
+  return (uid) => members.find((m) => m.uid === uid)?.nickname ?? "나간 팀원";
+}
+
 export async function checkEligibility(uid: string, teamId: string, targetUid: string, now: Ms): Promise<Eligibility> {
   const { team, teamRef } = await requireMember(teamId, uid);
   if (!team.memberUids.includes(targetUid)) throw apiError("NOT_FOUND");
-  const [casesSnap, tasksSnap, meetingsSnap, votesSnap] = await Promise.all([
+  const [casesSnap, tasksSnap, meetingsSnap, votesSnap, membersSnap] = await Promise.all([
     casesOf(teamRef).get(),
     teamRef.collection("tasks").get(),
     teamRef.collection("meetings").get(),
     teamRef.collection("votes").get(),
+    teamRef.collection("members").get(),
   ]);
   const tasks = parseTasksLenient(tasksSnap);
   const votes = parseDocs(votesSnap, voteSchema);
   const cases = syncedView(parseDocs(casesSnap, caseSchema), team, tasks, votes, now);
   const meetings = parseMeetingsLenient(meetingsSnap);
-  const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, targetUid), now, targetUid);
-  const check = checkProposal({ now, proposerUid: uid, targetUid, team, cases, evidence });
+  const nameOf = nameOfMembers(parseDocs(membersSnap, memberSchema));
+  const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, targetUid), now, targetUid, nameOf);
+  const check = checkProposal({ now, proposerUid: uid, targetUid, team, cases, evidence, tasks });
   if (check.reasonCode === "NOT_FOUND") throw apiError("NOT_FOUND");
   return {
     allowed: check.allowed,
@@ -483,6 +492,7 @@ const BLOCK_ERROR: Record<ProposalBlock, ErrorCode> = {
   CASE_COOLDOWN: "CASE_COOLDOWN",
   CASE_TOO_LATE: "CASE_TOO_LATE",
   CASE_NO_EVIDENCE: "CASE_NO_EVIDENCE",
+  CASE_CONFLICT: "FORBIDDEN",
 };
 
 export async function proposeCase(
@@ -496,16 +506,17 @@ export async function proposeCase(
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireMember(teamId, uid, tx);
     const cases = parseDocs(await tx.get(casesOf(teamRef)), caseSchema);
-    const targetSnap = await tx.get(teamRef.collection("members").doc(body.targetUid));
-    const target = targetSnap.exists ? snapToData(targetSnap, memberSchema) : null;
+    const members = parseDocs(await tx.get(teamRef.collection("members")), memberSchema);
+    const target = members.find((m) => m.uid === body.targetUid) ?? null;
     const tasks = await targetTasksWithHandover(tx, teamRef, body.targetUid);
     const meetings = parseMeetingsLenient(await tx.get(teamRef.collection("meetings")));
     // 한 팀 1건: 팀 문서의 activeCaseId로 동시 발의를 트랜잭션 충돌로 막는다 (보안 리뷰 L2)
     const activeId = team.activeCaseId ?? null;
     if (activeId && cases.some((x) => x.id === activeId && isCaseActive(x.status))) throw apiError("CASE_ACTIVE_EXISTS");
 
-    const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, body.targetUid), now, body.targetUid);
-    const check = checkProposal({ now, proposerUid: uid, targetUid: body.targetUid, team, cases, evidence });
+    const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, body.targetUid), now, body.targetUid, nameOfMembers(members));
+    // 근거 카드의 완료 취소에 참여한 사람은 14일 동안 발의 불가 (3차 확인 H1 · H2)
+    const check = checkProposal({ now, proposerUid: uid, targetUid: body.targetUid, team, cases, evidence, tasks });
     if (!check.allowed && check.reasonCode) {
       throw apiError(BLOCK_ERROR[check.reasonCode], proposalBlockMessage(check.reasonCode, check.availableAt));
     }
@@ -547,7 +558,10 @@ export async function secondCase(uid: string, teamId: string, caseId: string, no
     const meetings = parseMeetingsLenient(await tx.get(w.teamRef.collection("meetings")));
     const handed = parseTasksLenient(await tx.get(w.teamRef.collection("tasks").where("handover.uid", "==", w.c.targetUid)));
     const candidates = [...w.targetTasks, ...handed.filter((h) => !w.targetTasks.some((t) => t.id === h.id))];
-    const evidence = computeEvidence(candidates, meetings, usedEvidenceKeys(others, w.c.targetUid), now, w.c.targetUid);
+    const evidence = computeEvidence(candidates, meetings, usedEvidenceKeys(others, w.c.targetUid), now, w.c.targetUid, nameOfMembers(w.members));
+    // 근거 카드(미리보기 · 다시 계산한 것 모두)의 완료 취소에 참여한 사람은 14일 동안 재청 불가 (3차 확인 H1 · H2)
+    const conflict = evidenceConflictUntil(uid, [...w.c.evidence, ...evidence], [...candidates, ...w.evidenceTasks], now);
+    if (conflict !== null && w.c.status === "proposed") throw apiError("FORBIDDEN", conflictMessage(conflict));
     // 재청으로 잠글 근거 카드도 읽어 둔다 (새로 생긴 근거 카드 포함)
     const fresh = evidence.filter((e) => e.kind === "task_overdue" && !w.evidenceTasks.some((t) => t.id === e.refId));
     for (const e of fresh) {

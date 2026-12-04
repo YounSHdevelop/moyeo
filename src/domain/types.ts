@@ -129,6 +129,40 @@ export interface Task {
   dispute?: TaskDispute | null;
   /** 이미 근거가 될 만큼 기한을 넘긴 일을 팀장이 넘겨받거나 대신 완료했을 때 원래 담당 — 근거는 그대로 남는다 (U1) */
   handover?: TaskHandover | null;
+  // ── 3차 확인 반영으로 추가 (서버만 씀) ──
+  /** 남(이의 합의 · 팀장)이 완료를 취소한 기록 — 근거 48시간 유예 · 근거 문구 (H1 · H2). 담당자가 직접 되돌리면 지운다 */
+  externalReopen?: TaskExternalReopen | null;
+  /** 이의 · 동의 · 팀장 완료 취소에 참여한 사람 (최근 14일, 사람 · 종류마다 마지막 1건) — 반복 제한 · 이해충돌 */
+  oversightLog?: TaskOversightEntry[];
+  /** 담당자 아닌 사람이 보관했는지 (M2: 기한 지난 남의 일을 보관해도 근거는 그대로) */
+  archivedBy?: Uid | null;
+  archivedAt?: Ms | null;
+  /** 팀장이 지난 마감을 바꾼 마지막 기록 (M2: 근거 표의 참고 기록) */
+  pastDueChange?: TaskPastDueChange | null;
+  /** 나갔다 돌아와 담당이 복원된 시각 — 마감이 그 사이 지났으면 이때부터 24시간 유예 (M3) */
+  restoredAt?: Ms | null;
+}
+
+export interface TaskExternalReopen {
+  kind: "dispute" | "leader";
+  at: Ms;
+  /** 이의: [올린 사람, 동의한 사람] · 팀장: [팀장] */
+  uids: Uid[];
+  /** 취소된 완료가 기한 안이었나 (그러면 유예 안의 다시 완료는 늦은 완료 규칙 면제) */
+  onTime: boolean;
+}
+
+export interface TaskOversightEntry {
+  kind: "dispute" | "agree" | "leader_reopen";
+  uid: Uid;
+  at: Ms;
+}
+
+export interface TaskPastDueChange {
+  by: Uid;
+  from: Ms;
+  to: Ms | null;
+  at: Ms;
 }
 
 export interface TaskHandover {
@@ -146,6 +180,8 @@ export interface ReleasedAssignment {
   assignedAt: Ms | null;
   /** 나간 시각 */
   at: Ms;
+  /** 나갈 때의 마감 (3차 확인 M3: 그 사이 마감이 바뀌었는지) */
+  dueAt?: Ms | null;
 }
 
 export interface TaskDispute {
@@ -344,6 +380,8 @@ export interface Case {
   memberSnapshot?: Uid[];
   /** 발의 시점의 팀 발표일 (리뷰 H6, 기록용) */
   teamDueAtAtProposal?: Ms | null;
+  /** 재청 전에 소멸한 이유 — 근거가 사라져서(대상자가 해소 등)면 발의자 쿨다운이 없다 (3차 확인 M1) */
+  lapseReason?: "expired" | "evidence_gone" | null;
 }
 
 /* ── 활동 기록 ───────────────────────────────────── */
@@ -383,6 +421,7 @@ export type InboxType =
   | "task.leader_act"        // 팀장이 내 카드를 대신 처리
   | "task.dispute"           // 내 완료에 이의
   | "task.dispute_agree"     // 이의에 동의 → 내 완료 취소
+  | "task.restored"          // 다시 들어와 담당이 복원됨 (3차 확인 M3)
   | "meeting.absence_confirm" // 남이 내 불참을 확인
   | "case.proposed"          // 나에 대한 경고가 올라옴
   | "case.seconded"          // 재청 → 소명 기간 시작

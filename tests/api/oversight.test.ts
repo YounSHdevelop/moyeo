@@ -118,6 +118,11 @@ describe.skipIf(!EMULATOR)("2차 검수: 팀장 대행 · 이의 제기 · 알�
     const params = { teamId: f.teamId, taskId: "k7" };
     expect((await call(moveRoute, { user: f.u.o, params, body: { status: "done", order: 1 } })).status).toBe(200);
     expect((await call(disputeRoute, { user: f.u.o, params, body: { reason: "내가 완료한 일에 이의" } })).status).toBe(409);
+    // 올린 사람이 거둘 수 있다 (다른 사람은 403)
+    await call(disputeRoute, { user: f.u.s, params, body: { reason: "다시 봐도 빈 문서예요." } });
+    expect((await call(withdrawDisputeRoute, { method: "DELETE", user: f.u.t, params })).status).toBe(403);
+    expect((await call(withdrawDisputeRoute, { method: "DELETE", user: f.u.s, params })).status).toBe(200);
+    expect((await task(f, "k7")).status).toBe("done");
     expect((await call(disputeRoute, { user: f.u.s, params, body: { reason: "올린 링크가 빈 문서예요." } })).status).toBe(200);
     expect((await inbox(f, f.u.o)).some((i) => i.type === "task.dispute")).toBe(true);
     expect((await call(agreeRoute, { user: f.u.s, params })).status).toBe(403);
@@ -128,12 +133,11 @@ describe.skipIf(!EMULATOR)("2차 검수: 팀장 대행 · 이의 제기 · 알�
     expect(t.completedBy).toBeNull();
     expect(t.dispute).toBeNull();
     expect((await inbox(f, f.u.o)).some((i) => i.type === "task.dispute_agree")).toBe(true);
-    // 다시 완료 → 이의 → 올린 사람이 거둔다
+    // 다시 완료 → 같은 카드의 이의 합의는 7일에 1회 (3차 확인 H1)
     await call(moveRoute, { user: f.u.o, params, body: { status: "done", order: 1 } });
-    await call(disputeRoute, { user: f.u.s, params, body: { reason: "다시 봐도 빈 문서예요." } });
-    expect((await call(withdrawDisputeRoute, { method: "DELETE", user: f.u.t, params })).status).toBe(403);
-    expect((await call(withdrawDisputeRoute, { method: "DELETE", user: f.u.s, params })).status).toBe(200);
-    expect((await task(f, "k7")).status).toBe("done");
+    const again = await call(disputeRoute, { user: f.u.t, params, body: { reason: "다시 봐도 빈 문서예요." } });
+    expect(again.status).toBe(409);
+    expect(again.error?.message).toContain("7일");
   });
 
   it("불참 확인은 확인한 사람이 회의 잠금 전에 거둘 수 있다", async () => {

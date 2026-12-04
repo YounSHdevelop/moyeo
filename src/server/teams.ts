@@ -13,7 +13,8 @@ import {
   inviteCodeFromIndexes,
   normalizeInviteCode,
 } from "@/domain/invite";
-import { ACTIVE_CASE_STATUSES, COOLDOWN, DUE_CHANGE_GRACE, DUE_HISTORY_MAX } from "@/domain/case";
+import { ACTIVE_CASE_STATUSES, COOLDOWN, DUE_CHANGE_GRACE, OVERDUE_GRACE, nextDueHistory, wasEvidenceWhenReleased } from "@/domain/case";
+import { formatShortDateTime } from "@/domain/date";
 import { restorableAssignment } from "@/domain/task";
 import { KICK_DURATION } from "@/domain/vote";
 import { caseSchema, inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
@@ -27,6 +28,7 @@ import { normalizeTimestamps } from "@/lib/normalize";
 import { onMemberLeftCases, syncCases } from "./cases";
 import { emailHash } from "./hash";
 import { apiError, validationError } from "./http";
+import { notify } from "./inbox";
 import { appendLog } from "./logs";
 import { onMemberLeftVotes, syncVotes } from "./votes";
 
@@ -273,6 +275,8 @@ function joinTx(
       if (!parsed.success) continue;
       const r = restorableAssignment(parsed.data, uid);
       if (!r) continue;
+      // 나갈 때 근거가 아니던 일은 복원 시각부터 24시간 유예 + 알림 (3차 확인 M3: 나간 사이 마감을 과거로 바꿔 두는 것 방지)
+      const grace = !wasEvidenceWhenReleased(r, parsed.data.dueAt);
       const logId = appendLog(tx, team.id, {
         type: "task.assign",
         actorUid: "system",
@@ -288,9 +292,26 @@ function joinTx(
         assignedBy: r.assignedBy,
         assignedAt: ts(r.assignedAt),
         releasedFrom: null,
+        restoredAt: grace ? ts(now) : null,
         updatedAt: ts(now),
         lastLogId: logId,
       });
+      const due = parsed.data.dueAt;
+      const graceUntil = grace && due !== null ? Math.max(due, now) + OVERDUE_GRACE : null;
+      notify(
+        tx,
+        team.id,
+        [uid],
+        {
+          type: "task.restored",
+          actorUid: "system",
+          targetType: "task",
+          targetId: doc.id,
+          targetLabel: parsed.data.title,
+          data: { dueAt: due, graceUntil, graceUntilText: graceUntil !== null && due !== null && due < now + OVERDUE_GRACE ? formatShortDateTime(graceUntil) : null },
+        },
+        now,
+      );
     }
     return { teamId: team.id, joined: true };
   });
@@ -322,7 +343,7 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
       patch.dueAtPrev = ts(withinGrace ? (team.dueAtPrev ?? null) : team.dueAt);
       patch.dueAtChangedAt = ts(now);
       // 2차 검수 N6: 바뀌기 전 값을 이력으로 (최근 7일 중 가장 늦은 값으로 판정, 최근 20개)
-      const history = [...(team.dueAtHistory ?? []), { dueAt: team.dueAt, replacedAt: now }].slice(-DUE_HISTORY_MAX);
+      const history = nextDueHistory(team.dueAtHistory ?? [], team.dueAt, now);
       patch.dueAtHistory = history.map((h) => ({ dueAt: ts(h.dueAt), replacedAt: ts(h.replacedAt) }));
       logData.from = team.dueAt;
       logData.to = body.dueAt;
@@ -578,6 +599,7 @@ async function leaveInTx(
         assignedBy: (raw.assignedBy as string | undefined) ?? null,
         assignedAt: raw.assignedAt ?? null,
         at: Timestamp.fromMillis(now),
+        dueAt: raw.dueAt ?? null, // 나갈 때의 마감 (3차 확인 M3)
       },
       updatedAt: Timestamp.fromMillis(now),
       lastLogId: leaveLogId,

@@ -1,9 +1,21 @@
 // src/domain/task.ts
 // 역할분담(칸반) 순수 로직 (3.2 C · 4.4 화면 3). React · Firebase import 금지.
 import { z } from "zod";
-import { isOverdue, overdueDays, dDayLabel, daysUntil, formatMonthDay } from "./date";
+import { DAY, HOUR, isOverdue, overdueDays, dDayLabel, daysUntil, formatMonthDay, formatShortDateTime } from "./date";
 import { httpsUrl, trimmed } from "./schemas";
-import type { Acceptance, LinkAttachment, LinkKind, Log, Ms, ReleasedAssignment, Task, TaskStatus, Uid } from "./types";
+import type {
+  Acceptance,
+  LinkAttachment,
+  LinkKind,
+  Log,
+  Ms,
+  ReleasedAssignment,
+  Task,
+  TaskExternalReopen,
+  TaskOversightEntry,
+  TaskStatus,
+  Uid,
+} from "./types";
 
 /* ── 상수 ─────────────────────────────────────────────── */
 
@@ -315,17 +327,82 @@ export const COMPLETION_NOTE_MIN = 20;
  *  - 기한이 지난 "맡은 일"(본인이 맡음 · 수락함): 결과물 링크 또는 결과 설명 20자 이상
  */
 export function completionProofError(
-  task: Pick<Task, "assigneeUid" | "acceptance" | "dueAt" | "status" | "caseLock" | "links">,
+  task: Pick<Task, "assigneeUid" | "acceptance" | "dueAt" | "status" | "caseLock" | "links"> & Partial<Pick<Task, "externalReopen" | "acceptedAt">>,
   now: Ms,
   note: string | undefined,
   evidenceLocked = false,
 ): string | null {
   if (task.status === "done") return null;
   if ((task.caseLock !== null || evidenceLocked) && task.links.length === 0) return PERMISSION_TEXT.completeNeedsLink;
-  if (isCommittedPastDue(task, now) && task.links.length === 0 && [...(note ?? "").trim()].length < COMPLETION_NOTE_MIN) {
+  if (isLateCompletion(task, now) && task.links.length === 0 && [...(note ?? "").trim()].length < COMPLETION_NOTE_MIN) {
     return PERMISSION_TEXT.completeNeedsProof;
   }
   return null;
+}
+
+/**
+ * 지금 완료하면 "늦은 완료"인가: 담당자가 맡은 일이 마감을 지났고, 남이 제때 끝낸 완료를 취소한 뒤 48시간 유예 중이 아니다
+ * (3차 확인 H1 · H2: 원래 제때 끝냈던 일이므로 유예 안의 다시 완료는 결과물 · 설명 조건을 면제).
+ */
+export function isLateCompletion(
+  task: Pick<Task, "assigneeUid" | "acceptance" | "dueAt" | "status"> & Partial<Pick<Task, "externalReopen" | "acceptedAt">>,
+  now: Ms,
+): boolean {
+  if (!isCommittedPastDue(task, now)) return false;
+  const ext = task.externalReopen;
+  return !(ext && ext.onTime && now < reopenGraceUntil(ext, task.dueAt, task.acceptedAt ?? null));
+}
+
+/* ── 남이 완료를 취소했을 때 (3차 확인 H1 · H2 · 정책: 남이 내 기록을 바꾸면 나에게 시간과 알림이 주어진다) ── */
+
+/** 남(이의 합의 · 팀장)이 완료를 취소한 뒤 담당자에게 주는 유예 */
+export const REOPEN_GRACE: Ms = 48 * HOUR;
+/** 같은 카드의 이의 합의 · 팀장 완료 취소는 각각 7일에 1회 */
+export const OVERSIGHT_REPEAT: Ms = 7 * DAY;
+/** 이의를 올리거나 동의하거나 팀장으로서 완료를 취소한 사람은 14일 동안 그 카드가 근거인 경고의 발의 · 재청 불가 */
+export const CONFLICT_PERIOD: Ms = 14 * DAY;
+
+/** 유예가 끝나는 시각: max(마감, 취소 시각) + 48시간 — 근거 판정(case.ts)과 같은 기준 */
+export function reopenGraceUntil(ext: Pick<TaskExternalReopen, "at">, dueAt: Ms | null, acceptedAt: Ms | null = null): Ms {
+  return Math.max(ext.at, dueAt ?? ext.at, acceptedAt ?? ext.at) + REOPEN_GRACE;
+}
+
+/** 남이 완료를 취소한 기록 (완료 시각이 마감 안이었는지 함께) */
+export function externalReopenRecord(
+  task: Pick<Task, "dueAt" | "completedAt">,
+  kind: TaskExternalReopen["kind"],
+  uids: readonly Uid[],
+  now: Ms,
+): TaskExternalReopen {
+  const onTime = task.dueAt === null || (task.completedAt !== null && task.completedAt <= task.dueAt);
+  return { kind, at: now, uids: [...new Set(uids)], onTime };
+}
+
+/** 참여 기록 추가: 14일 지난 것은 버리고, 같은 사람 · 같은 종류는 마지막 1건만 (팀원 수 × 3을 넘지 않는다) */
+export function appendOversight(
+  log: readonly TaskOversightEntry[] | undefined,
+  kind: TaskOversightEntry["kind"],
+  uid: Uid,
+  now: Ms,
+): TaskOversightEntry[] {
+  const kept = (log ?? []).filter((e) => now - e.at < CONFLICT_PERIOD && !(e.kind === kind && e.uid === uid));
+  return [...kept, { kind, uid, at: now }];
+}
+
+/** 이 종류의 마지막 참여가 7일 안이면 다시 할 수 있는 시각, 아니면 null */
+export function oversightRepeatUntil(
+  log: readonly TaskOversightEntry[] | undefined,
+  kind: TaskOversightEntry["kind"],
+  now: Ms,
+): Ms | null {
+  const last = Math.max(-Infinity, ...(log ?? []).filter((e) => e.kind === kind).map((e) => e.at));
+  return Number.isFinite(last) && now - last < OVERSIGHT_REPEAT ? last + OVERSIGHT_REPEAT : null;
+}
+
+/** 이 사람이 이 카드의 완료 취소에 참여해 이해충돌이 풀리는 시각 (참여한 적 없거나 14일이 지났으면 null) */
+export function conflictUntil(log: readonly TaskOversightEntry[] | undefined, uid: Uid, now: Ms): Ms | null {
+  const mine = (log ?? []).filter((e) => e.uid === uid && now - e.at < CONFLICT_PERIOD).map((e) => e.at + CONFLICT_PERIOD);
+  return mine.length ? Math.max(...mine) : null;
 }
 
 /** 완료 처리할 때 담당 · 완료한 사람 (2차 검수 N7): 담당이 없거나 수락 대기면 완료한 사람이 맡은 것으로 */
@@ -376,6 +453,14 @@ export const OVERSIGHT_TEXT = {
   withdrawOthers: "이의를 올린 사람만 거둘 수 있어요.",
 } as const;
 
+/** 같은 카드 반복 제한 문구 (3차 확인 H1 · H2) */
+export const REPEAT_TEXT = {
+  dispute: (until: Ms) =>
+    `이 카드는 최근 7일 안에 이의 합의로 완료가 취소됐어요. 같은 카드의 이의 합의는 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 올릴 수 있어요.`,
+  leader: (until: Ms) =>
+    `이 카드는 최근 7일 안에 팀장이 완료를 취소했어요. 같은 카드의 완료 취소는 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 할 수 있어요.`,
+};
+
 export interface OversightContext {
   leaderUid: Uid;
   /** 진행 중 사건의 근거 카드인가 (재청 전 포함) */
@@ -383,11 +468,13 @@ export interface OversightContext {
   /** 진행 중 사건의 대상자 · 발의자 · 재청자 */
   caseTargets: readonly Uid[];
   caseParties: readonly Uid[];
+  /** 지금 시각 — 주면 같은 카드 완료 취소 7일 1회 제한도 본다 (3차 확인 H2) */
+  now?: Ms;
 }
 
 /** 팀장 대행을 할 수 없는 이유 (없으면 null). 사건 당사자 보호: 진행 중 사건의 근거 카드 · 대상자 카드는 불가, 팀장이 당사자여도 불가 */
 export function leaderActionError(
-  task: Pick<Task, "status" | "assigneeUid" | "acceptance" | "caseLock" | "archived"> & Partial<Pick<Task, "completedBy">>,
+  task: Pick<Task, "status" | "assigneeUid" | "acceptance" | "caseLock" | "archived"> & Partial<Pick<Task, "completedBy" | "oversightLog">>,
   uid: Uid,
   action: LeaderAction,
   ctx: OversightContext,
@@ -404,6 +491,10 @@ export function leaderActionError(
     case "reopen":
       if (task.status !== "done") return OVERSIGHT_TEXT.reopenNotDone;
       if (owner === uid) return OVERSIGHT_TEXT.ownCard;
+      if (ctx.now !== undefined) {
+        const until = oversightRepeatUntil(task.oversightLog, "leader_reopen", ctx.now);
+        if (until !== null) return REPEAT_TEXT.leader(until);
+      }
       return null;
     case "complete":
       if (task.status === "done") return OVERSIGHT_TEXT.alreadyDone;
@@ -416,22 +507,32 @@ export function leaderActionError(
   }
 }
 
-/** 완료에 이의를 제기할 수 없는 이유 */
-export function disputeError(task: Pick<Task, "status" | "assigneeUid" | "archived"> & Partial<Pick<Task, "completedBy" | "dispute">>, uid: Uid): string | null {
+type DisputeTask = Pick<Task, "status" | "assigneeUid" | "archived"> & Partial<Pick<Task, "completedBy" | "dispute" | "oversightLog">>;
+
+/** 완료에 이의를 제기할 수 없는 이유. now를 주면 같은 카드 이의 합의 7일 1회 제한도 본다 (3차 확인 H1) */
+export function disputeError(task: DisputeTask, uid: Uid, now?: Ms): string | null {
   if (task.archived) return PERMISSION_TEXT.archived;
   if (task.status !== "done") return OVERSIGHT_TEXT.disputeNotDone;
   const owner = task.completedBy ?? task.assigneeUid;
   if (owner === uid) return OVERSIGHT_TEXT.disputeOwn;
   if (task.dispute) return OVERSIGHT_TEXT.disputeExists;
+  if (now !== undefined) {
+    const until = oversightRepeatUntil(task.oversightLog, "agree", now);
+    if (until !== null) return REPEAT_TEXT.dispute(until);
+  }
   return null;
 }
 
 /** 이의에 동의할 수 없는 이유 (동의하면 완료 취소) */
-export function agreeError(task: Pick<Task, "status" | "assigneeUid" | "archived"> & Partial<Pick<Task, "completedBy" | "dispute">>, uid: Uid): string | null {
+export function agreeError(task: DisputeTask, uid: Uid, now?: Ms): string | null {
   if (task.archived) return PERMISSION_TEXT.archived;
   if (task.status !== "done" || !task.dispute) return OVERSIGHT_TEXT.disputeNone;
   if (task.dispute.byUid === uid) return OVERSIGHT_TEXT.agreeSelf;
   if ((task.completedBy ?? task.assigneeUid) === uid) return OVERSIGHT_TEXT.agreeOwner;
+  if (now !== undefined) {
+    const until = oversightRepeatUntil(task.oversightLog, "agree", now);
+    if (until !== null) return REPEAT_TEXT.dispute(until);
+  }
   return null;
 }
 

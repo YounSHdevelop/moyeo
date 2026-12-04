@@ -11,17 +11,23 @@ import {
   PERMISSION_TEXT,
   TASK_LIMIT,
   agreeError,
+  appendOversight,
   archiveError,
   assignError,
   completionAssignment,
   completionProofError,
   disputeError,
   dueError,
+  externalReopenRecord,
   isCommittedPastDue,
+  isDuePast,
+  isLateCompletion,
   leaderActionError,
   linkKindFromUrl,
   moveError,
+  reopenGraceUntil,
 } from "@/domain/task";
+import { formatShortDateTime } from "@/domain/date";
 import {
   caseSchema,
   taskCommentSchema,
@@ -32,7 +38,7 @@ import {
   type LeaderActionBody,
   type MoveTaskBody,
 } from "@/domain/schemas";
-import type { LinkAttachment, LogType, Ms, Task, Team, Uid } from "@/domain/types";
+import type { LinkAttachment, LogType, Ms, Task, TaskExternalReopen, Team, Uid } from "@/domain/types";
 import { normalizeTimestamps } from "@/lib/normalize";
 import { adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
@@ -234,7 +240,8 @@ export async function editTask(uid: Uid, teamId: string, taskId: string, body: E
 
 /** 완료로 바꿀 때의 카드 변경 (완료한 사람 고정 C2 · 수락 대기 / 담당 없음이면 완료한 사람이 맡음 N7 · 늦은 완료 설명 N3) */
 function completionPatch(task: Task, uid: Uid, now: Ms, note: string | null, data: Record<string, LogValue>, asLeader = false): Record<string, unknown> {
-  const late = isCommittedPastDue(task, now);
+  // 남이 제때 끝낸 완료를 취소한 뒤 48시간 안의 다시 완료는 늦은 완료가 아니다 (3차 확인 H1 · H2)
+  const late = isLateCompletion(task, now);
   // 팀장 대행 완료: 완료 수는 원래 담당자가 아니라 실제로 끝낸 팀장에게 (담당 표시는 그대로)
   const { completedBy, patch: assign } = asLeader ? { completedBy: uid, patch: null } : completionAssignment(task, uid, now);
   const out: Record<string, unknown> = { completedAt: ts(now), completedBy, completionNote: note, dispute: null };
@@ -247,9 +254,25 @@ function completionPatch(task: Task, uid: Uid, now: Ms, note: string | null, dat
   return out;
 }
 
-/** 완료 취소 (완료한 사람 · 이의 합의 · 팀장 대행 공통) */
-function reopenPatch(uid: Uid, now: Ms): Record<string, unknown> {
-  return { completedAt: null, completedBy: null, completionNote: null, dispute: null, reopenedAt: ts(now), reopenedBy: uid };
+/** 완료 취소 (완료한 사람 · 이의 합의 · 팀장 대행 공통). 남이 취소하면 ext(유예 · 근거 문구용 기록), 담당자 본인이 취소하면 그 기록을 지운다 */
+function reopenPatch(uid: Uid, now: Ms, ext: TaskExternalReopen | null = null): Record<string, unknown> {
+  return {
+    completedAt: null,
+    completedBy: null,
+    completionNote: null,
+    dispute: null,
+    reopenedAt: ts(now),
+    reopenedBy: uid,
+    externalReopen: ext ? { ...ext, at: ts(ext.at) } : null,
+  };
+}
+
+const oversightToFirestore = (log: Task["oversightLog"]) => (log ?? []).map((e) => ({ ...e, at: ts(e.at) }));
+
+/** 남이 완료를 취소했을 때 담당자 알림에 싣는 유예 기한 (3차 확인 H1 · H2) */
+function graceData(task: Task, ext: TaskExternalReopen): Record<string, LogValue> {
+  const until = reopenGraceUntil(ext, task.dueAt, task.acceptedAt);
+  return { graceUntil: until, graceUntilText: formatShortDateTime(until) };
 }
 
 export async function moveTask(uid: Uid, teamId: string, taskId: string, body: MoveTaskBody, now: Ms): Promise<TaskWriteResult> {
@@ -277,7 +300,9 @@ export async function moveTask(uid: Uid, teamId: string, taskId: string, body: M
       if (proof) throw validationError({ note: proof });
       Object.assign(patch, completionPatch(task, uid, now, body.note ?? null, data));
     } else if (task.status === "done") {
-      Object.assign(patch, reopenPatch(uid, now));
+      // 완료한 본인이 되돌리면 유예가 없다(남이 취소한 기록을 지운다). 담당 없이 완료된 예전 카드를 남이 되돌리면 기록은 그대로
+      const self = (task.completedBy ?? task.assigneeUid) === uid;
+      Object.assign(patch, reopenPatch(uid, now, self ? null : (task.externalReopen ?? null)));
       data.reason = (body.reason ?? "").slice(0, 100);
     }
     writeWithLog(tx, teamId, ctx, uid, task.title, "task.status", data, patch, now);
@@ -296,7 +321,19 @@ export async function assignTask(uid: Uid, teamId: string, taskId: string, assig
     const why = assignError(task, uid, assigneeUid, now, locked.has(taskId));
     if (why) throw apiError(why === PERMISSION_TEXT.assignCommitted ? "FORBIDDEN" : "CASE_WRONG_STATE", why);
     if (assigneeUid !== null && !team.memberUids.includes(assigneeUid)) throw validationError({ assigneeUid: "팀원만 담당으로 정할 수 있어요." });
-    writeWithLog(tx, teamId, ctx, uid, task.title, "task.assign", { from: task.assigneeUid, to: assigneeUid }, assignmentFields(assigneeUid, uid, now), now);
+    // 다른 사람이 맡으면 나갔던 사람의 담당 복원 기록을 지운다 (3차 확인 L1)
+    const released = assigneeUid !== null && task.releasedFrom && task.releasedFrom.uid !== assigneeUid ? { releasedFrom: null } : {};
+    writeWithLog(
+      tx,
+      teamId,
+      ctx,
+      uid,
+      task.title,
+      "task.assign",
+      { from: task.assigneeUid, to: assigneeUid },
+      { ...assignmentFields(assigneeUid, uid, now), ...released, restoredAt: null },
+      now,
+    );
     notify(tx, teamId, [assigneeUid], { type: "task.assigned", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data: { dueAt: task.dueAt } }, now);
     return { taskId, updatedAt: now };
   });
@@ -338,7 +375,12 @@ export async function setTaskDue(uid: Uid, teamId: string, taskId: string, dueAt
     if (why) throw apiError(why === PERMISSION_TEXT.dueLocked || why === PERMISSION_TEXT.duePastOwn ? "CASE_WRONG_STATE" : "FORBIDDEN", why);
     const data: Record<string, LogValue> = { from: task.dueAt, to: dueAt };
     if (reason) data.reason = reason.slice(0, 100);
-    writeWithLog(tx, teamId, ctx, uid, task.title, "task.due", data, { dueAt: ts(dueAt) }, now);
+    const patch: Record<string, unknown> = { dueAt: ts(dueAt) };
+    // 팀장이 남의 지난 마감을 바꾸면 근거 표의 참고 기록에 남긴다 (3차 확인 M2)
+    if (task.assigneeUid !== null && task.assigneeUid !== uid && isDuePast(task, now) && task.dueAt !== null) {
+      patch.pastDueChange = { by: uid, from: ts(task.dueAt), to: ts(dueAt), at: ts(now) };
+    }
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.due", data, patch, now);
     // 남이 내 카드 마감을 바꾸면 알림 (2차 검수 N4)
     notify(tx, teamId, [task.assigneeUid], { type: "task.due_change", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
     return { taskId, updatedAt: now };
@@ -360,7 +402,7 @@ export async function leaderAction(uid: Uid, teamId: string, taskId: string, bod
       task,
       uid,
       body.action,
-      { leaderUid: team.leaderUid, evidenceLocked: info.evidenceIds.has(taskId), caseTargets: info.targets, caseParties: info.parties },
+      { leaderUid: team.leaderUid, evidenceLocked: info.evidenceIds.has(taskId), caseTargets: info.targets, caseParties: info.parties, now },
       body.assigneeUid,
     );
     if (why === OVERSIGHT_TEXT.leaderOnly) throw apiError("FORBIDDEN", why);
@@ -372,14 +414,18 @@ export async function leaderAction(uid: Uid, teamId: string, taskId: string, bod
       case "reassign": {
         const next = body.assigneeUid as Uid;
         if (!team.memberUids.includes(next)) throw validationError({ assigneeUid: "팀원만 담당으로 정할 수 있어요." });
-        patch = { ...assignmentFields(next, uid, now), releasedFrom: null };
+        patch = { ...assignmentFields(next, uid, now), releasedFrom: null, restoredAt: null };
         data.to = next;
         break;
       }
-      case "reopen":
-        patch = { status: "doing", ...reopenPatch(uid, now) };
+      case "reopen": {
+        // 남(팀장)이 완료를 취소 → 담당자에게 48시간 유예 + 알림, 7일 1회 · 이해충돌 기록 (3차 확인 H2)
+        const ext = externalReopenRecord(task, "leader", [uid], now);
+        patch = { status: "doing", ...reopenPatch(uid, now, ext), oversightLog: oversightToFirestore(appendOversight(task.oversightLog, "leader_reopen", uid, now)) };
+        Object.assign(data, graceData(task, ext));
         data.to = "doing";
         break;
+      }
       case "complete": {
         const proof = completionProofError(task, now, body.note, false);
         if (proof) throw validationError({ note: proof });
@@ -412,10 +458,12 @@ export async function raiseDispute(uid: Uid, teamId: string, taskId: string, rea
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadTask(tx, uid, teamId, taskId);
     const { task } = ctx;
-    const why = disputeError(task, uid);
+    const why = disputeError(task, uid, now);
     if (why) throw apiError("CASE_WRONG_STATE", why);
     const data: Record<string, LogValue> = { reason: reason.slice(0, 200) };
-    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute", data, { dispute: { byUid: uid, reason, at: ts(now) } }, now);
+    // 이의를 올린 사람도 이해충돌 기록에 남는다 (거둬도 14일 동안, 3차 확인 H1)
+    const oversightLog = oversightToFirestore(appendOversight(task.oversightLog, "dispute", uid, now));
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute", data, { dispute: { byUid: uid, reason, at: ts(now) }, oversightLog }, now);
     notify(tx, teamId, [task.completedBy ?? task.assigneeUid], { type: "task.dispute", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
     return { taskId, updatedAt: now };
   });
@@ -425,12 +473,15 @@ export async function agreeDispute(uid: Uid, teamId: string, taskId: string, now
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadTask(tx, uid, teamId, taskId);
     const { task } = ctx;
-    const why = agreeError(task, uid);
-    if (why) throw apiError(why === OVERSIGHT_TEXT.disputeNone ? "CASE_WRONG_STATE" : "FORBIDDEN", why);
+    const why = agreeError(task, uid, now);
+    if (why) throw apiError(why === OVERSIGHT_TEXT.agreeSelf || why === OVERSIGHT_TEXT.agreeOwner ? "FORBIDDEN" : "CASE_WRONG_STATE", why);
     const dispute = task.dispute as NonNullable<Task["dispute"]>;
     const owner = task.completedBy ?? task.assigneeUid;
-    const data: Record<string, LogValue> = { by: dispute.byUid, reason: dispute.reason.slice(0, 200), from: "done", to: "doing" };
-    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute_agree", data, { status: "doing", ...reopenPatch(uid, now) }, now);
+    // 남(이의 2인 합의)이 완료를 취소 → 담당자에게 48시간 유예 + 알림, 7일 1회 · 이해충돌 기록 (3차 확인 H1)
+    const ext = externalReopenRecord(task, "dispute", [dispute.byUid, uid], now);
+    const data: Record<string, LogValue> = { by: dispute.byUid, reason: dispute.reason.slice(0, 200), from: "done", to: "doing", ...graceData(task, ext) };
+    const oversightLog = oversightToFirestore(appendOversight(task.oversightLog, "agree", uid, now));
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute_agree", data, { status: "doing", ...reopenPatch(uid, now, ext), oversightLog }, now);
     notify(tx, teamId, [owner, dispute.byUid], { type: "task.dispute_agree", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
     return { taskId, updatedAt: now };
   });
@@ -512,7 +563,9 @@ export async function setTaskArchived(uid: Uid, teamId: string, taskId: string, 
     } else if (uid !== task.createdBy && uid !== task.assigneeUid) {
       throw apiError("FORBIDDEN", "만든 사람이나 담당자만 꺼낼 수 있어요.");
     }
-    writeWithLog(tx, teamId, ctx, uid, task.title, archived ? "task.archive" : "task.restore", {}, { archived }, now);
+    // 누가 언제 보관했는지 — 기한 지난 남의 일을 보관해도 근거에서 빠지지 않게 (3차 확인 M2)
+    const who = archived ? { archivedBy: uid, archivedAt: ts(now) } : { archivedBy: null, archivedAt: null };
+    writeWithLog(tx, teamId, ctx, uid, task.title, archived ? "task.archive" : "task.restore", {}, { archived, ...who }, now);
     return { taskId, updatedAt: now };
   });
 }

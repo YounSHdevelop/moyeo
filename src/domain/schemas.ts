@@ -255,12 +255,22 @@ export const taskSchema: z.ZodType<Task> = z.object({
       assignedBy: z.string().nullable(),
       assignedAt: ms.nullable(),
       at: ms,
+      dueAt: ms.nullable().optional(),
     })
     .nullable()
     .optional(),
   completionNote: z.string().nullable().optional(),
   dispute: z.object({ byUid: z.string(), reason: z.string(), at: ms }).nullable().optional(),
   handover: z.object({ uid: z.string(), acceptedAt: ms.nullable(), dueAt: ms, at: ms }).nullable().optional(),
+  externalReopen: z
+    .object({ kind: z.enum(["dispute", "leader"]), at: ms, uids: z.array(z.string()), onTime: z.boolean() })
+    .nullable()
+    .optional(),
+  oversightLog: z.array(z.object({ kind: z.enum(["dispute", "agree", "leader_reopen"]), uid: z.string(), at: ms })).optional(),
+  archivedBy: z.string().nullable().optional(),
+  archivedAt: ms.nullable().optional(),
+  pastDueChange: z.object({ by: z.string(), from: ms, to: ms.nullable(), at: ms }).nullable().optional(),
+  restoredAt: ms.nullable().optional(),
 });
 
 export const taskCommentSchema: z.ZodType<TaskComment> = z.object({
@@ -408,6 +418,7 @@ export const caseSchema: z.ZodType<Case> = z.object({
   cooldownUntil: ms.nullable(),
   memberSnapshot: z.array(z.string()).optional(),
   teamDueAtAtProposal: ms.nullable().optional(),
+  lapseReason: z.enum(["expired", "evidence_gone"]).nullable().optional(),
 });
 
 export const LOG_TYPES = [
@@ -438,7 +449,7 @@ export const logSchema: z.ZodType<Log> = z.object({
 });
 
 export const INBOX_TYPES = [
-  "task.assigned", "task.due_change", "task.leader_act", "task.dispute", "task.dispute_agree",
+  "task.assigned", "task.due_change", "task.leader_act", "task.dispute", "task.dispute_agree", "task.restored",
   "meeting.absence_confirm", "case.proposed", "case.seconded", "case.vote_open",
 ] as const satisfies readonly InboxItem["type"][];
 

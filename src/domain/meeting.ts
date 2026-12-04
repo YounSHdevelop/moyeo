@@ -122,6 +122,22 @@ export function personalLockAt(m: Pick<Meeting, "attendanceLockAt" | "attendance
   return lock;
 }
 
+/** 불참 확인 알림 뒤 근거가 되기까지 최소 시간 (3차 확인 M4) */
+export const ABSENCE_NOTICE_MS: Ms = 24 * HOUR;
+
+/**
+ * 이 사람의 불참이 경고 근거로 쓰일 수 있게 되는 시각 (3차 확인 M4):
+ * 내 잠금 시각 이후 + 남이 마지막으로 불참을 확인(= 나에게 알림)한 뒤 24시간.
+ * 공모한 두 명이 방금 만든 회의에서 불참을 확인해도, 대상자가 알림을 보고 대응할 하루가 생긴다.
+ */
+export function absenceEvidenceAt(m: Pick<Meeting, "attendanceLockAt" | "attendanceMarks"> & Partial<Pick<Meeting, "absenceConfirms">>, uid: Uid): Ms {
+  let at = personalLockAt(m, uid);
+  for (const [by, when] of Object.entries(m.absenceConfirms?.[uid] ?? {})) {
+    if (by !== uid) at = Math.max(at, when + ABSENCE_NOTICE_MS);
+  }
+  return at;
+}
+
 /** 본인 참석을 표시할 수 있는가 (시작 30분 전 ~ 내 잠금 시각) */
 export function canSelfMark(m: Pick<Meeting, "heldAt" | "attendanceLockAt" | "attendanceMarks"> & Partial<Pick<Meeting, "absenceConfirms">>, uid: Uid, now: Ms): boolean {
   return now >= m.heldAt - SELF_MARK_LEAD_MS && now < personalLockAt(m, uid);

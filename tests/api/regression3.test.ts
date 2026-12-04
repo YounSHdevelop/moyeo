@@ -20,7 +20,10 @@ import { DAY, HOUR, MINUTE, endOfKstDay, formatMonthDay, kstParts } from "@/doma
 import { call, db, EMULATOR, newUser, ts, type TestUser } from "./helpers";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const clockStore = globalThis as typeof globalThis & { __moyeoDemoClock?: unknown };
+/** 서버 시계를 이 시각(분 단위)에 맞춘다. 같은 값을 다시 줘도 그 시각부터 다시 흐르게 이전 기준을 지운다 */
 function setServerNow(ms: number) {
+  delete clockStore.__moyeoDemoClock;
   const p = kstParts(ms);
   process.env.MOYEO_DEMO_NOW = `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
@@ -131,7 +134,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     await put(f, "k1", doneOnTime(f));
     await dispute(f, f.u.s, "k1");
     await agree(f, f.u.o, "k1");
-    setServerNow(T0 + 48 * HOUR);
+    setServerNow(T0 + 48 * HOUR + MINUTE);
     const el = await elig(f, f.u.p);
     expect(el.allowed).toBe(true);
     expect(el.evidence.map((e) => e.detail).join("|")).toContain(`이의 합의로 완료 취소(서준·하은, ${formatMonthDay(T0)})`);
@@ -150,7 +153,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect(again.status).toBe(409);
     expect(again.error?.message).toContain("7일");
     // 7일 뒤: 다시 가능
-    setServerNow(T0 + 7 * DAY + MINUTE);
+    setServerNow(T0 + 7 * DAY + 2 * MINUTE);
     expect((await dispute(f, f.u.p, "k1")).status).toBe(200);
   });
 
@@ -163,7 +166,8 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     const es = await elig(f, f.u.s);
     expect(es.allowed).toBe(false);
     expect(es.reasonCode).toBe("CASE_CONFLICT");
-    expect(es.availableAt).toBe(T0 + 14 * DAY);
+    expect(es.availableAt).toBeGreaterThanOrEqual(T0 + 14 * DAY);
+    expect(es.availableAt).toBeLessThan(T0 + 14 * DAY + MINUTE);
     const ps = await propose(f, f.u.s);
     expect(ps.status).toBe(403);
     expect(ps.error?.message).toContain("이의");
@@ -173,7 +177,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect((await second(f, f.u.o, pp.data.caseId)).status).toBe(403);
     expect((await second(f, f.u.s, pp.data.caseId)).status).toBe(403);
     // 14일 뒤에는 이해충돌이 풀린다 (진행 중 사건이 소멸한 뒤)
-    setServerNow(T0 + 14 * DAY + MINUTE);
+    setServerNow(T0 + 14 * DAY + 2 * MINUTE);
     const later = await elig(f, f.u.s);
     expect(later.reasonCode).not.toBe("CASE_CONFLICT");
   });
@@ -185,7 +189,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect(r.status).toBe(200);
     expect((await elig(f, f.u.p)).reasonCode).toBe("CASE_NO_EVIDENCE");
     expect((await propose(f, f.u.p)).status).toBe(422);
-    setServerNow(T0 + 48 * HOUR);
+    setServerNow(T0 + 48 * HOUR + MINUTE);
     const ep = await elig(f, f.u.p);
     expect(ep.reasonCode).toBe("CASE_CONFLICT");
     const es = await elig(f, f.u.s);

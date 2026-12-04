@@ -31,13 +31,17 @@ function sentence(item: InboxLike, nameOf: NameOf): string {
       return `${who}내 할 일 ${t}의 마감을 ${from}에서 ${to}(으)로 바꿨어요${why}`;
     }
     case "task.leader_act":
-      if (d.action === "reopen") return `${who}팀장으로서 ${t}의 완료를 취소했어요${why}`;
+      if (d.action === "reopen") return `${who}팀장으로서 ${t}의 완료를 취소했어요${why}.${graceText(d)}`;
       if (d.action === "complete") return `${who}팀장으로서 ${t}을(를) 대신 완료했어요${why}`;
       return `${who}팀장으로서 ${t}의 담당을 바꿨어요${why}`;
     case "task.dispute":
       return `${who}내가 완료한 ${t}에 이의를 제기했어요${why}. 다른 팀원 1명이 동의하면 완료가 취소돼요.`;
     case "task.dispute_agree":
-      return `${who}${t}에 올라온 이의에 동의해 완료가 취소됐어요.`;
+      return `${who}${t}에 올라온 이의에 동의해 완료가 취소됐어요.${graceText(d)}`;
+    case "task.restored": {
+      const until = str(d.graceUntilText);
+      return `다시 들어와서 ${t}의 담당이 돌아왔어요.${until ? ` 마감이 지났다면 ${until}까지 끝내면 경고 근거가 되지 않아요.` : ""}`;
+    }
     case "meeting.absence_confirm": {
       const until = str(d.untilText);
       return `${who}${t}에서 내 불참을 확인했어요.${until ? ` 참석했다면 ${until}까지 직접 참석으로 표시해 주세요.` : ""}`;
@@ -49,6 +53,12 @@ function sentence(item: InboxLike, nameOf: NameOf): string {
     case "case.vote_open":
       return `${t}의 추방 투표가 열렸어요. 48시간 안에 투표해 주세요.`;
   }
+}
+
+/** 남이 완료를 취소했을 때 담당자에게 주는 유예 안내 (3차 확인 H1 · H2) */
+function graceText(d: InboxLike["data"]): string {
+  const until = str(d.graceUntilText);
+  return until ? ` ${until}까지 다시 완료하면 경고 근거가 되지 않아요.` : "";
 }
 
 /** 알림을 눌렀을 때 갈 주소 */
