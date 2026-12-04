@@ -132,7 +132,7 @@ function DdayCard({ tasks }: { tasks: TasksState }) {
   return (
     <Card className={cls} aria-labelledby="card-dday">
       <CardHeader id="card-dday" title="최종 발표" icon={<CalendarDays {...ICON} />} />
-      <p className={styles.ddayTop}>최종 발표 · {formatDate(team.dueAt)}</p>
+      <p className={styles.ddayTop}>{formatDate(team.dueAt)}</p>
       <p className={styles.ddayNumber} aria-label={d.phase === "before" ? `발표까지 ${d.days}일 남음` : d.label}>
         {d.label}
       </p>
