@@ -15,7 +15,7 @@ import { getClientDb } from "@/lib/firebase/client";
 import { createMeeting } from "@/services/meetingService";
 import { writeErrorHint } from "@/services/taskService";
 import styles from "./Meetings.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 type Errors = Partial<Record<keyof MeetingFormInput, string>>;
 

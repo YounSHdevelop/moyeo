@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { formatInviteCode } from "@/domain/invite";
 import type { Team } from "@/domain/types";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 /** 초대 링크 주소 (예: https://…/join/WEB3-7KQ2) */
 export function inviteUrl(code: string): string {

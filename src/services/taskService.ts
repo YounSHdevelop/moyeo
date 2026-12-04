@@ -18,7 +18,7 @@ import {
 } from "firebase/firestore";
 import { linkKindFromUrl, type LinkInput } from "@/domain/task";
 import type { LinkAttachment, LogType, Ms, Task, TaskStatus, Uid } from "@/domain/types";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 /** 누가 어느 팀에서 하는가 */
 export interface TaskActor {

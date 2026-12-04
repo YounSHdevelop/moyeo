@@ -2,6 +2,7 @@
 // 처음 한 번 /api/health의 서버 시각을 받아 차이(offset)를 기억하고, 화면의 마감 · D-day · 남은 시간은
 // nowMs()로 계산한다. 시연용 서버 시계(MOYEO_DEMO_NOW, src/server/clock.ts)를 쓸 때도 화면이 같은 시각을 보여 준다.
 // 실제 환경에서는 서버와 기기 시계의 작은 차이만 보정된다.
+import { getHealth } from "./teamApi";
 
 let offset = 0;
 let started = false;
@@ -17,11 +18,8 @@ export function startServerClockSync(): void {
   if (started || typeof window === "undefined") return;
   started = true;
   const t0 = Date.now();
-  fetch("/api/health", { cache: "no-store" })
-    .then((r) => r.json() as Promise<{ data?: { now?: unknown } }>)
-    .then((body) => {
-      const serverNow = body.data?.now;
-      if (typeof serverNow !== "number") return;
+  getHealth()
+    .then(({ now: serverNow }) => {
       const t1 = Date.now();
       const next = serverNow - Math.round((t0 + t1) / 2);
       // 1초 안쪽 차이는 무시 (화면이 쓸데없이 다시 그려지지 않게)

@@ -16,7 +16,7 @@ import { CaseHistoryTable, memberStatusText } from "./ReportParts";
 import { REPORT_FOOTNOTE } from "./ReportView";
 import { useReportData } from "./useReportData";
 import styles from "./Report.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
 export const PRINT_DISCLAIMER = "이 문서는 모여의 기록을 그대로 출력한 것이며 평가 점수가 아닙니다";

@@ -26,7 +26,7 @@ import { useTeam } from "@/hooks/useTeam";
 import { ApiError } from "@/services/apiClient";
 import { createVote } from "@/services/voteApi";
 import styles from "./VoteForm.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 const TYPES: { value: VoteFormType; label: string }[] = [
   { value: "place", label: "장소" },

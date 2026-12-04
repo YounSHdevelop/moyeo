@@ -12,7 +12,7 @@ import { useOnline } from "@/hooks/useOnline";
 import { useTeam } from "@/hooks/useTeam";
 import { createSchedule } from "@/services/scheduleService";
 import styles from "./NewScheduleForm.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 /** 입력 기한: 첫날 전날 밤 (이미 지났으면 오늘 밤, 마지막 날 밤을 넘지 않게) */
 function deadlineFor(firstDay: number, lastDay: number): number {

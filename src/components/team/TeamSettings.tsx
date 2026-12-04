@@ -22,7 +22,7 @@ import { useNow } from "@/hooks/useNow";
 import { displayName, useTeam } from "@/hooks/useTeam";
 import { cancelDelete, leaveTeam, requestDelete, rotateInvite, transferLeader, updateMyProfile, updateTeam } from "@/services/teamApi";
 import styles from "./TeamSettings.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
 

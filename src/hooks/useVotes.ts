@@ -13,7 +13,7 @@ import { castBallot, closeVote } from "@/services/voteApi";
 import { useAuth } from "./useAuth";
 import { useCollection, type SubscriptionStatus } from "./useCollection";
 import { useDoc } from "./useDoc";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 export interface VotesState {
   /** 팀의 모든 투표 (결선 · 추방 포함) */

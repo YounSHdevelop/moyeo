@@ -13,7 +13,7 @@ import { DESCRIPTION_MAX, TASK_LIMIT, TITLE_MAX, initialTaskForm, orderAt, taskF
 import { useTeam } from "@/hooks/useTeam";
 import { useTasksBoard } from "./TasksContext";
 import styles from "./Tasks.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 export interface TaskCreateDialogProps {
   open: boolean;

@@ -406,7 +406,7 @@ export const logSchema: z.ZodType<Log> = z.object({
 /* ── 서버 응답의 data (apiClient가 검증) ─────────────── */
 
 /** #1 GET /api/health */
-export const healthResponse = z.object({ ok: z.literal(true), emulator: z.boolean() });
+export const healthResponse = z.object({ ok: z.literal(true), emulator: z.boolean(), now: z.number() });
 /** #2 GET /api/invites/{code} */
 export const invitePreviewResponse = z.object({
   teamName: z.string(),

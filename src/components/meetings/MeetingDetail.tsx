@@ -24,7 +24,7 @@ import { DecisionList } from "./DecisionList";
 import { useMeetingsList } from "./MeetingsShell";
 import { NotesEditor } from "./NotesEditor";
 import styles from "./Meetings.module.css";
-import { nowMs } from "@/lib/serverClock";
+import { nowMs } from "@/services/serverClock";
 
 /** 회의를 고르지 않았을 때 (meetings/page.tsx) */
 export function MeetingDetailEmpty() {
