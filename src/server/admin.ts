@@ -39,7 +39,11 @@ export function adminApp(): App {
 export function adminDb(): Firestore {
   if (!db) {
     db = getFirestore(adminApp());
-    db.settings({ ignoreUndefinedProperties: true });
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // 개발 서버(webpack)는 경로마다 이 모듈을 따로 불러 같은 앱의 Firestore를 다시 받는다 — 이미 설정돼 있으면 그대로 쓴다
+    }
   }
   return db;
 }

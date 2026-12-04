@@ -13,7 +13,7 @@ import { castBallot, closeVote } from "@/services/voteApi";
 import { useAuth } from "./useAuth";
 import { useCollection, type SubscriptionStatus } from "./useCollection";
 import { useDoc } from "./useDoc";
-import { nowMs } from "@/lib/serverClock";
+import { isServerClockSynced, nowMs, startServerClockSync, subscribeServerClock } from "@/lib/serverClock";
 
 export interface VotesState {
   /** 팀의 모든 투표 (결선 · 추방 포함) */
@@ -77,7 +77,13 @@ export function useBallots(teamId: string, vote: Vote | null, viewerUid: string 
 export function useAutoFinalize(teamId: string, votes: readonly Vote[]): void {
   const asked = useRef(new Set<string>());
   const [tick, setTick] = useState(0);
+  // 서버 시각을 받기 전에는 기기 시계로 마감을 판단하지 않는다 (시연용 서버 시계와 다르면 409가 난다)
   useEffect(() => {
+    startServerClockSync();
+    return subscribeServerClock(() => setTick((n) => n + 1));
+  }, []);
+  useEffect(() => {
+    if (!isServerClockSynced()) return;
     const now = nowMs();
     const open = votes.filter((v) => v.status === "open");
     for (const v of open) {
