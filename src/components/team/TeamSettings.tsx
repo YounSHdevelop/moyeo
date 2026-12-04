@@ -27,11 +27,12 @@ import { nowMs } from "@/services/serverClock";
 const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
 
 export function TeamSettings() {
+  const { team } = useTeam();
   return (
     <PageBody>
       <TeamPageTitle page="팀 설정" />
       <div className={styles.stack}>
-        <PageHeader title="팀 설정" />
+        <PageHeader eyebrow={team.name} title="팀 설정" />
         <TeamInfoSection />
         <ProfileSection />
         <InviteSection />

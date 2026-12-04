@@ -22,11 +22,12 @@ const ICON = { size: 18, strokeWidth: 1.75 } as const;
 export const REPORT_FOOTNOTE = "맡은 일은 본인이 수락한 일만 셉니다. 수락 대기 중인 배정은 따로 표시합니다.";
 
 export function ReportView() {
-  const { teamId } = useTeam();
+  const { teamId, team } = useTeam();
   const data = useReportData();
 
   const header = (
     <PageHeader
+      eyebrow={team.name}
       title="기여도 리포트"
       description={`점수로 매기지 않고 앱에 남은 기록을 그대로 모아요 · ${formatDate(data.since)} ~ 오늘`}
       actions={

@@ -47,7 +47,7 @@ export function useVoteTab(): VoteTab {
 }
 
 export function VotesBoard({ children }: { children: ReactNode }) {
-  const { teamId } = useTeam();
+  const { teamId, team } = useTeam();
   const state = useVotes(teamId);
   const tab = useVoteTab();
   return (
@@ -55,6 +55,7 @@ export function VotesBoard({ children }: { children: ReactNode }) {
       <PageBody>
         <TeamPageTitle page="투표" />
         <PageHeader
+          eyebrow={team.name}
           title="투표"
           description="정할 게 있으면 투표로 정해요. 결과는 기록에 남아요."
           actions={
