@@ -1,0 +1,296 @@
+// src/domain/types.ts
+export type Uid = string;
+export type Ms = number; // epoch milliseconds (저장은 Firestore Timestamp)
+
+/* ── 팀 ─────────────────────────────────────────── */
+export type TeamStatus = "active" | "pendingDelete";
+
+export interface PinnedNotice {
+  text: string;            // 1~200자
+  byUid: Uid;
+  at: Ms;
+  readBy: Uid[];
+}
+
+export interface Team {
+  id: string;
+  name: string;            // 2~20자
+  course: string;          // 0~30자
+  dueAt: Ms | null;        // 발표 · 마감일 (그날 23:59:59 KST)
+  weeklyGoal: string;      // 0~60자
+  leaderUid: Uid;
+  memberUids: Uid[];       // 활동 중인 팀원만. 최대 8
+  removedUids: Uid[];      // 추방된 사람 (재가입 차단)
+  inviteCode: string;      // 예: "WEB37KQ2" (화면에는 "WEB3-7KQ2")
+  inviteExpiresAt: Ms;
+  pinnedNotice: PinnedNotice | null;
+  status: TeamStatus;
+  deleteAfter: Ms | null;        // pendingDelete일 때 삭제 예정 시각
+  deleteRequestedBy: Uid | null;
+  createdBy: Uid;
+  createdAt: Ms;
+}
+
+export type MemberStatus = "active" | "left" | "removed";
+
+export interface Member {
+  uid: Uid;                // 문서 ID와 같음
+  nickname: string;        // 1~10자, 팀 안에서 유일
+  roleLabel: string;       // 0~10자 ("프론트")
+  role: "leader" | "member";
+  status: MemberStatus;
+  colorIndex: number;      // 0~7, 합류 순서
+  joinedAt: Ms;
+  leftAt: Ms | null;
+  lastSeenAt: Ms;          // 안 읽은 활동 계산용
+}
+
+export interface Invite {
+  code: string;            // 문서 ID
+  teamId: string;
+  teamName: string;
+  course: string;
+  expiresAt: Ms;
+  active: boolean;
+}
+
+/* ── 할 일 ───────────────────────────────────────── */
+export type TaskStatus = "todo" | "doing" | "done";
+export type Acceptance = "none" | "self" | "pending" | "accepted";
+// none: 담당 없음 / self: 본인이 맡음 / pending: 남이 배정, 수락 대기 / accepted: 수락함
+export type LinkKind =
+  | "gdrive" | "gdocs" | "gslides" | "gsheets"
+  | "figma" | "github" | "notion" | "youtube" | "other";
+
+export interface LinkAttachment {
+  id: string;
+  url: string;             // https:// 만, 2000자 이하
+  title: string;           // 1~60자
+  kind: LinkKind;
+  addedBy: Uid;
+  addedAt: Ms;
+}
+
+export interface Task {
+  id: string;
+  title: string;           // 1~60자
+  description: string;     // 0~1000자
+  status: TaskStatus;
+  order: number;           // 열 안 정렬 (앞뒤 카드 값의 중간값)
+  assigneeUid: Uid | null;
+  acceptance: Acceptance;
+  assignedBy: Uid | null;
+  assignedAt: Ms | null;
+  acceptedAt: Ms | null;
+  dueAt: Ms | null;        // 그날 23:59:59 KST
+  links: LinkAttachment[]; // 최대 10
+  commentCount: number;
+  archived: boolean;
+  caseLock: string | null; // 진행 중 사건의 근거이면 caseId (서버만 씀)
+  sourceMeetingId: string | null;
+  createdBy: Uid;
+  createdAt: Ms;
+  updatedAt: Ms;
+  completedAt: Ms | null;
+  lastLogId: string;       // 이 변경과 함께 저장된 기록의 ID (7.4절)
+}
+
+export interface TaskComment {
+  id: string;
+  authorUid: Uid;
+  body: string;            // 1~1000자, 삭제되면 ""
+  createdAt: Ms;
+  editedAt: Ms | null;
+  deleted: boolean;
+}
+
+/* ── 투표 ────────────────────────────────────────── */
+export type VoteType = "place" | "agenda" | "role" | "kick";
+export type VoteStatus = "open" | "closed" | "void" | "cancelled";
+export type ResultVisibility = "always" | "afterVote" | "afterClose";
+export type VoteOutcome =
+  | "decided"       // 최다 득표로 결정
+  | "tie_runoff"    // 동점 → 결선 투표 생성됨
+  | "draw"          // 결선도 동점 → 추첨으로 결정
+  | "void_quorum"   // 정족수 미달
+  | "void_empty"    // 0표
+  | "passed"        // 추방 가결
+  | "rejected";     // 추방 부결
+
+export interface VoteOption {
+  id: string;
+  label: string;           // 1~40자
+  note: string;            // 0~60자 ("무료 · 예약 필요")
+  url: string | null;      // 지도 링크 등 (https만)
+  addedBy: Uid;
+}
+
+export interface VoteResult {
+  outcome: VoteOutcome;
+  winnerOptionIds: string[];   // kick · void는 []
+  finalizedAt: Ms;
+}
+
+export interface Vote {
+  id: string;
+  type: VoteType;
+  title: string;           // 1~60자
+  description: string;     // 0~300자
+  options: VoteOption[];   // 2~10 (kick은 고정: "yes", "no")
+  multiple: boolean;
+  anonymous: boolean;
+  allowAddOption: boolean;
+  resultVisibility: ResultVisibility;
+  quorum: number;          // 필요한 최소 참여자 수
+  eligibleUids: Uid[];     // 만들 때의 투표권자
+  votedUids: Uid[];        // 참여 여부 (선택 내용은 아님)
+  tally: Record<string, number>; // optionId → 득표. afterClose이면 마감 전에는 {}
+  closesAt: Ms;
+  status: VoteStatus;
+  result: VoteResult | null;
+  round: 1 | 2;            // 2 = 결선
+  parentVoteId: string | null;
+  runoffVoteId: string | null;
+  caseId: string | null;   // kick일 때
+  createdBy: Uid;
+  createdAt: Ms;
+}
+
+export interface Ballot {
+  uid: Uid;                // 문서 ID와 같음
+  optionIds: string[];
+  updatedAt: Ms;
+}
+
+/* ── 일정 ────────────────────────────────────────── */
+export interface ConfirmedSlot {
+  date: string;            // "2026-12-03"
+  startHour: number;       // 15
+  endHour: number;         // 17
+  meetingId: string;
+  byUid: Uid;
+  at: Ms;
+}
+
+export interface Schedule {
+  id: string;
+  title: string;           // "12월 첫째 주 회의 잡기"
+  days: string[];          // 길이 7, "YYYY-MM-DD"
+  startHour: number;       // 기본 9
+  endHour: number;         // 기본 21 (끝 시각, 포함 안 함)
+  closesAt: Ms;
+  status: "open" | "confirmed" | "cancelled";
+  confirmed: ConfirmedSlot | null;
+  placeVoteId: string | null;
+  createdBy: Uid;
+  createdAt: Ms;
+}
+
+export interface ScheduleResponse {
+  uid: Uid;                // 문서 ID와 같음
+  slots: string[];         // "2026-12-03T15"
+  none: boolean;           // "이번 주는 전부 안 돼요"
+  updatedAt: Ms;
+}
+
+/* ── 회의 ────────────────────────────────────────── */
+export interface Decision {
+  id: string;
+  text: string;            // 1~100자
+  assigneeUid: Uid | null;
+  dueAt: Ms | null;
+  taskId: string | null;   // 할 일로 만들었으면 그 ID
+}
+
+export interface Meeting {
+  id: string;
+  title: string;           // 1~40자
+  heldAt: Ms;
+  endAt: Ms | null;
+  place: string;           // 0~40자
+  attendance: Record<Uid, "present" | "absent">;
+  attendanceLockAt: Ms;    // heldAt + 24시간. 이후 참석 기록 수정 불가
+  notes: string;           // 0~5000자
+  notesVersion: number;    // 메모를 저장할 때마다 +1 (동시 수정 충돌 감지)
+  decisions: Decision[];   // 최대 20
+  scheduleId: string | null;
+  createdBy: Uid;
+  createdAt: Ms;
+  updatedAt: Ms;
+}
+
+/* ── 경고 사건 ───────────────────────────────────── */
+export type CaseStatus =
+  | "proposed"     // 발의됨, 재청 대기 (48시간)
+  | "defense"      // 소명 기간
+  | "review"       // 검토 기간 (7일)
+  | "voting"       // 추방 투표 중 (48시간)
+  | "passed"       // 가결 (추방)
+  | "rejected"     // 부결
+  | "resolved"     // 해소됨
+  | "withdrawn"    // 발의자 철회
+  | "lapsed"       // 소멸 (재청 없음 / 검토 기간 경과)
+  | "target_left"; // 대상자 탈퇴로 종료
+
+export type EvidenceKind = "task_overdue" | "meeting_absence";
+
+export interface CaseEvidence {
+  kind: EvidenceKind;
+  key: string;             // 재사용 방지 키: "task:{taskId}" | "meeting:{meetingId}"
+  refId: string;           // taskId 또는 meetingId
+  label: string;           // "자료 조사 정리" | "3차 회의"
+  detail: string;          // "11/17 수락 · 기한 11/23 · 미완료"
+  at: Ms;                  // 기한 또는 회의 시각
+}
+
+export interface CaseDefense {
+  body: string;            // 1~1000자
+  updatedAt: Ms;
+}
+
+export interface Case {
+  id: string;
+  targetUid: Uid;
+  targetNickname: string;  // 당시 이름
+  proposerUid: Uid;
+  seconderUid: Uid | null;
+  reason: string;          // 20~300자
+  evidence: CaseEvidence[];  // 재청 시점에 고정
+  status: CaseStatus;
+  proposedAt: Ms;
+  secondDueAt: Ms;         // proposedAt + 48시간
+  defenseStartedAt: Ms | null;
+  defenseDueAt: Ms | null; // 재청 + 72시간이 속한 날의 23:59:59 KST
+  reviewDueAt: Ms | null;  // defenseDueAt + 7일
+  defense: CaseDefense | null;
+  voteId: string | null;
+  closedAt: Ms | null;
+  cooldownUntil: Ms | null; // closedAt + 7일 (passed 제외)
+}
+
+/* ── 활동 기록 ───────────────────────────────────── */
+export type LogType =
+  // 브라우저가 한 묶음으로 쓰는 것
+  | "task.create" | "task.edit" | "task.status" | "task.assign" | "task.accept"
+  | "task.decline" | "task.due" | "task.link_add" | "task.link_remove"
+  | "task.archive" | "task.restore" | "comment.add" | "comment.delete"
+  | "schedule.create" | "schedule.confirm"
+  | "meeting.create" | "meeting.attendance" | "meeting.edit" | "notice.set"
+  // 서버만 쓰는 것
+  | "team.create" | "team.edit" | "team.delete_request" | "team.delete_cancel"
+  | "member.join" | "member.leave" | "member.removed" | "leader.transfer"
+  | "invite.rotate" | "vote.create" | "vote.option_add" | "vote.close" | "vote.cancel"
+  | "case.propose" | "case.second" | "case.defense" | "case.withdraw"
+  | "case.resolved" | "case.lapsed" | "case.vote_open" | "case.passed"
+  | "case.rejected" | "case.target_left";
+
+export interface Log {
+  id: string;
+  type: LogType;
+  actorUid: Uid | "system"; // 기한 경과 같은 자동 처리는 "system"
+  targetType: "team" | "member" | "task" | "vote" | "schedule" | "meeting" | "case";
+  targetId: string;
+  targetLabel: string;      // 당시 제목 ("발표 자료 디자인")
+  data: Record<string, string | number | boolean | null>; // 예: { from: "todo", to: "doing" }
+  createdAt: Ms;            // 서버 시각
+}
