@@ -1,7 +1,7 @@
 import "server-only";
 // 예시 데이터 공통 값 (기획서 4.4절 "공통 예시 데이터"). 할 일 · 투표 · 회의 · 사건 시드 모듈도 이 값을 쓴다.
 import type { Firestore } from "firebase-admin/firestore";
-import { KST_OFFSET_MS } from "@/domain/kstDate";
+import { KST_OFFSET } from "@/domain/date";
 
 /** 테스트 계정 (비밀번호 모두 SEED_PASSWORD) — 로그인 화면의 "테스트 계정으로 로그인"과 같다 */
 export const SEED_USERS = [
@@ -31,7 +31,7 @@ export function kst(dateTime: string): number {
   const [date, time = "00:00"] = dateTime.split("T");
   const [y, m, d] = date.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
-  return Date.UTC(y, m - 1, d, hh, mm) - KST_OFFSET_MS;
+  return Date.UTC(y, m - 1, d, hh, mm) - KST_OFFSET;
 }
 
 /** 예시 속 "오늘" — 2026년 11월 26일 (목) 14:30 */

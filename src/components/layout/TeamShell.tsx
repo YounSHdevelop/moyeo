@@ -6,7 +6,7 @@ import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { formatKstDateTime } from "@/domain/kstDate";
+import { formatDateTime } from "@/domain/date";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { displayName, useTeam } from "@/hooks/useTeam";
 import { cancelDelete } from "@/services/teamApi";
@@ -53,7 +53,7 @@ function DeletePendingBanner() {
         </Button>
       }
     >
-      {who}님이 팀 삭제를 요청했어요. {formatKstDateTime(team.deleteAfter)}에 삭제돼요.
+      {who}님이 팀 삭제를 요청했어요. {formatDateTime(team.deleteAfter)}에 삭제돼요.
     </Banner>
   );
 }

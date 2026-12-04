@@ -2,7 +2,7 @@ import "server-only";
 // 팀 2개: "웹프 3조"(원고 4.4 공통 예시 데이터) + "DB 2조"
 import { Timestamp } from "firebase-admin/firestore";
 import { INVITE_TTL_MS } from "@/domain/invite";
-import { kstEndOfDay } from "@/domain/kstDate";
+import { endOfKstDay } from "@/domain/date";
 import type { LogType, Member, Team } from "@/domain/types";
 import { memberToFirestore, teamToFirestore, ts } from "../docs";
 import type { SeedContext } from "./context";
@@ -75,7 +75,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     id: ctx.teamId.web3,
     name: "웹프 3조",
     course: "고급웹프로그래밍 · 텀프로젝트",
-    dueAt: kstEndOfDay("2026-12-10"),
+    dueAt: endOfKstDay(kst("2026-12-10")),
     weeklyGoal: "화면 구현 마무리 · 중간 점검 자료 제출",
     leaderUid: uid.minji,
     memberUids: web3Members.map((m) => m.uid),
@@ -103,7 +103,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     id: ctx.teamId.db2,
     name: "DB 2조",
     course: "데이터베이스",
-    dueAt: kstEndOfDay("2026-12-16"),
+    dueAt: endOfKstDay(kst("2026-12-16")),
     weeklyGoal: "",
     leaderUid: uid.me,
     memberUids: db2Members.map((m) => m.uid),

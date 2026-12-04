@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import { TEAM_CAPACITY } from "@/domain/invite";
-import { formatKstDate, formatKstDateTime, isDateString, kstEndOfDay, toKstDateString } from "@/domain/kstDate";
+import { dueAtFromDateKey, formatDate, formatDateTime, kstDateKey } from "@/domain/date";
 import { nicknameField, roleLabelField, teamNameField, courseField } from "@/domain/schemas";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { inviteUrl, useCopyInvite } from "@/hooks/useCopyInvite";
@@ -54,7 +54,7 @@ function TeamInfoSection() {
   const toast = useToast();
   const [name, setName] = useState(team.name);
   const [course, setCourse] = useState(team.course);
-  const [date, setDate] = useState(team.dueAt !== null ? toKstDateString(team.dueAt) : "");
+  const [date, setDate] = useState(team.dueAt !== null ? kstDateKey(team.dueAt) : "");
   const [errors, setErrors] = useState<{ name?: string; course?: string; date?: string }>({});
   const save = useApiMutation(updateTeam, { toastOnError: false });
   const locked = team.status !== "active";
@@ -67,10 +67,10 @@ function TeamInfoSection() {
     };
     let dueAt: number | null = null;
     if (date) {
-      if (!isDateString(date)) next.date = "날짜를 확인해 주세요.";
-      else dueAt = kstEndOfDay(date);
+      dueAt = dueAtFromDateKey(date);
+      if (dueAt === null) next.date = "날짜를 확인해 주세요.";
       const changed = dueAt !== team.dueAt;
-      if (changed && date < toKstDateString(Date.now())) next.date = "지난 날짜는 고를 수 없어요.";
+      if (changed && date < kstDateKey(Date.now())) next.date = "지난 날짜는 고를 수 없어요.";
     }
     setErrors(next);
     if (next.name || next.course || next.date) return;
@@ -112,7 +112,7 @@ function TeamInfoSection() {
             <dt>과목</dt>
             <dd>{team.course || "—"}</dd>
             <dt>발표 · 마감일</dt>
-            <dd>{team.dueAt !== null ? formatKstDate(team.dueAt) : "정하지 않았어요"}</dd>
+            <dd>{team.dueAt !== null ? formatDate(team.dueAt) : "정하지 않았어요"}</dd>
             <dt>팀장</dt>
             <dd>{displayName(memberById(team.leaderUid))}</dd>
           </dl>
@@ -209,7 +209,7 @@ function InviteSection() {
           {expired ? (
             <span className={styles.expired}>만료된 링크예요. {isLeader ? "새로 발급해 주세요." : "팀장에게 재발급을 부탁해 주세요."}</span>
           ) : (
-            <>{formatKstDateTime(team.inviteExpiresAt)}까지 쓸 수 있어요.</>
+            <>{formatDateTime(team.inviteExpiresAt)}까지 쓸 수 있어요.</>
           )}{" "}
           {full ? `팀이 가득 찼어요 (${TEAM_CAPACITY}/${TEAM_CAPACITY}명).` : null}
         </p>
@@ -282,7 +282,7 @@ function MembersSection() {
                 ) : null}
               </span>
               <span className={styles.memberSub}>
-                {m.roleLabel || "역할 미정"} · {formatKstDate(m.joinedAt)} 합류
+                {m.roleLabel || "역할 미정"} · {formatDate(m.joinedAt)} 합류
               </span>
             </span>
           </li>
@@ -444,7 +444,7 @@ function DeleteSection() {
         <CardHeader id="delete-title" title={<span className={styles.dangerTitle}>팀 삭제 예정</span>} />
         <div className={styles.rowBetween}>
           <p className={styles.note}>
-            {displayName(memberById(team.deleteRequestedBy))}님이 삭제를 요청했어요. {formatKstDateTime(team.deleteAfter)}에 팀과 모든 기록이 지워져요.
+            {displayName(memberById(team.deleteRequestedBy))}님이 삭제를 요청했어요. {formatDateTime(team.deleteAfter)}에 팀과 모든 기록이 지워져요.
             그 전에는 팀원 누구나 취소할 수 있어요.
           </p>
           <Button

@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
-import { dday, formatKstDate } from "@/domain/kstDate";
+import { dday, formatDate } from "@/domain/date";
 import { useCopyInvite } from "@/hooks/useCopyInvite";
 import { useNow } from "@/hooks/useNow";
 import { displayName, useTeam } from "@/hooks/useTeam";
@@ -116,7 +116,7 @@ function DdayCard() {
   return (
     <Card className={cls} aria-labelledby="card-dday">
       <CardHeader id="card-dday" title="최종 발표" icon={<CalendarDays {...ICON} />} />
-      <p className={styles.ddayTop}>최종 발표 · {formatKstDate(team.dueAt)}</p>
+      <p className={styles.ddayTop}>최종 발표 · {formatDate(team.dueAt)}</p>
       <p className={styles.ddayNumber} aria-label={d.phase === "before" ? `발표까지 ${d.days}일` : d.label}>
         {d.phase === "after" ? "발표 끝" : d.label}
       </p>
@@ -149,7 +149,7 @@ function NoticeCard() {
           <p className={styles.noticeMeta}>
             <span>
               {displayName(memberById(notice.byUid))}
-              {team.leaderUid === notice.byUid ? "(팀장)" : ""} · {formatKstDate(notice.at)}
+              {team.leaderUid === notice.byUid ? "(팀장)" : ""} · {formatDate(notice.at)}
             </span>
             <span className="tabular">
               읽음 {notice.readBy.filter((u) => team.memberUids.includes(u)).length}/{members.length}
@@ -206,7 +206,7 @@ function MembersCard() {
                   ) : null}
                 </span>
                 {/* TODO(tasks): 진행 · 완료 · 기한 지남 수, TODO(cases): 경고 진행 중이면 주황 테두리 + 사건 링크 */}
-                <span className={styles.memberSub}>{formatKstDate(m.joinedAt)} 합류</span>
+                <span className={styles.memberSub}>{formatDate(m.joinedAt)} 합류</span>
               </span>
             </li>
           ))}

@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { isDateString, kstEndOfDay, toKstDateString } from "@/domain/kstDate";
+import { dueAtFromDateKey, kstDateKey } from "@/domain/date";
 import { INVITE_TTL_MS } from "@/domain/invite";
 import { createTeamBody } from "@/domain/schemas";
 import { inviteUrl } from "@/hooks/useCopyInvite";
@@ -30,7 +30,7 @@ export function CreateTeamForm() {
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<{ teamId: string; inviteCode: string; name: string } | null>(null);
   const now = useNow(60_000);
-  const today = toKstDateString(now);
+  const today = kstDateKey(now);
 
   const set = (key: keyof Fields) => (e: { target: { value: string } }) => setFields((f) => ({ ...f, [key]: e.target.value }));
 
@@ -41,9 +41,10 @@ export function CreateTeamForm() {
     const nextErrors: Errors = {};
     let dueAt: number | null = null;
     if (fields.date) {
-      if (!isDateString(fields.date)) nextErrors.date = "날짜를 확인해 주세요.";
+      const due = dueAtFromDateKey(fields.date);
+      if (due === null) nextErrors.date = "날짜를 확인해 주세요.";
       else if (fields.date < today) nextErrors.date = "지난 날짜는 고를 수 없어요.";
-      else dueAt = kstEndOfDay(fields.date);
+      else dueAt = due;
     }
     const parsed = createTeamBody.safeParse({ name: fields.name, course: fields.course, dueAt, nickname: fields.nickname });
     if (!parsed.success) {

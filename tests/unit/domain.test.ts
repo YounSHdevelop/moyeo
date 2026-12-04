@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { ERROR_CODES, ApiError, isErrorCode } from "@/domain/errors";
 import { formatInviteCode, normalizeInviteCode, INVITE_ALPHABET } from "@/domain/invite";
-import { dday, formatKstDate, formatKstDateTime, kstEndOfDay, toKstDateString, isDateString } from "@/domain/kstDate";
+import { dday, dueAtFromDateKey, formatDate, formatDateTime, isDateKey, kstDateKey } from "@/domain/date";
 import { safeNextPath } from "@/domain/safeNext";
 import { createTeamBody, httpsUrl, joinInviteBody, updateTeamBody, createVoteBody } from "@/domain/schemas";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
 
-describe("kstDate", () => {
+describe("date (팀 · 초대 화면)", () => {
   it("날짜 마감은 그날 23:59:59 KST", () => {
-    expect(kstEndOfDay("2026-12-10")).toBe(KST("2026-12-10T23:59:59"));
+    expect(dueAtFromDateKey("2026-12-10")).toBe(KST("2026-12-10T23:59:59.999"));
   });
   it("한국 자정 근처에서도 한국 날짜로 계산", () => {
-    expect(toKstDateString(KST("2026-12-01T00:10:00"))).toBe("2026-12-01");
-    expect(toKstDateString(KST("2026-11-30T23:59:00"))).toBe("2026-11-30");
+    expect(kstDateKey(KST("2026-12-01T00:10:00"))).toBe("2026-12-01");
+    expect(kstDateKey(KST("2026-11-30T23:59:00"))).toBe("2026-11-30");
   });
   it("D-day: 전 · 당일 · 지남", () => {
-    const due = kstEndOfDay("2026-12-10");
+    const due = dueAtFromDateKey("2026-12-10") ?? 0;
     expect(dday(due, KST("2026-11-26T14:30:00"))).toMatchObject({ label: "D-14", phase: "before" });
     expect(dday(due, KST("2026-12-10T09:00:00"))).toMatchObject({ label: "D-DAY", phase: "today" });
     expect(dday(due, KST("2026-12-11T00:00:01"))).toMatchObject({ label: "발표 끝", phase: "after" });
   });
   it("표시 형식", () => {
-    expect(formatKstDate(kstEndOfDay("2026-12-10"))).toBe("12월 10일 (목)");
-    expect(formatKstDateTime(KST("2026-11-29T14:30:00"))).toBe("11월 29일 (일) 14:30");
+    expect(formatDate(dueAtFromDateKey("2026-12-10") ?? 0)).toBe("12월 10일 (목)");
+    expect(formatDateTime(KST("2026-11-29T14:30:00"))).toBe("11월 29일 (일) 14:30");
   });
   it("날짜 문자열 검사", () => {
-    expect(isDateString("2026-02-30")).toBe(false);
-    expect(isDateString("2026-12-05")).toBe(true);
+    expect(isDateKey("2026-02-30")).toBe(false);
+    expect(isDateKey("2026-12-05")).toBe(true);
   });
 });
 

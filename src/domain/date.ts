@@ -216,3 +216,25 @@ export function formatDuration(ms: Ms): string {
 export function formatRemaining(until: Ms, now: Ms): string {
   return `${formatDuration(until - now)} 남음`;
 }
+
+/** "YYYY-MM-DD" 형식이면서 실제로 있는 날짜인가 (2026-02-30 → false) */
+export function isDateKey(value: string): boolean {
+  return kstDateKeyToMs(value) !== null;
+}
+
+/* ── 발표 D-day (3.2 B1) ───────────────────────────────── */
+
+export interface DdayInfo {
+  days: number;
+  /** "D-14" · "D-DAY" · "발표 끝" */
+  label: string;
+  phase: "before" | "today" | "after";
+}
+
+/** 발표 D-day 표시: 당일 "D-DAY", 지나면 "발표 끝" (한국 날짜 기준) */
+export function dday(dueAt: Ms, now: Ms): DdayInfo {
+  const days = daysUntil(dueAt, now);
+  if (days > 0) return { days, label: `D-${days}`, phase: "before" };
+  if (days === 0) return { days, label: "D-DAY", phase: "today" };
+  return { days, label: "발표 끝", phase: "after" };
+}

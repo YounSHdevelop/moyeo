@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { dday, formatKstDate } from "@/domain/kstDate";
+import { dday, formatDate } from "@/domain/date";
 import type { Team } from "@/domain/types";
 import { useMyTeams } from "@/hooks/useMyTeams";
 import { useNow } from "@/hooks/useNow";
@@ -103,7 +103,7 @@ function TeamCard({ team }: { team: Team }) {
         </span>
         <span>
           <CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />
-          {team.dueAt !== null ? `발표 ${formatKstDate(team.dueAt)}` : "발표일 미정"}
+          {team.dueAt !== null ? `발표 ${formatDate(team.dueAt)}` : "발표일 미정"}
         </span>
       </span>
     </Link>
