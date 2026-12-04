@@ -1,0 +1,2565 @@
+# 모여 API 명세 (OpenAPI 3.1) — /api-docs 에서 Swagger UI로 본다.
+# 실제 라우트(src/app/api/**/route.ts) · zod 스키마(src/domain/schemas.ts) · 오류 표(src/domain/errors.ts)를 기준으로 썼고,
+# tests/api/openapi.test.ts 가 경로 · 메서드 1:1, 예시 ↔ zod 스키마, 오류 문구 ↔ 오류 표를 검사한다.
+openapi: 3.1.0
+info:
+  title: 모여 API
+  version: 1.0.0
+  description: |-
+    대학 팀플 모임 서비스 "모여"의 서버 API (기획서 8장). 할 일 · 회의 · 일정처럼 팀원이 직접 고치는 데이터는 브라우저가 Firestore에 바로 쓰고(보안 규칙이 검사), **여럿이 얽혀 공정성이 필요한 작업**(가입 · 투표 집계 · 경고 사건 · 팀 삭제)만 이 API가 맡는다.
+
+    - 성공 응답은 `{ "data": … }`, 오류 응답은 `{ "error": { code, message, fields? } }` (`fields`는 422일 때만).
+    - 시각은 모두 숫자(Unix ms). 판정에 쓰는 "지금"은 항상 서버 시각.
+    - 팀 하위 경로는 팀원이 아니면 무엇이든 404 (팀이 있는지 알려 주지 않음).
+    - 같은 요청을 두 번 보내도 결과가 같다(가입 · 투표하기 · 마감 · 동기화).
+    - 각 오퍼레이션의 `x-zod-request` · `x-zod-response`는 `src/domain/schemas.ts`의 zod 스키마 이름이다. 테스트(`tests/api/openapi.test.ts`)가 이 명세의 예시를 그 스키마로 검사한다.
+servers:
+  - { url: /api, description: 같은 도메인 }
+tags:
+  - { name: 상태, description: 공개 상태 확인 }
+  - { name: 팀 · 초대, description: "8.4 #2~#12 — 팀 만들기 · 초대 · 가입 · 나가기 · 삭제" }
+  - name: 투표
+    description: "8.4 #14~#18 — 장소 · 안건 · 역할 투표 (추방 투표는 사건 절차로만)"
+  - name: 경고 사건
+    description: "8.4 #19~#27 — 발의 → 재청 → 소명 → 검토 → (추방 투표)"
+  - { name: 계정, description: "8.4 #13 · 내 사건 기록" }
+  - { name: 개발용, description: "8.4 #28 — 에뮬레이터 전용" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Firebase Auth ID 토큰 (유효 1시간). 브라우저에서는 `await auth.currentUser.getIdToken()`. 에뮬레이터에서는 `/api-docs` 페이지 위쪽 안내를 따라 테스트 계정 토큰을 받는다.
+  parameters:
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema: { type: string }
+      example: t1
+    VoteId:
+      name: voteId
+      in: path
+      required: true
+      schema: { type: string }
+      example: v6
+    CaseId:
+      name: caseId
+      in: path
+      required: true
+      schema: { type: string }
+      example: c1
+    InviteCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 8 }
+      example: WEB37KQ2
+      description: 8자리 초대 코드 (대소문자 구분 없음)
+  responses:
+    BadRequest:
+      description: 본문이 JSON이 아님 — `BAD_REQUEST`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: BAD_REQUEST, message: 요청 형식이 올바르지 않아요. }
+    Unauthenticated:
+      description: 인증 실패 — `UNAUTHENTICATED`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: UNAUTHENTICATED, message: 로그인이 만료됐어요. 다시 로그인해 주세요. }
+    RateLimited:
+      description: 요청 수 제한 — `RATE_LIMITED`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: RATE_LIMITED, message: 요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요. }
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+    Internal:
+      description: 서버 오류 — `INTERNAL`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: INTERNAL, message: 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요. }
+    Unavailable:
+      description: 일시 장애 — `UNAVAILABLE`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: UNAVAILABLE, message: 잠시 연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요. }
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+  headers:
+    RetryAfter:
+      description: 몇 초 뒤에 다시 시도할 수 있는지
+      schema: { type: integer }
+      example: 60
+  schemas:
+    Error:
+      type: object
+      required: [ error ]
+      properties:
+        error:
+          type: object
+          required: [ code, message ]
+          properties:
+            code:
+              type: string
+              enum:
+                - BAD_REQUEST
+                - UNAUTHENTICATED
+                - RECENT_LOGIN_REQUIRED
+                - FORBIDDEN
+                - REMOVED_MEMBER
+                - NOT_ELIGIBLE
+                - NOT_FOUND
+                - TEAM_FULL
+                - TEAM_LIMIT
+                - NICKNAME_TAKEN
+                - TEAM_PENDING_DELETE
+                - LAST_MEMBER
+                - MEMBER_LEFT
+                - VOTE_CLOSED
+                - VOTE_HAS_BALLOTS
+                - VOTE_NOT_ENDED
+                - CASE_ACTIVE_EXISTS
+                - CASE_COOLDOWN
+                - CASE_TOO_LATE
+                - CASE_WRONG_STATE
+                - TEAM_TOO_SMALL
+                - INVITE_EXPIRED
+                - VALIDATION_FAILED
+                - INVALID_OPTION
+                - CASE_NO_EVIDENCE
+                - RATE_LIMITED
+                - INTERNAL
+                - UNAVAILABLE
+              example: VOTE_CLOSED
+            message: { type: string, description: 사용자에게 그대로 보여 줄 문구 (해요체), example: 마감된 투표예요. }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+              description: 422 VALIDATION_FAILED일 때만. 필드 경로 → 문구
+              example: { title: 제목을 입력해 주세요. }
+      description: 공통 오류 형식 (8.1). 500은 내부 내용을 숨기고 고정 문구만 보낸다.
+    JoinInviteBody:
+      type: object
+      required: [ nickname ]
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 10, description: 이 팀에서 쓸 이름 (앞뒤 공백 제거 뒤 1~10자) }
+    CreateTeamBody:
+      type: object
+      required: [ name, nickname ]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 20, description: 팀 이름 (2~20자) }
+        course: { type: string, maxLength: 30, description: 과목 (0~30자), default: "" }
+        dueAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 발표일 그날 23:59:59.999 KST (ms). 지난 날짜는 422
+          default: null
+        nickname: { type: string, minLength: 1, maxLength: 10, description: 이 팀에서 쓸 이름 (앞뒤 공백 제거 뒤 1~10자) }
+    UpdateTeamBody:
+      type: object
+      required: []
+      properties:
+        name: { type: string, minLength: 2, maxLength: 20, description: 팀 이름 (2~20자) }
+        course: { type: string, maxLength: 30, description: 과목 (0~30자) }
+        dueAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+      minProperties: 1
+      description: 바꿀 항목만 보낸다 (하나 이상)
+    UpdateMyProfileBody:
+      type: object
+      required: []
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 10, description: 이 팀에서 쓸 이름 (앞뒤 공백 제거 뒤 1~10자) }
+        roleLabel: { type: string, maxLength: 10, description: 역할 이름 (0~10자) }
+      minProperties: 1
+    TransferLeaderBody:
+      type: object
+      required: [ toUid ]
+      properties:
+        toUid: { type: string, minLength: 1 }
+    LeaveTeamBody:
+      type: object
+      required: []
+      properties:
+        successorUid: { type: string, minLength: 1, description: 팀장이 나갈 때 위임할 사람. 없으면 가장 먼저 들어온 팀원 }
+    DeleteTeamBody:
+      type: object
+      required: [ confirmName ]
+      properties:
+        confirmName: { type: string, description: 팀 이름을 그대로 입력 (다르면 422) }
+    VoteOptionInput:
+      type: object
+      required: [ label ]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 40 }
+        note: { type: string, maxLength: 60, default: "" }
+        url:
+          type: [ string, "null" ]
+          maxLength: 2000
+          pattern: ^https://
+          description: "https:// 주소만 (javascript: · data: 거부)"
+          default: null
+    CreateVoteBody:
+      type: object
+      required: [ type, title, options, multiple, anonymous, allowAddOption, resultVisibility, closesAt ]
+      properties:
+        type:
+          type: string
+          enum: [ place, agenda, role ]
+          description: '"kick"은 받지 않는다 (추방 투표는 사건 절차 #25로만)'
+        title: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 300, default: "" }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items: { $ref: "#/components/schemas/VoteOptionInput" }
+        multiple: { type: boolean }
+        anonymous: { type: boolean }
+        allowAddOption: { type: boolean }
+        resultVisibility:
+          type: string
+          enum: [ always, afterVote, afterClose ]
+        closesAt: { type: integer, format: int64, description: 마감 시각 (ms). 서버 시각 기준 1시간 뒤 ~ 14일 뒤 }
+    CastBallotBody:
+      type: object
+      required: [ optionIds ]
+      properties:
+        optionIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string }
+    ProposeCaseBody:
+      type: object
+      required: [ targetUid, reason ]
+      properties:
+        targetUid: { type: string, minLength: 1 }
+        reason: { type: string, minLength: 20, maxLength: 300, description: 사유 (20~300자) }
+    DefenseBody:
+      type: object
+      required: [ body ]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 1000, description: 소명 (1~1000자) }
+    VoteResult:
+      type: object
+      required: [ outcome, winnerOptionIds, finalizedAt ]
+      properties:
+        outcome:
+          type: string
+          enum: [ decided, tie_runoff, draw, void_quorum, void_empty, passed, rejected ]
+        winnerOptionIds:
+          type: array
+          items: { type: string }
+        finalizedAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    CaseEvidence:
+      type: object
+      required: [ kind, key, refId, label, detail, at ]
+      properties:
+        kind:
+          type: string
+          enum: [ task_overdue, meeting_absence ]
+        key:
+          type: string
+          description: 재사용 방지 키 "task:{taskId}" | "meeting:{meetingId}"
+        refId: { type: string }
+        label: { type: string }
+        detail: { type: string }
+        at: { type: integer, format: int64, description: 시각 (Unix ms) }
+    Case:
+      type: object
+      required:
+        - id
+        - targetUid
+        - targetNickname
+        - proposerUid
+        - seconderUid
+        - reason
+        - evidence
+        - status
+        - proposedAt
+        - secondDueAt
+        - defenseStartedAt
+        - defenseDueAt
+        - reviewDueAt
+        - defense
+        - voteId
+        - closedAt
+        - cooldownUntil
+      properties:
+        id: { type: string }
+        targetUid: { type: string }
+        targetNickname: { type: string }
+        proposerUid: { type: string }
+        seconderUid:
+          type: [ string, "null" ]
+        reason: { type: string }
+        evidence:
+          type: array
+          items: { $ref: "#/components/schemas/CaseEvidence" }
+        status:
+          type: string
+          enum: [ proposed, defense, review, voting, passed, rejected, resolved, withdrawn, lapsed, target_left ]
+        proposedAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+        secondDueAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+        defenseStartedAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+        defenseDueAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+        reviewDueAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+        defense:
+          oneOf:
+            - type: object
+              required: [ body, updatedAt ]
+              properties:
+                body: { type: string }
+                updatedAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+            - { type: "null" }
+        voteId:
+          type: [ string, "null" ]
+        closedAt:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+        cooldownUntil:
+          type: [ integer, "null" ]
+          format: int64
+          description: 시각 (Unix ms) 또는 null
+    HealthResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ ok, emulator, now ]
+          properties:
+            ok: { const: true }
+            emulator: { type: boolean }
+            now:
+              type: integer
+              format: int64
+              description: 서버 시각 (ms). 브라우저가 화면 시계를 이 값에 맞춘다. 에뮬레이터에서 MOYEO_DEMO_NOW를 주면 그 시각부터 흐른다
+    InvitePreviewResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ teamName, course, memberCount, capacity ]
+          properties:
+            teamName: { type: string }
+            course: { type: string }
+            memberCount: { type: integer }
+            capacity: { type: integer, description: 정원 (8) }
+    JoinInviteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ teamId, joined ]
+          properties:
+            teamId: { type: string }
+            joined: { type: boolean, description: "새로 가입했으면 true(201), 이미 팀원이면 false(200)" }
+    CreateTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ teamId, inviteCode ]
+          properties:
+            teamId: { type: string }
+            inviteCode: { type: string }
+    UpdateTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ teamId ]
+          properties:
+            teamId: { type: string }
+    RotateInviteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ inviteCode, inviteExpiresAt ]
+          properties:
+            inviteCode: { type: string }
+            inviteExpiresAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    UpdateMyProfileResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ uid ]
+          properties:
+            uid: { type: string }
+    TransferLeaderResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ leaderUid ]
+          properties:
+            leaderUid: { type: string }
+    LeaveTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ left, newLeaderUid ]
+          properties:
+            left: { const: true }
+            newLeaderUid:
+              type: [ string, "null" ]
+              description: 팀장이 나갔을 때 새 팀장
+    DeleteTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          oneOf:
+            - type: object
+              required: [ status, deleteAfter ]
+              properties:
+                status: { const: pendingDelete }
+                deleteAfter: { type: integer, format: int64, description: 시각 (Unix ms) }
+            - type: object
+              required: [ status ]
+              properties:
+                status: { const: deleted }
+    RestoreTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status ]
+          properties:
+            status: { const: active }
+    SyncTeamResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status ]
+          properties:
+            status:
+              type: string
+              enum: [ active, pendingDelete, deleted ]
+    DeleteMeResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ deleted ]
+          properties:
+            deleted: { const: true }
+    MyCasesResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ cases ]
+          properties:
+            cases:
+              type: array
+              items:
+                type: object
+                required: [ caseId, teamId, teamName, status, proposedAt, closedAt, member ]
+                properties:
+                  caseId: { type: string }
+                  teamId: { type: string }
+                  teamName: { type: string }
+                  status:
+                    type: string
+                    enum: [ proposed, defense, review, voting, passed, rejected, resolved, withdrawn, lapsed, target_left ]
+                  proposedAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+                  closedAt:
+                    type: [ integer, "null" ]
+                    format: int64
+                    description: 시각 (Unix ms) 또는 null
+                  member: { type: boolean, description: 아직 그 팀의 팀원인가 }
+    MyCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ case, teamName, voteOutcome, names ]
+          properties:
+            case: { $ref: "#/components/schemas/Case" }
+            teamName: { type: string }
+            voteOutcome:
+              type: [ string, "null" ]
+              enum: [ decided, tie_runoff, draw, void_quorum, void_empty, passed, rejected, null ]
+              description: 추방 투표 결과 (없으면 null)
+            names:
+              type: object
+              additionalProperties: { type: string }
+              description: (추가) 발의자 · 재청자 · 대상자의 팀 안 이름. uid → 이름
+    CreateVoteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ voteId ]
+          properties:
+            voteId: { type: string }
+    CastBallotResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ voteId, optionIds, autoClosed ]
+          properties:
+            voteId: { type: string }
+            optionIds:
+              type: array
+              items: { type: string }
+            autoClosed: { type: boolean, description: 이 표로 전원이 투표해 자동 마감됐는지 }
+    AddOptionResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ optionId ]
+          properties:
+            optionId: { type: string }
+    CloseVoteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status, result, runoffVoteId ]
+          properties:
+            status:
+              type: string
+              enum: [ open, closed, void, cancelled ]
+            result:
+              oneOf:
+                - { $ref: "#/components/schemas/VoteResult" }
+                - { type: "null" }
+            runoffVoteId:
+              type: [ string, "null" ]
+              description: 결선 투표가 만들어졌으면 그 ID
+    CancelVoteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status ]
+          properties:
+            status: { const: cancelled }
+    EligibilityResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ allowed, reasonCode, availableAt, evidence, notes ]
+          properties:
+            allowed: { type: boolean }
+            reasonCode:
+              type: [ string, "null" ]
+              enum:
+                - FORBIDDEN
+                - TEAM_PENDING_DELETE
+                - CASE_ACTIVE_EXISTS
+                - CASE_COOLDOWN
+                - CASE_TOO_LATE
+                - CASE_NO_EVIDENCE
+                - null
+            availableAt:
+              type: [ integer, "null" ]
+              format: int64
+              description: 쿨다운이면 다시 올릴 수 있는 시각
+            evidence:
+              type: array
+              items: { $ref: "#/components/schemas/CaseEvidence" }
+            notes:
+              type: array
+              items: { type: string }
+              description: "근거는 아니지만 참고할 기록 (예: 투표 불참)"
+    ProposeCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ caseId, status, secondDueAt ]
+          properties:
+            caseId: { type: string }
+            status: { const: proposed }
+            secondDueAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    SecondCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status, defenseDueAt ]
+          properties:
+            status: { const: defense }
+            defenseDueAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    DefenseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ updatedAt ]
+          properties:
+            updatedAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    WithdrawCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status, cooldownUntil ]
+          properties:
+            status: { const: withdrawn }
+            cooldownUntil: { type: integer, format: int64, description: 시각 (Unix ms) }
+    CloseCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status, cooldownUntil ]
+          properties:
+            status: { const: resolved }
+            cooldownUntil: { type: integer, format: int64, description: 시각 (Unix ms) }
+    OpenKickVoteResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ voteId, closesAt ]
+          properties:
+            voteId: { type: string }
+            closesAt: { type: integer, format: int64, description: 시각 (Unix ms) }
+    SyncCaseResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ status ]
+          properties:
+            status:
+              type: string
+              enum: [ proposed, defense, review, voting, passed, rejected, resolved, withdrawn, lapsed, target_left ]
+    SeedResponse:
+      type: object
+      required: [ data ]
+      properties:
+        data:
+          type: object
+          required: [ users, modules ]
+          properties:
+            users: { type: integer }
+            modules:
+              type: object
+              additionalProperties:
+                oneOf:
+                  - type: object
+                    additionalProperties: { type: integer }
+                  - type: string
+                    enum: [ skipped, done ]
+paths:
+  /health:
+    get:
+      tags: [ 상태 ]
+      summary: 서버 상태 확인
+      description: "**#1** · 공개. 서버가 살아 있는지, 에뮬레이터에 붙어 있는지, 서버 시각이 몇 시인지 알려 준다. 매 요청 실행(캐시 없음)."
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: 정상
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+              example:
+                data: { ok: true, emulator: true, now: 1795671000000 }
+        "500": { $ref: "#/components/responses/Internal" }
+      x-zod-response: healthResponse
+  /invites/{code}:
+    get:
+      tags: [ 팀 · 초대 ]
+      summary: 초대 미리보기
+      description: |-
+        **#2** · 공개. 초대 화면(SSR)이 쓴다. 팀 이름 · 과목 · 인원만 알려 주고 팀원 이름은 보내지 않는다. 코드 추측을 막으려고 IP당 요청 수를 제한한다.
+
+        요청 수 제한: 초대 미리보기 30회/분 (IP당).
+      operationId: getInvite
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/InviteCode" }
+      responses:
+        "200":
+          description: 초대 정보
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitePreviewResponse"
+              example:
+                data: { teamName: 웹프 3조, course: 고급웹프로그래밍, memberCount: 5, capacity: 8 }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 없는 초대 코드
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "410":
+          description: 만료된 초대 — `INVITE_EXPIRED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                INVITE_EXPIRED:
+                  summary: INVITE_EXPIRED
+                  value:
+                    error: { code: INVITE_EXPIRED, message: 만료된 초대예요. 팀장에게 새 링크를 받아 주세요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: invitePreviewResponse
+  /invites/{code}/join:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 초대 코드로 팀 가입
+      description: |-
+        **#3** · 로그인한 사람 누구나. 이미 팀원이면 아무것도 바꾸지 않고 200 `{ joined: false }`를 돌려준다(멱등). 전에 나갔던 사람은 다시 들어올 수 있지만, 추방된 사람은 403.
+
+        요청 수 제한: 가입 10회/분 (사용자당).
+      operationId: joinInvite
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/InviteCode" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JoinInviteBody" }
+            example: { nickname: 나 }
+      x-zod-request: joinInviteBody
+      responses:
+        "200":
+          description: 이미 팀원 (바뀐 것 없음)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinInviteResponse" }
+              example:
+                data: { teamId: t1, joined: false }
+        "201":
+          description: 새로 가입함
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinInviteResponse" }
+              example:
+                data: { teamId: t1, joined: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `REMOVED_MEMBER`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                REMOVED_MEMBER:
+                  summary: REMOVED_MEMBER
+                  value:
+                    error: { code: REMOVED_MEMBER, message: 이 팀에는 다시 들어올 수 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 없는 초대 코드
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `TEAM_FULL` · `TEAM_LIMIT` · `NICKNAME_TAKEN` · `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_FULL:
+                  summary: TEAM_FULL
+                  value:
+                    error: { code: TEAM_FULL, message: 팀이 가득 찼어요. }
+                TEAM_LIMIT:
+                  summary: TEAM_LIMIT
+                  value:
+                    error: { code: TEAM_LIMIT, message: 참여할 수 있는 팀은 10개까지예요. }
+                NICKNAME_TAKEN:
+                  summary: NICKNAME_TAKEN
+                  value:
+                    error: { code: NICKNAME_TAKEN, message: 이미 쓰는 이름이에요. }
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value:
+                    error: { code: TEAM_PENDING_DELETE, message: 삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요. }
+        "410":
+          description: 만료된 초대 — `INVITE_EXPIRED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                INVITE_EXPIRED:
+                  summary: INVITE_EXPIRED
+                  value:
+                    error: { code: INVITE_EXPIRED, message: 만료된 초대예요. 팀장에게 새 링크를 받아 주세요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { nickname: 이 팀에서 쓸 이름을 입력해 주세요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: joinInviteResponse
+  /teams:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 만들기
+      description: |-
+        **#4** · 로그인. 만든 사람이 팀장이 되고 초대 코드(8자리, 7일 유효)가 함께 만들어진다. 한 사람이 참여할 수 있는 팀은 10개까지.
+
+        요청 수 제한: 팀 만들기 5회/시간 (사용자당).
+      operationId: createTeam
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTeamBody" }
+            example: { name: 웹프 3조, course: 고급웹프로그래밍, dueAt: 1796914799999, nickname: 민지 }
+      x-zod-request: createTeamBody
+      responses:
+        "201":
+          description: 만들어짐
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateTeamResponse" }
+              example:
+                data: { teamId: t1, inviteCode: WEB37KQ2 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: 현재 상태와 충돌 — `TEAM_LIMIT`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_LIMIT:
+                  summary: TEAM_LIMIT
+                  value:
+                    error: { code: TEAM_LIMIT, message: 참여할 수 있는 팀은 10개까지예요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 지난 발표일
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { dueAt: 지난 날짜는 고를 수 없어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: createTeamResponse
+  /teams/{teamId}:
+    patch:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 정보 수정
+      description: |-
+        **#5** · 팀장. 바꿀 항목만 보낸다. 바뀐 것이 없으면 그대로 200(멱등). 이름 · 과목이 바뀌면 초대 미리보기에도 반영된다.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: updateTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTeamBody" }
+            example: { name: 웹프 3조, dueAt: 1797001199999 }
+      x-zod-request: updateTeamBody
+      responses:
+        "200":
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpdateTeamResponse" }
+              example:
+                data: { teamId: t1 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 팀장이 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value:
+                    error: { code: TEAM_PENDING_DELETE, message: 삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 지난 발표일
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { dueAt: 지난 날짜는 고를 수 없어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: updateTeamResponse
+    delete:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 삭제 요청
+      description: |-
+        **#10** · 팀장. 팀 이름을 그대로 입력해야 한다. 팀원이 둘 이상이면 72시간 유예(`pendingDelete`) 뒤 삭제되고 그 사이 누구나 취소(#11)할 수 있다. 혼자인 팀은 바로 삭제된다. 이미 요청된 팀에 다시 보내면 같은 `deleteAfter`를 돌려준다(멱등).
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: deleteTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeleteTeamBody" }
+            example: { confirmName: 웹프 3조 }
+      x-zod-request: deleteTeamBody
+      responses:
+        "200":
+          description: 삭제 예정으로 바뀜 또는 바로 삭제됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteTeamResponse" }
+              examples:
+                pending:
+                  summary: 팀원이 둘 이상 → 72시간 유예
+                  value:
+                    data: { status: pendingDelete, deleteAfter: 1795930200000 }
+                deleted:
+                  summary: 혼자인 팀 → 즉시 삭제
+                  value:
+                    data: { status: deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 팀장이 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 이름 불일치
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { confirmName: 팀 이름이 맞지 않아요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: deleteTeamResponse
+  /teams/{teamId}/invite:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 초대 링크 재발급
+      description: |-
+        **#6** · 팀장. 새 코드를 만들고 이전 코드는 즉시 무효(410)로 만든다.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: rotateInvite
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      responses:
+        "201":
+          description: 새 코드
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotateInviteResponse"
+              example:
+                data: { inviteCode: QW8RT5ZP, inviteExpiresAt: 1796275800000 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 팀장이 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: rotateInviteResponse
+  /teams/{teamId}/leader:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 팀장 넘기기
+      description: |-
+        **#8** · 팀장. 대상이 팀원이 아니면 404, 그 사이 대상이 나갔으면 409 `MEMBER_LEFT`.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: transferLeader
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransferLeaderBody" }
+            example: { toUid: u-seojun }
+      x-zod-request: transferLeaderBody
+      responses:
+        "200":
+          description: 넘겨짐
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferLeaderResponse"
+              example:
+                data: { leaderUid: u-seojun }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 팀장이 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 대상이 팀원이 아님
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `MEMBER_LEFT`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                MEMBER_LEFT:
+                  summary: MEMBER_LEFT
+                  value:
+                    error: { code: MEMBER_LEFT, message: 그 사이 팀을 나간 팀원이에요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        toUid: "Too small: expected string to have >=1 characters"
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: transferLeaderResponse
+  /teams/{teamId}/leave:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 나가기
+      description: |-
+        **#9** · 팀원. 팀장이 나가면 `successorUid`에게(없으면 가장 먼저 들어온 팀원에게) 팀장을 넘긴다. 맡던 미완료 할 일은 담당 해제, 진행 중인 사건도 정리한다. 마지막 한 명은 나갈 수 없다(팀 삭제를 써야 함).
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: leaveTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LeaveTeamBody" }
+            example: { successorUid: u-seojun }
+      x-zod-request: leaveTeamBody
+      responses:
+        "200":
+          description: 나감
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeaveTeamResponse" }
+              example:
+                data: { left: true, newLeaderUid: u-seojun }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 고른 후임이 팀원이 아님
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `LAST_MEMBER`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                LAST_MEMBER:
+                  summary: LAST_MEMBER
+                  value:
+                    error: { code: LAST_MEMBER, message: 마지막 팀원은 나갈 수 없어요. 팀을 삭제해 주세요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        successorUid: "Too small: expected string to have >=1 characters"
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: leaveTeamResponse
+  /teams/{teamId}/members/me:
+    patch:
+      tags: [ 팀 · 초대 ]
+      summary: 내 이름 · 역할 이름 바꾸기
+      description: |-
+        **#7** · 팀원. 이 팀에서 쓰는 이름(닉네임)과 역할 이름을 바꾼다. 같은 팀 안에서 이름이 겹치면 409.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: updateMyProfile
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMyProfileBody" }
+            example: { nickname: 나, roleLabel: 발표 }
+      x-zod-request: updateMyProfileBody
+      responses:
+        "200":
+          description: 저장됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateMyProfileResponse"
+              example:
+                data: { uid: u-me }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `NICKNAME_TAKEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NICKNAME_TAKEN:
+                  summary: NICKNAME_TAKEN
+                  value:
+                    error: { code: NICKNAME_TAKEN, message: 이미 쓰는 이름이에요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { nickname: 이름은 10자까지예요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: updateMyProfileResponse
+  /teams/{teamId}/restore:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 삭제 취소
+      description: |-
+        **#11** · 팀원 누구나. 삭제 예정인 팀을 되살린다. 삭제 예정이 아니면 409 `CASE_WRONG_STATE`.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: restoreTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      responses:
+        "200":
+          description: 되살림
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RestoreTeamResponse" }
+              example:
+                data: { status: active }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: 삭제 예정인 팀이 아님
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: restoreTeamResponse
+  /teams/{teamId}/sync:
+    post:
+      tags: [ 팀 · 초대 ]
+      summary: 팀 시간 경과 처리
+      description: "**#12** · 팀원. 팀 화면을 열 때 부른다. 삭제 유예가 끝났으면 삭제를 실행하고, 마감이 지난 투표 · 기한이 지난 사건의 다음 단계를 한꺼번에 처리한다. 여러 사람이 동시에 불러도 결과가 같다(멱등). 요청 수 제한 없음."
+      operationId: syncTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      responses:
+        "200":
+          description: 처리 뒤 팀 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncTeamResponse" }
+              example:
+                data: { status: active }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: syncTeamResponse
+  /teams/{teamId}/votes:
+    post:
+      tags: [ 투표 ]
+      summary: 투표 만들기
+      description: |-
+        **#14** · 팀원. 장소 · 안건 · 역할 투표를 만든다. `type: "kick"`은 422(추방 투표는 #25로만). 마감은 서버 시각 기준 1시간 뒤 ~ 14일 뒤. 투표권자는 만들 때의 팀원 전원.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: createVote
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateVoteBody" }
+            example:
+              type: place
+              title: 금요일 회의 장소
+              description: ""
+              options:
+                - { label: 중앙도서관 스터디룸, note: 4층 · 예약 필요, url: null }
+                - { label: 학생회관 카페, note: "", url: https://map.naver.com/ }
+              multiple: false
+              anonymous: false
+              allowAddOption: true
+              resultVisibility: afterVote
+              closesAt: 1795843800000
+      x-zod-request: createVoteBody
+      responses:
+        "201":
+          description: 만들어짐
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateVoteResponse" }
+              example:
+                data: { voteId: v8 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value:
+                    error: { code: TEAM_PENDING_DELETE, message: 삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: kick 거부
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        type: 'Invalid option: expected one of "place"|"agenda"|"role"'
+                VALIDATION_FAILED_1:
+                  summary: 마감 범위 밖
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { closesAt: 마감은 1시간 뒤부터 14일 뒤까지 고를 수 있어요. }
+                VALIDATION_FAILED_2:
+                  summary: 같은 선택지
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { options.1.label: 같은 선택지가 이미 있어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: createVoteResponse
+  /teams/{teamId}/votes/{voteId}:
+    delete:
+      tags: [ 투표 ]
+      summary: 투표 취소
+      description: |-
+        **#18** · 만든 사람만. 아무도 투표하기 전에만 취소할 수 있다. 추방 투표 · 결선 투표는 취소할 수 없다(403).
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: cancelVote
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/VoteId" }
+      responses:
+        "200":
+          description: 취소됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CancelVoteResponse" }
+              example:
+                data: { status: cancelled }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 만든 사람이 아님 · 추방/결선 투표
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 투표
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `VOTE_HAS_BALLOTS` · `VOTE_CLOSED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VOTE_HAS_BALLOTS:
+                  summary: VOTE_HAS_BALLOTS
+                  value:
+                    error: { code: VOTE_HAS_BALLOTS, message: 이미 투표한 사람이 있어 취소할 수 없어요. }
+                VOTE_CLOSED:
+                  summary: VOTE_CLOSED
+                  value:
+                    error: { code: VOTE_CLOSED, message: 마감된 투표예요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: cancelVoteResponse
+  /teams/{teamId}/votes/{voteId}/ballot:
+    put:
+      tags: [ 투표 ]
+      summary: 투표하기 (표 바꾸기 포함)
+      description: |-
+        **#15** · 투표권자. 투표 용지를 저장한다. 같은 사람이 다시 보내면 이전 선택을 대체한다(1인 1표, 멱등). 마감 판정은 서버 시각으로 한다. 추방 투표가 아니고 전원이 투표하면 자동 마감된다.
+
+        요청 수 제한: 투표 30회/분 (사용자당).
+      operationId: castBallot
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/VoteId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CastBallotBody" }
+            example:
+              optionIds: [ opt_library ]
+      x-zod-request: castBallotBody
+      responses:
+        "200":
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CastBallotResponse" }
+              example:
+                data:
+                  voteId: v6
+                  optionIds: [ opt_library ]
+                  autoClosed: false
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `NOT_ELIGIBLE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_ELIGIBLE:
+                  summary: NOT_ELIGIBLE
+                  value:
+                    error: { code: NOT_ELIGIBLE, message: 이번 투표의 투표권이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 투표
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `VOTE_CLOSED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VOTE_CLOSED:
+                  summary: VOTE_CLOSED
+                  value:
+                    error: { code: VOTE_CLOSED, message: 마감된 투표예요. }
+        "422":
+          description: 값 검증 실패 — `INVALID_OPTION` · `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                INVALID_OPTION:
+                  summary: 없는 선택지 · 단일 선택에 여러 개
+                  value:
+                    error: { code: INVALID_OPTION, message: 없는 선택지예요. }
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        optionIds: "Too small: expected array to have >=1 items"
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: castBallotResponse
+  /teams/{teamId}/votes/{voteId}/close:
+    post:
+      tags: [ 투표 ]
+      summary: 투표 마감 · 결과 확정
+      description: |-
+        **#17** · 팀원. 마감 시각이 지난 투표(또는 전원이 투표한 일반 투표)의 결과를 확정한다. 동점이면 동점 후보만으로 결선 투표(24시간)를 만들고, 결선도 동점이면 서버 난수로 추첨한다. 추방 투표면 사건 상태도 함께 바꾼다. 이미 닫혔으면 저장된 결과를 그대로 돌려준다(멱등).
+
+        요청 수 제한: 투표 30회/분 (사용자당).
+      operationId: closeVote
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/VoteId" }
+      responses:
+        "200":
+          description: 확정된 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CloseVoteResponse" }
+              example:
+                data:
+                  status: closed
+                  result:
+                    outcome: tie_runoff
+                    winnerOptionIds: [ opt_library, opt_cafe ]
+                    finalizedAt: 1795671000000
+                  runoffVoteId: v9
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 투표
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `VOTE_NOT_ENDED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VOTE_NOT_ENDED:
+                  summary: VOTE_NOT_ENDED
+                  value:
+                    error: { code: VOTE_NOT_ENDED, message: 아직 마감 전이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: closeVoteResponse
+  /teams/{teamId}/votes/{voteId}/options:
+    post:
+      tags: [ 투표 ]
+      summary: 선택지 추가
+      description: |-
+        **#16** · 팀원. `allowAddOption`이 켜진 투표에만(꺼져 있거나 추방 투표면 403). 선택지는 10개까지, 같은 이름은 422.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: addVoteOption
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/VoteId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoteOptionInput" }
+            example: { label: 공학관 세미나실, note: 빔프로젝터 있음, url: null }
+      x-zod-request: addOptionBody
+      responses:
+        "201":
+          description: 추가됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddOptionResponse" }
+              example:
+                data: { optionId: opt_seminar }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 선택지 추가가 꺼진 투표
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 투표
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `VOTE_CLOSED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VOTE_CLOSED:
+                  summary: VOTE_CLOSED
+                  value:
+                    error: { code: VOTE_CLOSED, message: 마감된 투표예요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 같은 선택지 · 10개 초과
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { label: 같은 선택지가 이미 있어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: addOptionResponse
+  /teams/{teamId}/cases:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 경고 올리기 (발의)
+      description: |-
+        **#20** · 팀원(대상자 본인 제외). 서버가 근거를 다시 계산해 비어 있으면 422 `CASE_NO_EVIDENCE`. 진행 중인 사건이 있거나, 대상의 쿨다운 중이거나, 발표 3일 전부터는 409. 재청 기한은 48시간.
+
+        요청 수 제한: 경고 발의 3회/일 (사용자당).
+      operationId: proposeCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposeCaseBody" }
+            example: { targetUid: u-doyun, reason: 자료 조사를 맡고 기한이 사흘 지났고 회의도 두 번 빠졌어요. }
+      x-zod-request: proposeCaseBody
+      responses:
+        "201":
+          description: 발의됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposeCaseResponse" }
+              example:
+                data: { caseId: c2, status: proposed, secondDueAt: 1795843800000 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 자기 자신에게 경고
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 대상이 활동 중인 팀원이 아님
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `TEAM_PENDING_DELETE` · `CASE_ACTIVE_EXISTS` · `CASE_COOLDOWN` · `CASE_TOO_LATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value:
+                    error: { code: TEAM_PENDING_DELETE, message: 삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요. }
+                CASE_ACTIVE_EXISTS:
+                  summary: CASE_ACTIVE_EXISTS
+                  value:
+                    error: { code: CASE_ACTIVE_EXISTS, message: 이미 진행 중인 경고가 있어요. }
+                CASE_COOLDOWN:
+                  summary: CASE_COOLDOWN
+                  value:
+                    error: { code: CASE_COOLDOWN, message: 아직 새 경고를 올릴 수 없어요. }
+                CASE_TOO_LATE:
+                  summary: CASE_TOO_LATE
+                  value:
+                    error: { code: CASE_TOO_LATE, message: 발표 3일 전부터는 새 경고를 올릴 수 없어요. }
+        "422":
+          description: 값 검증 실패 — `CASE_NO_EVIDENCE` · `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_NO_EVIDENCE:
+                  summary: CASE_NO_EVIDENCE
+                  value:
+                    error: { code: CASE_NO_EVIDENCE, message: 경고를 올릴 수 있는 기록이 없어요. }
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { reason: 사유은(는) 20자 이상이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: proposeCaseResponse
+  /teams/{teamId}/cases/{caseId}/close:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 경고 종결 (해소됨)
+      description: |-
+        **#24** · 발의자 · 재청자. 검토 기간에 "해결됐어요"로 종결한다.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: closeCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      responses:
+        "200":
+          description: 해소됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CloseCaseResponse" }
+              example:
+                data: { status: resolved, cooldownUntil: 1796275800000 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 발의자 · 재청자가 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: 검토 기간이 아님
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: closeCaseResponse
+  /teams/{teamId}/cases/{caseId}/defense:
+    put:
+      tags: [ 경고 사건 ]
+      summary: 소명 쓰기 · 고치기
+      description: |-
+        **#22** · 대상자 본인. 소명 기간에만 쓰고 고칠 수 있다(다시 보내면 덮어씀).
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: saveDefense
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DefenseBody" }
+            example: { body: 아파서 이틀 쉬었어요. 자료 조사는 오늘 밤까지 올릴게요. }
+      x-zod-request: defenseBody
+      responses:
+        "200":
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DefenseResponse" }
+              example:
+                data: { updatedAt: 1795671000000 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 대상자가 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: 소명 기간이 아님
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: 요청 본문이 스키마에 안 맞음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields: { body: 소명은(는) 1000자까지예요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: defenseResponse
+  /teams/{teamId}/cases/{caseId}/second:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 재청
+      description: |-
+        **#21** · 팀원(발의자 · 대상자 제외). 근거를 다시 계산해 고정하고 근거 할 일을 잠근 뒤 소명 기간으로 넘어간다. 그 사이 근거가 사라졌으면 사건은 소멸되고 409.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: secondCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      responses:
+        "200":
+          description: 소명 기간 시작
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecondCaseResponse" }
+              example:
+                data: { status: defense, defenseDueAt: 1795843800000 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 발의자 · 대상자
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: secondCaseResponse
+  /teams/{teamId}/cases/{caseId}/sync:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 사건 시간 경과 반영
+      description: |-
+        **#26** · 팀원. 기한 경과(소멸 · 검토 진입) · 근거 해소 · 투표 결과를 반영한다. 여러 사람이 동시에 불러도 한 번만 반영된다(멱등).
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: syncCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      responses:
+        "200":
+          description: 반영 뒤 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncCaseResponse" }
+              example:
+                data: { status: review }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: syncCaseResponse
+  /teams/{teamId}/cases/{caseId}/vote:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 추방 투표 열기
+      description: |-
+        **#25** · 발의자 · 재청자. 검토 기간에 연다. 48시간, 익명, 대상자를 뺀 전원이 투표권자. 팀원이 4명 미만이면 409 `TEAM_TOO_SMALL`.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: openKickVote
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      responses:
+        "201":
+          description: 투표가 열림
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenKickVoteResponse"
+              example:
+                data: { voteId: v10, closesAt: 1795843800000 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 발의자 · 재청자가 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE` · `TEAM_TOO_SMALL` · `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                TEAM_TOO_SMALL:
+                  summary: TEAM_TOO_SMALL
+                  value:
+                    error: { code: TEAM_TOO_SMALL, message: 추방 투표는 팀원이 4명 이상일 때만 열 수 있어요. }
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value:
+                    error: { code: TEAM_PENDING_DELETE, message: 삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: openKickVoteResponse
+  /teams/{teamId}/cases/{caseId}/withdraw:
+    post:
+      tags: [ 경고 사건 ]
+      summary: 경고 철회
+      description: |-
+        **#23** · 발의자. 추방 투표가 열리기 전까지 철회할 수 있다. 같은 대상에게 쿨다운이 걸린다.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: withdrawCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/CaseId" }
+      responses:
+        "200":
+          description: 철회됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawCaseResponse"
+              example:
+                data: { status: withdrawn, cooldownUntil: 1796275800000 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 권한 없음 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: 발의자가 아님
+                  value:
+                    error: { code: FORBIDDEN, message: 이 작업을 할 권한이 없어요. }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "409":
+          description: 현재 상태와 충돌 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: 투표가 이미 열림
+                  value:
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: withdrawCaseResponse
+  /teams/{teamId}/cases/eligibility:
+    get:
+      tags: [ 경고 사건 ]
+      summary: 경고 올리기 가능 여부
+      description: |-
+        **#19** · 팀원. 경고 올리기 창을 열 때 부른다. 올릴 수 있는지, 막혔다면 이유 코드와 다시 올릴 수 있는 시각, 자동으로 계산된 근거(마감 지난 할 일 · 결석), 참고 기록을 돌려준다. 저장하지 않는다.
+
+        요청 수 제한: 조회 60회/분 (사용자당).
+      operationId: getCaseEligibility
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - name: targetUid
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+          example: u-doyun
+          description: 경고 대상 팀원
+      x-zod-query: eligibilityQuery
+      x-query-example: { targetUid: u-doyun }
+      responses:
+        "200":
+          description: 판정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EligibilityResponse" }
+              example:
+                data:
+                  allowed: true
+                  reasonCode: null
+                  availableAt: null
+                  evidence:
+                    - kind: task_overdue
+                      key: task:k6
+                      refId: k6
+                      label: 자료 조사 정리
+                      detail: 11/17 수락 · 기한 11/23 · 미완료
+                      at: 1795445940000
+                    - kind: meeting_absence
+                      key: meeting:m3
+                      refId: m3
+                      label: 3차 회의
+                      detail: 11/19 결석
+                      at: 1795082400000
+                  notes: [ 발표 자료 초안 · 11/24 배정 · 수락 대기 2일째 — 본인이 수락하지 않은 일이라 근거에 포함되지 않아요., 투표 참여 3/6 ]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 팀원이 아님 (팀의 존재 여부를 알리지 않음)
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+                NOT_FOUND_1:
+                  summary: 대상이 팀원이 아님
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: targetUid 쿼리 없음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        targetUid: "Invalid input: expected string, received undefined"
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: eligibilityResponse
+  /me:
+    delete:
+      tags: [ 계정 ]
+      summary: 계정 삭제
+      description: |-
+        **#13** · 로그인. 최근 5분 안에 로그인한 토큰만 받는다(아니면 401 `RECENT_LOGIN_REQUIRED` → 다시 로그인). 모든 팀에서 나가고(팀장이면 위임) 계정을 지운다. 기록 속 이름은 "(탈퇴한 사용자)"로 바뀐다.
+
+        요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: deleteMe
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 삭제됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteMeResponse" }
+              example:
+                data: { deleted: true }
+        "401":
+          description: 인증 실패 — `UNAUTHENTICATED` · `RECENT_LOGIN_REQUIRED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                UNAUTHENTICATED:
+                  summary: UNAUTHENTICATED
+                  value:
+                    error: { code: UNAUTHENTICATED, message: 로그인이 만료됐어요. 다시 로그인해 주세요. }
+                RECENT_LOGIN_REQUIRED:
+                  summary: RECENT_LOGIN_REQUIRED
+                  value:
+                    error: { code: RECENT_LOGIN_REQUIRED, message: 안전을 위해 다시 로그인한 뒤 시도해 주세요. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: deleteMeResponse
+  /me/cases:
+    get:
+      tags: [ 계정 ]
+      summary: 나에 대한 사건 목록
+      description: |-
+        **(추가)** · 로그인. (원고에 없던 추가 엔드포인트) 내 계정 화면의 "내 사건 기록"이 쓴다. 이미 나갔거나 추방된 팀의 사건도 찾을 수 있다. 각 항목에서 #27로 들어간다. 최근 발의 순.
+
+        요청 수 제한: 조회 60회/분 (사용자당).
+      operationId: listMyCases
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyCasesResponse" }
+              example:
+                data:
+                  cases:
+                    - caseId: c1
+                      teamId: t1
+                      teamName: 웹프 3조
+                      status: defense
+                      proposedAt: 1795584600000
+                      closedAt: null
+                      member: true
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: myCasesResponse
+  /me/cases/{caseId}:
+    get:
+      tags: [ 경고 사건 ]
+      summary: 내 사건 기록 보기
+      description: |-
+        **#27** · 그 사건의 대상자 본인만. 추방 · 탈퇴 뒤에도 자기 사건 기록을 볼 수 있다(팀 데이터 접근 없이). 대상자가 아니거나 사건이 없으면 404 — 있는지조차 알려 주지 않는다.
+
+        요청 수 제한: 조회 60회/분 (사용자당).
+      operationId: getMyCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/CaseId" }
+        - name: teamId
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+          example: t1
+          description: 사건이 속한 팀
+      x-zod-query: meCaseQuery
+      x-query-example: { teamId: t1 }
+      responses:
+        "200":
+          description: 사건 기록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyCaseResponse" }
+              example:
+                data:
+                  case:
+                    id: c1
+                    targetUid: u-doyun
+                    targetNickname: 도윤
+                    proposerUid: u-minji
+                    seconderUid: u-seojun
+                    reason: 자료 조사를 맡고 기한이 사흘 지났고 회의도 두 번 빠졌어요.
+                    evidence:
+                      - kind: task_overdue
+                        key: task:k6
+                        refId: k6
+                        label: 자료 조사 정리
+                        detail: 11/17 수락 · 기한 11/23 · 미완료
+                        at: 1795445940000
+                      - kind: meeting_absence
+                        key: meeting:m3
+                        refId: m3
+                        label: 3차 회의
+                        detail: 11/19 결석
+                        at: 1795082400000
+                    status: defense
+                    proposedAt: 1795584600000
+                    secondDueAt: 1795757400000
+                    defenseStartedAt: 1795663800000
+                    defenseDueAt: 1795843800000
+                    reviewDueAt: 1796448600000
+                    defense: null
+                    voteId: null
+                    closedAt: null
+                    cooldownUntil: null
+                  teamName: 웹프 3조
+                  voteOutcome: null
+                  names: { u-doyun: 도윤, u-minji: 민지, u-seojun: 서준 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 대상자가 아니거나 없는 사건
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "422":
+          description: 값 검증 실패 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: teamId 쿼리 없음
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력을 확인해 주세요.
+                      fields:
+                        teamId: "Invalid input: expected string, received undefined"
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+      x-zod-response: meCaseResponse
+  /dev/seed:
+    post:
+      tags: [ 개발용 ]
+      summary: 예시 데이터 넣기
+      description: '**#28** · 에뮬레이터에서만 동작한다(실제 환경에서는 404). 테스트 계정 5개(비밀번호 `moyeo1234`)와 4.4절 예시 데이터("웹프 3조" 5명, 할 일 13개, 투표 7건, 일정 1건, 회의 4건, 사건 1건)를 지우고 다시 넣는다. 토큰 없이 부른다.'
+      operationId: devSeed
+      security: []
+      responses:
+        "200":
+          description: 넣은 개수
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeedResponse" }
+              example:
+                data:
+                  users: 5
+                  modules:
+                    team: { teams: 2, members: 8 }
+                    tasks: { tasks: 13, taskLogs: 40, comments: 6 }
+                    schedules: { schedules: 1, responses: 4 }
+                    votes: { votes: 7 }
+                    meetings: { meetings: 4, meetingLogs: 12 }
+                    cases: { cases: 1, evidence: 4, locked: 1 }
+        "404":
+          description: 찾을 수 없음 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: 에뮬레이터가 아님
+                  value:
+                    error: { code: NOT_FOUND, message: 찾을 수 없어요. }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
