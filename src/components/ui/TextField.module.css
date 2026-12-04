@@ -1,0 +1,89 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.label {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+}
+
+.optional {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  margin-left: var(--space-1);
+}
+
+.counter {
+  font: var(--text-caption);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.counterOver {
+  color: var(--color-danger-text);
+}
+
+.input {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-body);
+  transition: border-color var(--motion-fast);
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--color-text-secondary);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 0;
+  border-color: var(--color-primary);
+}
+
+.input:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+}
+
+.textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.invalid {
+  border-color: var(--color-danger-text);
+}
+
+.help {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font: var(--text-small);
+  color: var(--color-danger-text);
+}
+
+.error svg {
+  flex: none;
+  margin-top: 2px;
+}

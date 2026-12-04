@@ -1,0 +1,33 @@
+.card {
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+.emphasis {
+  border-color: var(--color-warning-border);
+  border-width: 1px;
+  box-shadow: inset 0 0 0 1px var(--color-warning-border);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.title {
+  font: var(--text-h2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title svg {
+  color: var(--color-text-secondary);
+  flex: none;
+}

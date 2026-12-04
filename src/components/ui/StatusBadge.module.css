@@ -1,0 +1,57 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.badge svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.neutral {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+}
+
+.soon {
+  background: var(--color-surface);
+  border-color: var(--color-warning-strong);
+  color: var(--color-warning-strong);
+}
+
+.overdue {
+  background: var(--color-warning-strong);
+  color: #ffffff;
+}
+
+.done {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.pending {
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+
+.case {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.info {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}

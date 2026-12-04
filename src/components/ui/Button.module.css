@@ -1,0 +1,106 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: var(--text-body-strong);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+  position: relative;
+}
+
+.sm {
+  min-height: var(--hit-min);
+  padding: 0 var(--space-3);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.full {
+  width: 100%;
+}
+
+.primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.ghost:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.danger {
+  background: var(--color-danger-text);
+  color: #ffffff;
+}
+.danger:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.button:disabled {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-disabled);
+}
+
+.loading:disabled {
+  /* 처리 중에는 글자를 유지한 채 잠근다 */
+  cursor: progress;
+}
+.primary.loading:disabled {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  opacity: 0.85;
+}
+.danger.loading:disabled {
+  background: var(--color-danger-text);
+  color: #ffffff;
+  opacity: 0.85;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+
+.iconOnly {
+  padding: 0;
+  width: 40px;
+}
+.sm.iconOnly {
+  width: var(--hit-min);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
