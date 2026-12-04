@@ -13,6 +13,8 @@ interface SeedMember {
   roleLabel: string;
   colorIndex: number;
   joinedAt: number;
+  /** 활동을 마지막으로 본 시각 (대시보드 안 읽음 점 기준). 없으면 지금 */
+  lastSeenAt?: number;
 }
 
 async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[]) {
@@ -49,7 +51,7 @@ async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[]) {
       colorIndex: m.colorIndex,
       joinedAt: m.joinedAt,
       leftAt: null,
-      lastSeenAt: ctx.now,
+      lastSeenAt: m.lastSeenAt ?? ctx.now,
     };
     batch.set(teamRef.collection("members").doc(m.uid), memberToFirestore(member));
     batch.set(db.collection("users").doc(m.uid), { uid: m.uid, updatedAt: ts(ctx.now) }, { merge: true });
@@ -64,12 +66,14 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
   // 초대 코드 만료: 원고 예시는 12월 1일이지만, 시연 때 바로 쓸 수 있게 실제 지금 기준 7일 뒤로 살려 둔다
   const inviteExpiresAt = Math.max(kst("2026-12-01T23:59"), now + INVITE_TTL_MS);
 
+  // 원고 4.4 화면 2: 오늘 오전에 마지막으로 봐서 "오늘 14:02 · 11:40" 활동에 안 읽음 점이 찍힌다
+  const web3SeenAt = Math.min(now, kst("2026-11-26T09:30"));
   const web3Members: SeedMember[] = [
-    { uid: uid.minji, nickname: "민지", roleLabel: "기획", colorIndex: 0, joinedAt: kst("2026-11-03T10:00") },
-    { uid: uid.seojun, nickname: "서준", roleLabel: "백엔드", colorIndex: 1, joinedAt: kst("2026-11-03T10:20") },
-    { uid: uid.haeun, nickname: "하은", roleLabel: "디자인", colorIndex: 2, joinedAt: kst("2026-11-03T11:05") },
-    { uid: uid.doyun, nickname: "도윤", roleLabel: "조사", colorIndex: 3, joinedAt: kst("2026-11-03T13:40") },
-    { uid: uid.me, nickname: "나", roleLabel: "프론트", colorIndex: 4, joinedAt: kst("2026-11-03T15:10") },
+    { uid: uid.minji, nickname: "민지", roleLabel: "기획", colorIndex: 0, joinedAt: kst("2026-11-03T10:00"), lastSeenAt: web3SeenAt },
+    { uid: uid.seojun, nickname: "서준", roleLabel: "백엔드", colorIndex: 1, joinedAt: kst("2026-11-03T10:20"), lastSeenAt: web3SeenAt },
+    { uid: uid.haeun, nickname: "하은", roleLabel: "디자인", colorIndex: 2, joinedAt: kst("2026-11-03T11:05"), lastSeenAt: web3SeenAt },
+    { uid: uid.doyun, nickname: "도윤", roleLabel: "조사", colorIndex: 3, joinedAt: kst("2026-11-03T13:40"), lastSeenAt: web3SeenAt },
+    { uid: uid.me, nickname: "나", roleLabel: "프론트", colorIndex: 4, joinedAt: kst("2026-11-03T15:10"), lastSeenAt: web3SeenAt },
   ];
   const web3: Team = {
     id: ctx.teamId.web3,
