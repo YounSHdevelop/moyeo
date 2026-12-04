@@ -10,12 +10,13 @@ import {
   where,
   type FirestoreError,
 } from "firebase/firestore";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { teamProgress, type Progress } from "@/domain/report";
 import { logSchema, taskCommentSchema, taskSchema } from "@/domain/schemas";
 import { groupByStatus, myTasks } from "@/domain/task";
 import type { Log, Task, TaskStatus } from "@/domain/types";
 import { getClientDb } from "@/lib/firebase/client";
+import { applyOptimistic, optimisticVersion, subscribeOptimistic } from "@/lib/optimistic";
 import { parseDoc } from "@/services/converters";
 import { commentsCol, logsCol, tasksCol } from "@/services/taskService";
 import { useCollection, type SubscriptionStatus } from "./useCollection";
@@ -71,10 +72,20 @@ export function useTaskList(teamId: string | null): TaskListState {
   }, [teamId, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  if (!teamId || snap.key !== teamId || snap.attempt !== attempt) {
+  // 서버로 보낸 쓰기의 낙관적 반영 (보안 리뷰 뒤 SDK 지연 보정 대신)
+  const optimistic = useSyncExternalStore(subscribeOptimistic, optimisticVersion, optimisticVersion);
+  const overlaid = useMemo(() => {
+    if (!teamId) return null;
+    const o = applyOptimistic(`teams/${teamId}/tasks`, snap.all);
+    if (o.pendingIds.size === 0) return { all: snap.all, pendingIds: snap.pendingIds };
+    return { all: o.docs, pendingIds: new Set([...snap.pendingIds, ...o.pendingIds]) as ReadonlySet<string> };
+    // optimistic(version)이 바뀌면 다시 계산
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamId, snap.all, snap.pendingIds, optimistic]);
+  if (!teamId || snap.key !== teamId || snap.attempt !== attempt || !overlaid) {
     return { all: [], status: "loading", error: null, pendingIds: EMPTY_SET, retry };
   }
-  return { all: snap.all, status: snap.status, error: snap.error, pendingIds: snap.pendingIds, retry };
+  return { all: overlaid.all, status: snap.status, error: snap.error, pendingIds: overlaid.pendingIds, retry };
 }
 
 export interface TasksState extends TaskListState {
@@ -123,7 +134,7 @@ export function useComments(teamId: string, taskId: string | null) {
     () => (taskId ? query(commentsCol(getClientDb(), teamId, taskId), orderBy("createdAt", "asc")) : null),
     [teamId, taskId],
   );
-  return useCollection(q, taskCommentSchema);
+  return useCollection(q, taskCommentSchema, taskId ? `teams/${teamId}/tasks/${taskId}/comments` : undefined);
 }
 
 /** 카드 기록 (최신 순 50건) */

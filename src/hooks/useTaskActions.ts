@@ -1,7 +1,7 @@
 "use client";
 
-// 할 일 쓰기 동작 (6.8 컴포넌트 → Hook → Service). 화면은 SDK 지연 보정으로 먼저 바뀌고,
-// 서버가 거부하면 SDK가 원래 값으로 되돌린다 → 여기서는 실패 토스트만 띄운다(6.10).
+// 할 일 쓰기 동작 (6.8 컴포넌트 → Hook → Service). 쓰기는 서버 API로 가고(보안 리뷰 C2 · C3),
+// 화면은 낙관적 반영(src/lib/optimistic.ts)으로 먼저 바뀌며 서버가 거부하면 원래 값으로 돌아간다 → 여기서는 실패 토스트만(6.10).
 import { useMemo } from "react";
 import { useToast } from "@/components/ui/Toast";
 import type { LinkInput } from "@/domain/task";
@@ -16,7 +16,8 @@ export const SAVE_FAILED = "저장하지 못했어요. 내용은 그대로 두�
 export interface TaskActions {
   uid: Uid | null;
   create: (input: svc.NewTaskInput) => { id: string; committed: Promise<boolean> } | null;
-  move: (task: Task, to: TaskStatus, order: number) => Promise<boolean>;
+  /** 완료에서 되돌릴 때는 reason(이유)이 필요하다 — 완료한 담당자만 (보안 리뷰 C2) */
+  move: (task: Task, to: TaskStatus, order: number, reason?: string) => Promise<boolean>;
   assign: (task: Task, assigneeUid: Uid | null) => Promise<boolean>;
   accept: (task: Task) => Promise<boolean>;
   decline: (task: Task, reason: string) => Promise<boolean>;
@@ -58,7 +59,7 @@ export function useTaskActions(teamId: string): TaskActions {
         const r = svc.createTask(db, actor, input);
         return { id: r.id, committed: run(() => r.committed) };
       },
-      move: (task, to, order) => run((a) => svc.moveTask(db, a, task, to, order), MOVE_FAILED),
+      move: (task, to, order, reason) => run((a) => svc.moveTask(db, a, task, to, order, reason), MOVE_FAILED),
       assign: (task, assigneeUid) => run((a) => svc.assignTask(db, a, task, assigneeUid)),
       accept: (task) => run((a) => svc.acceptTask(db, a, task)),
       decline: (task, reason) => run((a) => svc.declineTask(db, a, task, reason)),

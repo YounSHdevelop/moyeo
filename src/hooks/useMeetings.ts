@@ -10,7 +10,7 @@ import { useCollection } from "./useCollection";
 
 export function useMeetings(teamId: string) {
   const q = useMemo(() => meetingsCol(getClientDb(), teamId), [teamId]);
-  return useCollection(q, meetingSchema);
+  return useCollection(q, meetingSchema, `teams/${teamId}/meetings`);
 }
 
 /** 아직 확정 전인 일정 (회의 목록의 "예정 · 일정 조율 중") — 일정 문서는 일정 화면 담당이 만든다 */
