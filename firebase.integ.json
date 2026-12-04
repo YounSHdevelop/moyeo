@@ -1,0 +1,11 @@
+{
+  "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+  "emulators": {
+    "auth": { "port": 9301 },
+    "firestore": { "port": 8301 },
+    "hub": { "port": 4404 },
+    "logging": { "port": 4504 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}
