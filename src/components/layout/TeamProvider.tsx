@@ -53,6 +53,22 @@ export function TeamProvider({ teamId, children, fallback }: TeamProviderProps) 
       .catch(() => undefined); // 실패해도 화면은 그대로 (다음에 다시 시도)
   }, [teamState.data, teamId, router, toast]);
 
+  // 탭을 켜 둔 채로도 시간 경과 처리가 밀리지 않게: 5분마다, 그리고 탭으로 돌아올 때 (보안 리뷰 L8, 서버 sync는 멱등 · 요청 수 제한)
+  const hasTeam = Boolean(teamState.data);
+  useEffect(() => {
+    if (!hasTeam) return;
+    const run = () => {
+      if (document.visibilityState !== "visible") return;
+      syncTeam(teamId).catch(() => undefined);
+    };
+    const timer = window.setInterval(run, 5 * 60_000);
+    document.addEventListener("visibilitychange", run);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", run);
+    };
+  }, [hasTeam, teamId]);
+
   const allMembers = useMemo(() => [...membersState.data].sort((a, b) => a.joinedAt - b.joinedAt), [membersState.data]);
   const byId = useMemo(() => new Map(allMembers.map((m) => [m.uid, m])), [allMembers]);
   const memberById = useCallback((id: string | null | undefined): Member | undefined => (id ? byId.get(id) : undefined), [byId]);

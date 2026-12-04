@@ -361,6 +361,9 @@ export async function setTaskArchived(uid: Uid, teamId: string, taskId: string, 
 
 /* ── 의견 (C7) ────────────────────────────────────────── */
 
+/** 카드 하나의 의견 상한 (보안 리뷰 M9: 스크립트로 수만 건 만들어 구독을 느리게 하는 것 방지) */
+export const COMMENT_LIMIT = 300;
+
 export async function addComment(uid: Uid, teamId: string, taskId: string, body: { id?: string; body: string }, now: Ms): Promise<{ commentId: string }> {
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadTask(tx, uid, teamId, taskId);
@@ -373,6 +376,7 @@ export async function addComment(uid: Uid, teamId: string, taskId: string, body:
         throw validationError({ id: "이미 있는 ID예요." });
       }
     }
+    if (ctx.task.commentCount >= COMMENT_LIMIT) throw apiError("VALIDATION_FAILED", `할 일 하나에 의견은 ${COMMENT_LIMIT}개까지예요.`);
     tx.create(ref, { authorUid: uid, body: body.body, createdAt: ts(now), editedAt: null, deleted: false });
     writeWithLog(tx, teamId, ctx, uid, ctx.task.title, "comment.add", { commentId: ref.id }, { commentCount: FieldValue.increment(1) }, now);
     return { commentId: ref.id };
