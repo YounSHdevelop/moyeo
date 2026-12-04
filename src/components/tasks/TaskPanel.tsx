@@ -305,7 +305,6 @@ function AssigneeField({
             <div className={styles.confirmActions}>
               <Button
                 size="sm"
-                variant="danger"
                 onClick={() => {
                   setDeclining(false);
                   void actions.decline(task, reason).then((ok) => ok && announce("배정을 거절했어요. 담당자 없음으로 바뀌었어요."));
