@@ -311,8 +311,9 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.caseTable td {
-  vertical-align: top;
+.caseTable td,
+.caseTable tbody th {
+  vertical-align: top; /* 대상 이름도 발의 · 재청 이름과 같은 줄에 */
 }
 .printTable.caseTable .dateLine {
   display: inline;

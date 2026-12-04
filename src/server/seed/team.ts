@@ -62,8 +62,10 @@ async function writeTeam(ctx: SeedContext, team: Team, members: SeedMember[], la
 export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
   const { uid, kst, now } = ctx;
 
-  // 초대 코드 만료: 원고 예시는 12월 1일이지만, 시연 때 바로 쓸 수 있게 실제 지금 기준 7일 뒤로 살려 둔다
-  const inviteExpiresAt = Math.max(kst("2026-12-01T23:59"), now + INVITE_TTL_MS);
+  // 초대 코드 만료: 원고 예시 12월 1일 (시연 시계 기준으로 아직 유효). 시연 시계를 끈 채(실제 지금) 넣어 이미 지났으면
+  // 바로 쓸 수 있게 지금부터 7일 뒤로 살려 둔다
+  const exampleExpiry = kst("2026-12-01T23:59");
+  const inviteExpiresAt = exampleExpiry > now ? exampleExpiry : now + INVITE_TTL_MS;
 
   // 원고 4.4 화면 2: 오늘 오전에 마지막으로 봐서 "오늘 14:02 · 11:40" 활동에 안 읽음 점이 찍힌다
   const web3Members: SeedMember[] = [
