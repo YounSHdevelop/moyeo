@@ -82,10 +82,12 @@ export default function LandingPage() {
               <div className={styles.previewCard}>
                 <span className={styles.previewLabel}>내 할 일</span>
                 <span className={styles.previewRow}>
-                  로그인 화면 구현 <span className={styles.previewWarn}>D-1</span>
+                  <span className={styles.previewRowText}>로그인 화면 구현</span>
+                  <span className={styles.previewWarn}>D-1</span>
                 </span>
                 <span className={styles.previewRow}>
-                  요구사항 정리 <span className={styles.previewDone}>완료</span>
+                  <span className={styles.previewRowText}>요구사항 정리</span>
+                  <span className={styles.previewDone}>완료</span>
                 </span>
               </div>
               <div className={styles.previewCard}>

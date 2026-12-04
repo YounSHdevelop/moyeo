@@ -24,8 +24,8 @@
   margin: 0 auto;
   padding: var(--space-10) var(--content-gutter) var(--space-9);
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--space-9);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: var(--space-8);
   align-items: center;
 }
 
@@ -67,7 +67,7 @@
   background: var(--color-bg);
   overflow: hidden;
   display: grid;
-  grid-template-columns: 148px 1fr;
+  grid-template-columns: 136px 1fr;
   min-height: 360px;
 }
 
@@ -94,6 +94,7 @@
   border-radius: var(--radius-sm);
   font: var(--text-caption);
   color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .previewMenuActive {
@@ -179,14 +180,27 @@
   gap: var(--space-2);
 }
 
+/* 미리보기 칸이 좁아도 제목은 한 줄(넘치면 …), 배지("D-1" "완료")는 쪼개지지 않게 */
+.previewRowText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewWarn,
+.previewDone {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .previewWarn {
   color: var(--color-warning-strong);
-  font-weight: 600;
 }
 
 .previewDone {
   color: var(--color-success-text);
-  font-weight: 600;
 }
 
 .features {
