@@ -4,11 +4,12 @@ import styles from "./Logo.module.css";
 /** 로고 (홈으로 가는 링크) */
 export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href={href} className={styles.logo} aria-label="모여 홈">
+    // 접근 가능한 이름은 보이는 글자 "모여" 그대로 (2.5.3 Label in Name)
+    <Link href={href} className={styles.logo}>
       <span className={styles.mark} aria-hidden="true">
         모
       </span>
-      <span aria-hidden="true">모여</span>
+      <span>모여</span>
     </Link>
   );
 }

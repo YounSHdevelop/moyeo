@@ -1,7 +1,7 @@
 "use client";
 
 // 내 팀 목록 · 온보딩 (S4). 팀이 없으면 선택지 2개를 크게 (건너뛰기 없음)
-import { CalendarDays, CircleAlert, Plus, RotateCw, Users, UsersRound } from "lucide-react";
+import { CalendarDays, CircleAlert, Plus, RotateCw, Ticket, Users, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -132,7 +132,7 @@ function Onboarding() {
         </Card>
         <Card className={styles.choice} aria-labelledby="choice-join">
           <span className={styles.choiceIcon} aria-hidden="true">
-            <Users size={22} strokeWidth={1.75} />
+            <Ticket size={22} strokeWidth={1.75} />
           </span>
           <h2 id="choice-join">초대 코드로 들어가기</h2>
           <InviteCodeForm id="onboarding-code" />

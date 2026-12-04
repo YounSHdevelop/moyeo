@@ -179,8 +179,12 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
                     <button type="button" className={styles.rowToggle} aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(r.uid)}>
                       {expanded ? <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" /> : <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />}
                       <span>
-                        {isMe ? `${r.nickname} (나)` : r.nickname}
-                        {r.uid === team.leaderUid && !gone ? <span className={styles.sub}> (팀장)</span> : null}
+                        {r.nickname}
+                        {(() => {
+                          // "지우 (나) (팀장)"처럼 괄호가 겹치지 않게 한 괄호에 모은다: 지우 (나 · 팀장)
+                          const tags = [isMe ? "나" : null, r.uid === team.leaderUid && !gone ? "팀장" : null].filter(Boolean);
+                          return tags.length ? <span className={styles.sub}> ({tags.join(" · ")})</span> : null;
+                        })()}
                       </span>
                     </button>
                     {gone ? <span className={styles.goneTag}>{memberStatusText(r)}</span> : null}

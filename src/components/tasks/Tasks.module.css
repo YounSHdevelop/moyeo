@@ -71,8 +71,8 @@
 .searchInput,
 .select {
   width: 100%;
-  min-height: 40px;
-  padding: var(--space-2) var(--space-3);
+  height: 40px; /* 날짜 칸도 선택 상자와 같은 높이 */
+  padding: 0 var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -939,6 +939,10 @@
 }
 
 @media (max-width: 767px) {
+  /* 전체 화면 패널은 위쪽 막대(z-index 60)보다 위에: 아니면 제목 · 닫기 버튼이 막대에 가려진다 */
+  .panelOpen {
+    z-index: 70;
+  }
   .page {
     padding: var(--space-5) var(--content-gutter) var(--space-8);
   }

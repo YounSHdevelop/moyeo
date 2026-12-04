@@ -33,6 +33,9 @@ const errorBodySchema = z.object({
   }),
 });
 
+/** 서버가 토큰을 거절했을 때 window에 보내는 이벤트 이름 */
+export const SESSION_EXPIRED_EVENT = "moyeo:session-expired";
+
 export function createApiClient(getToken: TokenGetter, fetchImpl: typeof fetch = (...args) => fetch(...args)): ApiFn {
   let refreshing: Promise<string | null> | null = null; // 진행 중인 갱신 (Private State)
 
@@ -91,6 +94,10 @@ export function createApiClient(getToken: TokenGetter, fetchImpl: typeof fetch =
     }
 
     if (!res.ok) {
+      // 새 토큰으로도 401이면 로그인이 풀린 것: 화면 공통 창(SessionExpiredDialog)에 알린다
+      if (res.status === 401 && !options.public && typeof window !== "undefined") {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
       const parsed = errorBodySchema.safeParse(json);
       if (!parsed.success) throw new ApiError(statusToCode(res.status));
       const { code, message, fields } = parsed.data.error;

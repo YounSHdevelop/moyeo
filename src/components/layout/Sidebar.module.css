@@ -45,7 +45,9 @@
 }
 
 .teamName {
+  display: block;
   font: var(--text-h3);
+  line-height: 40px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

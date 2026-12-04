@@ -12,7 +12,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
 const BASE = process.argv[2] ?? "http://localhost:3301";
-const OUT = "docs/screens";
+const OUT = process.env.TOUR_OUT ?? "docs/screens";
 mkdirSync(OUT, { recursive: true });
 
 const consoleErrors = [];

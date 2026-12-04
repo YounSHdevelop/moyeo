@@ -96,7 +96,7 @@ export function VoteBallot({ vote, now, legend, compact, readOnly }: VoteBallotP
     try {
       const r = await cast.cast(selected);
       setDraft(null);
-      toast.success(r.autoClosed ? "투표했어요. 모두 투표해서 결과가 확정됐어요." : voted ? "표를 바꿨어요." : "투표했어요.");
+      toast.success(r.autoClosed ? "투표했어요. 모두 투표해서 투표가 마감됐어요." : voted ? "표를 바꿨어요." : "투표했어요.");
     } catch (err) {
       setDraft(null);
       toast.error(ballotErrorMessage(err));

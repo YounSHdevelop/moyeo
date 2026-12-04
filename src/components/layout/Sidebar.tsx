@@ -113,7 +113,11 @@ export function Sidebar() {
               </select>
             </>
           ) : (
-            <span className={styles.teamName}>{team.name}</span>
+            // 팀이 하나뿐이어도 선택 상자와 같은 높이를 잡아, 계정마다 메뉴 위치가 달라지지 않게 한다
+            <>
+              <span className={styles.switcherLabel}>내 팀</span>
+              <span className={styles.teamName}>{team.name}</span>
+            </>
           )}
           {team.course ? <span className={styles.course}>{team.course}</span> : null}
         </div>

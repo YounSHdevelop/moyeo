@@ -58,6 +58,7 @@ export const roleLabelField = z.string().trim().max(10, "역할 이름은 10자�
 export const teamNameField = z
   .string({ error: "팀 이름을 입력해 주세요." })
   .trim()
+  .min(1, "팀 이름을 입력해 주세요.")
   .min(2, "팀 이름은 2자 이상이에요.")
   .max(20, "팀 이름은 20자까지예요.");
 export const courseField = z.string().trim().max(30, "과목은 30자까지예요.");

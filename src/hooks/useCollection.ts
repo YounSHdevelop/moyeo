@@ -61,7 +61,8 @@ export function useCollection<T>(query: Query | null, schema: z.ZodType<T>, opti
         setState({ data, status: "ready", error: null, hasPendingWrites: snap.metadata.hasPendingWrites, key: stableQuery, attempt });
       },
       (error) => {
-        console.warn("[useCollection] 구독 오류", error.code);
+        // 권한 없음은 나가기 · 추방 · 없는 주소에서 생기는 정상 상태 (화면이 찾을 수 없음으로 처리)
+        if (error.code !== "permission-denied") console.warn("[useCollection] 구독 오류", error.code);
         setState({ data: [], status: "error", error, hasPendingWrites: false, key: stableQuery, attempt });
       },
     );

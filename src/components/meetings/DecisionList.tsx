@@ -101,7 +101,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
                       size="sm"
                       variant="secondary"
                       icon={<Link2 size={16} strokeWidth={1.75} aria-hidden="true" />}
-                      aria-label={`연결됨 · "${d.text}" 할 일 보기`}
+                      aria-label={`연결됨 · 보기: "${d.text}" 할 일`}
                     >
                       연결됨 · 보기
                     </ButtonLink>

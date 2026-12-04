@@ -27,6 +27,16 @@
   padding: var(--space-1) 0;
   white-space: nowrap;
 }
+.dow,
+.date {
+  display: inline;
+}
+@media (max-width: 767px) {
+  .dow,
+  .date {
+    display: block;
+  }
+}
 
 .rowHead {
   font: var(--text-caption);
@@ -99,6 +109,9 @@
 
 .num {
   pointer-events: none;
+}
+.num::after {
+  content: attr(data-count);
 }
 
 .tip {
