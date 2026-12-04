@@ -1,0 +1,304 @@
+/* 기여도 리포트 (4.4 화면 7): 본문 표 + 오른쪽 320px 안내 카드 */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (max-width: 1023px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.main,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--text-body);
+  font-size: 14px;
+}
+.table th,
+.table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: var(--space-3) var(--space-3);
+  border-top: var(--border-1);
+}
+.table thead th {
+  border-top: 0;
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  white-space: nowrap;
+}
+.table tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.numHead {
+  text-align: right;
+}
+.table .numHead {
+  text-align: left;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ratio {
+  display: inline-block;
+  min-width: 44px;
+  font-weight: 600;
+}
+.bar {
+  display: inline-block;
+  vertical-align: middle;
+  width: 56px;
+  height: 6px;
+  margin-left: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.barFill {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+.rowToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--hit-min);
+  padding: 0 var(--space-1) 0 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.rowToggle:hover {
+  color: var(--color-primary);
+}
+.sub {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.goneRow {
+  color: var(--color-text-secondary);
+}
+.goneRow .rowToggle {
+  color: var(--color-text-secondary);
+}
+.goneTag {
+  display: block;
+  margin-left: 20px;
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+.detailRow td {
+  background: var(--color-surface-muted);
+  border-top: 0;
+}
+.detail {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-2) var(--space-2) 20px;
+}
+.detailTitle {
+  font: var(--text-small);
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+.doneList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: var(--text-small);
+  font-size: 14px;
+}
+.doneList li {
+  display: flex;
+  gap: var(--space-3);
+}
+.date {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.strong {
+  font-weight: 600;
+}
+.footnote {
+  margin-top: var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+.muted {
+  color: var(--color-text-secondary);
+}
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+  font: var(--text-small);
+  font-size: 14px;
+}
+.note {
+  margin-top: var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+/* ── 인쇄 화면 (F3) ───────────────────────────── */
+.printPage {
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-7) var(--space-10);
+  background: #ffffff;
+  color: #000000;
+}
+.printToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  max-width: 210mm;
+  margin: 0 auto var(--space-4);
+}
+.printToolbar p {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+.toolbarActions {
+  display: flex;
+  gap: var(--space-2);
+}
+.printSheet {
+  background: #ffffff;
+  border: var(--border-1);
+  padding: 15mm 14mm;
+  color: #000000;
+}
+.docTitle {
+  font: 700 20px/1.3 var(--font-sans);
+  margin-bottom: var(--space-1);
+}
+.docMeta {
+  font: var(--text-small);
+  color: #333333;
+  margin-bottom: var(--space-4);
+}
+.idFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+.idField {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-small);
+  font-weight: 600;
+}
+.idField input {
+  width: 140px;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid #666666;
+  border-radius: 4px;
+  font: var(--text-body);
+  font-size: 14px;
+  color: #000000;
+}
+.printSection {
+  margin-top: var(--space-5);
+  break-inside: avoid;
+}
+.printSection h2 {
+  font: 700 15px/1.4 var(--font-sans);
+  margin-bottom: var(--space-2);
+  padding-bottom: 2px;
+  border-bottom: 2px solid #000000;
+}
+.printTable {
+  font-size: 12px;
+}
+.printTable th,
+.printTable td {
+  padding: 5px 6px;
+  border: 1px solid #999999;
+  vertical-align: top;
+}
+.printTable thead th {
+  background: #eeeeee;
+  color: #000000;
+  border-top: 1px solid #999999;
+}
+.printTable tr {
+  break-inside: avoid;
+}
+.printTable thead {
+  display: table-header-group;
+}
+.printTable .date {
+  color: #333333;
+}
+.printNote {
+  margin-top: var(--space-2);
+  font-size: 11px;
+  color: #333333;
+}
+.disclaimer {
+  margin-top: var(--space-6);
+  padding-top: var(--space-2);
+  border-top: 1px solid #999999;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  .printToolbar {
+    display: none !important;
+  }
+  .printPage {
+    max-width: none;
+    padding: 0;
+  }
+  .printSheet {
+    border: 0;
+    padding: 0;
+  }
+  .idField input {
+    border: 0;
+    border-bottom: 1px solid #000000;
+    border-radius: 0;
+  }
+  .idField input::placeholder {
+    color: transparent;
+  }
+}

@@ -219,3 +219,30 @@ ol {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── 인쇄 (리포트 F3 · 내 사건 기록, cases 에이전트 추가) ──────────────
+   [data-print-root]가 있는 화면을 인쇄하면 그 영역만 남기고 사이드바 · 띠 · 토스트 등은 숨긴다.
+   조상 요소의 레이아웃(그리드 · 여백 · 고정 높이)은 풀어 A4 폭을 다 쓰게 한다. */
+@media print {
+  body:has([data-print-root]) *:not(:has([data-print-root])):not([data-print-root]):not([data-print-root] *) {
+    display: none !important;
+  }
+  :has([data-print-root]) {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    grid-template-columns: none !important;
+  }
+  [data-print-root] {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
