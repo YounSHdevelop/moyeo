@@ -219,7 +219,7 @@ function NoticeCard() {
 }
 
 function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => void }) {
-  const { team, teamId } = useTeam();
+  const { teamId } = useTeam();
   const { user } = useAuth();
   const toast = useToast();
   const [text, setText] = useState(initial);
@@ -239,7 +239,7 @@ function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => vo
     if (!user) return;
     setPending(true);
     try {
-      await setPinnedNotice(getClientDb(), teamId, user.uid, body, team.name);
+      await setPinnedNotice(getClientDb(), teamId, user.uid, body);
       toast.success("저장했어요.");
       onClose();
     } catch (e) {

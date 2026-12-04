@@ -78,7 +78,7 @@ export function useActivityLogs(teamId: string, pageSize = ACTIVITY_PAGE): Activ
 
 /**
  * 안 읽음 점의 기준 시각. 대시보드에 들어온 순간의 내 lastSeenAt을 붙잡아 두고(보는 동안 점이 사라지지 않게),
- * 목록을 한 번 본 뒤와 화면을 떠날 때(다른 화면으로 이동 · 탭 숨김) lastSeenAt = serverTimestamp()로 갱신한다.
+ * 목록을 한 번 본 뒤와 화면을 떠날 때(다른 화면으로 이동 · 탭 숨김) lastSeenAt을 서버 시계(기록 시각과 같은 시계) 기준으로 갱신한다.
  */
 export function useLastSeenBaseline(teamId: string, uid: Uid | null, lastSeenAt: Ms | null, ready: boolean): Ms | null {
   const [baseline, setBaseline] = useState<{ key: string; at: Ms } | null>(null);

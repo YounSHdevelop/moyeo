@@ -1,23 +1,19 @@
 "use client";
 
-// 새 일정 잡기 (3.2 D1): 제목 · 시작 날짜(7일) · 시간 범위 · 입력 기한. 만들기 + 기록을 한 묶음으로.
+// 새 일정 잡기 (3.2 D1): 제목 · 시작 날짜(7일) · 시간 범위 · 입력 마감(선택). 만들기 + 기록은 서버가 한 묶음으로.
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
-import { DAY, endOfKstDay, kstDateKey, kstDateKeyToMs, kstDateKeysFrom } from "@/domain/date";
-import { formatDayHeader, formatHour } from "@/domain/schedule";
+import { DAY, formatDateTime, kstDateKey, kstDateKeyToMs, kstDateKeysFrom } from "@/domain/date";
+import { kstDateTimeToMs } from "@/domain/meeting";
+import { defaultScheduleClosesAt, formatDayHeader, formatHour } from "@/domain/schedule";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnline } from "@/hooks/useOnline";
 import { useTeam } from "@/hooks/useTeam";
 import { createSchedule } from "@/services/scheduleService";
 import styles from "./NewScheduleForm.module.css";
 import { nowMs } from "@/services/serverClock";
-
-/** 입력 기한: 첫날 전날 밤 (이미 지났으면 오늘 밤, 마지막 날 밤을 넘지 않게) */
-function deadlineFor(firstDay: number, lastDay: number): number {
-  return Math.min(endOfKstDay(lastDay), Math.max(endOfKstDay(firstDay - DAY), endOfKstDay(nowMs())));
-}
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
@@ -31,6 +27,8 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
   const [start, setStart] = useState(() => kstDateKey(nowMs() + DAY));
   const [startHour, setStartHour] = useState(9);
   const [endHour, setEndHour] = useState(21);
+  // 입력 마감 (비워 두면 max(첫날 전날 23:59, 지금 + 24시간) — 밤에 만들어도 몇 시간 만에 닫히지 않게)
+  const [closesInput, setClosesInput] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
 
@@ -45,9 +43,12 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
     else if (t.length > 40) found.title = "제목은 40자까지 쓸 수 있어요.";
     if (startMs === null) found.start = "시작 날짜를 골라 주세요.";
     if (endHour <= startHour) found.hours = "끝 시각이 시작 시각보다 늦어야 해요.";
+    const [cDate, cTime] = closesInput.split("T");
+    const customCloses = closesInput ? kstDateTimeToMs(cDate ?? "", cTime ?? "") : null;
+    if (closesInput && (customCloses === null || customCloses <= nowMs())) found.closes = "입력 마감은 지금보다 뒤여야 해요.";
     setErrors(found);
     if (Object.keys(found).length || startMs === null || !user) return;
-    const closesAt = deadlineFor(startMs, kstDateKeyToMs(days[6]) ?? startMs);
+    const closesAt = customCloses ?? defaultScheduleClosesAt(days, nowMs());
     setPending(true);
     try {
       await createSchedule(teamId, user.uid, { title: t, days, startHour, endHour, closesAt });
@@ -110,6 +111,15 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
           </p>
         ) : null}
       </fieldset>
+      <TextField
+        label="입력 마감"
+        type="datetime-local"
+        optional
+        value={closesInput}
+        help={`비워 두면 ${formatDateTime(defaultScheduleClosesAt(days, nowMs()))}에 마감돼요.`}
+        error={errors.closes}
+        onChange={(e) => setClosesInput(e.target.value)}
+      />
       <div className={styles.footer}>
         <Button variant="secondary" onClick={onDone}>
           취소

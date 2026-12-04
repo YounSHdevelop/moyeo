@@ -237,7 +237,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
         />
         <Toggle
           label="익명 투표"
-          help="누가 무엇을 골랐는지 아무도 볼 수 없어요. 참여 여부만 보여요."
+          help="누가 무엇을 골랐는지 아무도 볼 수 없어요. 참여 여부만 보이고, 결과는 마감 뒤에 공개돼요."
           checked={state.anonymous}
           disabled={isRole}
           onChange={(v) => dispatch({ type: "SET_FIELD", field: "anonymous", value: v })}
@@ -255,8 +255,8 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
           <select
             id={`${formId}-vis`}
             className={styles.select}
-            value={state.resultVisibility}
-            disabled={isRole}
+            value={state.anonymous ? "afterClose" : state.resultVisibility}
+            disabled={isRole || state.anonymous}
             onChange={(e) => dispatch({ type: "SET_FIELD", field: "resultVisibility", value: e.target.value })}
           >
             <option value="always">항상</option>

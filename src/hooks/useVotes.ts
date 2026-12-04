@@ -2,11 +2,11 @@
 
 // 투표 구독 · 파생 값 (6.7절 useVotes / useVote / useBallots, 6.10 낙관적 투표).
 // 대시보드는 useOpenVotes(teamId, now)만 쓰면 된다 (now = useNow()).
-import { collection, doc } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ballotSchema, voteSchema } from "@/domain/schemas";
 import type { Ballot, Vote } from "@/domain/types";
-import { hasVoted, resultAccess, voteCardState, type VoteCardState } from "@/domain/vote";
+import { hasVoted, resultAccess, sharesTallyAfterVote, voteCardState, type VoteCardState } from "@/domain/vote";
 import { getClientDb } from "@/lib/firebase/client";
 import { ApiError } from "@/services/apiClient";
 import { castBallot, closeVote } from "@/services/voteApi";
@@ -26,10 +26,49 @@ export interface VotesState {
 /** 팀의 투표 전체 (팀당 수십 건이라 통째로 구독하고 화면에서 거른다 — 6.9) */
 export function useVotes(teamId: string): VotesState {
   const ref = useMemo(() => collection(getClientDb(), "teams", teamId, "votes"), [teamId]);
-  const { data, status, retry } = useCollection(ref, voteSchema);
+  const { data: raw, status, retry } = useCollection(ref, voteSchema);
+  const data = useSharedTallies(teamId, raw);
   const byId = useMemo(() => new Map(data.map((v) => [v.id, v])), [data]);
   useAutoFinalize(teamId, data);
   return { votes: data, byId, status, retry };
+}
+
+/**
+ * "투표한 뒤 공개"(기명) 투표는 진행 중 득표수가 투표 문서에 없다 (보안 리뷰 M1 — 안 한 사람이 못 보게).
+ * 내가 투표한 뒤에는 서버가 따로 두는 사본(votes/{id}/shared/tally)을 구독해 tally에 채운다.
+ */
+function useSharedTallies(teamId: string, votes: Vote[]): Vote[] {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const ids = useMemo(
+    () => (uid ? votes.filter((v) => v.status === "open" && sharesTallyAfterVote(v) && hasVoted(v, uid)).map((v) => v.id) : []),
+    [votes, uid],
+  );
+  const key = ids.join(",");
+  const [tallies, setTallies] = useState<Record<string, Record<string, number>>>({});
+  useEffect(() => {
+    if (!key) return;
+    const unsubs = key.split(",").map((voteId) =>
+      onSnapshot(
+        doc(getClientDb(), "teams", teamId, "votes", voteId, "shared", "tally"),
+        (snap) => {
+          const d = snap.data();
+          if (!d) return;
+          const tally: Record<string, number> = {};
+          for (const [k, v] of Object.entries(d)) if (typeof v === "number") tally[k] = v;
+          setTallies((prev) => ({ ...prev, [voteId]: tally }));
+        },
+        // 용지가 막 저장되는 사이에는 규칙이 아직 거부할 수 있다 → 다음 변경 때 다시 구독
+        () => undefined,
+      ),
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [teamId, key]);
+  return useMemo(() => {
+    if (!key) return votes;
+    const wanted = new Set(key.split(","));
+    return votes.map((v) => (wanted.has(v.id) && tallies[v.id] ? { ...v, tally: tallies[v.id] } : v));
+  }, [votes, tallies, key]);
 }
 
 /** 투표 하나 */

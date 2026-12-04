@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, formatShortDateTime, formatTime, kstDateKey } from "@/domain/date";
-import { MEETING_TITLE_MAX, PLACE_MAX, attendanceSummary, meetingPhase, parseMeetingForm, type MeetingFormInput } from "@/domain/meeting";
+import { MEETING_TITLE_MAX, PLACE_MAX, attendanceSummary, meetingPhase, parseMeetingForm, personalLockAt, type MeetingFormInput } from "@/domain/meeting";
 import type { Meeting } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useNow } from "@/hooks/useNow";
@@ -157,7 +157,9 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
           const m = memberById(uid);
           const value = meeting.attendance[uid];
           const name = m?.nickname ?? "탈퇴한 사용자";
-          const editable = phase === "open" && memberUids.includes(uid);
+          // 남이 바꾼 내 참석은 잠긴 뒤에도 12시간 동안 내가 고칠 수 있다 (보안 리뷰 C1, 서버가 같은 규칙으로 확인)
+          const editable =
+            memberUids.includes(uid) && (phase === "open" || (phase === "locked" && uid === user?.uid && now < personalLockAt(meeting, uid)));
           return (
             <li key={uid} className={styles.attendanceRow}>
               <span className={styles.person}>
@@ -188,7 +190,9 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
           ? `회의가 시작되는 ${formatShortDateTime(meeting.heldAt)}부터 24시간 동안 참석을 체크할 수 있어요.`
           : phase === "open"
             ? "본인 표시가 잘못됐으면 잠기기 전에 직접 고칠 수 있어요. 고칠 때마다 기록에 남아요."
-            : "잠긴 참석 기록은 누구도 고칠 수 없어요."}
+            : user && now < personalLockAt(meeting, user.uid)
+              ? `다른 팀원이 바꾼 내 참석은 ${formatShortDateTime(personalLockAt(meeting, user.uid))}까지 직접 고칠 수 있어요.`
+              : "잠긴 참석 기록은 누구도 고칠 수 없어요."}
       </p>
       <p className="sr-only" aria-live="polite">
         {live}

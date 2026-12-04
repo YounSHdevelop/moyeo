@@ -19,8 +19,11 @@ import { Archive, CircleAlert, Kanban, Plus, RotateCw, Search, SearchX, UserRoun
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import {
   DONE_PREVIEW,
@@ -31,6 +34,7 @@ import {
   filterToSearch,
   isFilterActive,
   matchesFilter,
+  moveError,
   orderAt,
   type TaskFilter,
 } from "@/domain/task";
@@ -164,8 +168,11 @@ export function TasksBoard({ children }: { children: ReactNode }) {
   /* ── 이동 ──────────────────────────────────────────── */
   const byId = useMemo(() => new Map(tasks.all.map((t) => [t.id, t])), [tasks.all]);
 
+  const toast = useToast();
+  // 완료에서 되돌리기: 완료한 담당자만, 이유를 적어야 한다 (보안 리뷰 C2 — 서버도 같은 규칙으로 확인)
+  const [reopen, setReopen] = useState<{ task: Task; to: TaskStatus; order: number } | null>(null);
   const move = useCallback(
-    (task: Task, to: TaskStatus, order: number) => {
+    (task: Task, to: TaskStatus, order: number, reason?: string) => {
       if (to === "done" && task.status !== "done") {
         const block = completeBlockReason(task);
         if (block) {
@@ -173,10 +180,22 @@ export function TasksBoard({ children }: { children: ReactNode }) {
           return;
         }
       }
-      void actions.move(task, to, order);
+      if (myUid && to !== task.status) {
+        const blocked = moveError(task, myUid, to, task.status === "done" ? (reason ?? "이유") : undefined);
+        if (blocked) {
+          announce(blocked);
+          toast.info(blocked);
+          return;
+        }
+        if (task.status === "done" && !reason) {
+          setReopen({ task, to, order });
+          return;
+        }
+      }
+      void actions.move(task, to, order, reason);
       if (to !== task.status) announce(`"${task.title}"을(를) ${STATUS_LABEL[to]} 열로 옮겼어요.`);
     },
-    [actions, announce],
+    [actions, announce, myUid, toast],
   );
 
   const moveToTop = useCallback(
@@ -507,8 +526,77 @@ export function TasksBoard({ children }: { children: ReactNode }) {
           }}
         />
         <ArchiveDialog open={archiveOpen} onClose={() => setArchiveOpen(false)} />
+        <ReopenDialog
+          target={reopen}
+          onClose={() => setReopen(null)}
+          onConfirm={(reason) => {
+            if (reopen) move(reopen.task, reopen.to, reopen.order, reason);
+            setReopen(null);
+          }}
+        />
       </div>
     </TasksContext.Provider>
   );
 }
 
+
+/** 완료에서 되돌리는 이유 (기록에 남는다) */
+function ReopenDialog({
+  target,
+  onClose,
+  onConfirm,
+}: {
+  target: { task: Task; to: TaskStatus } | null;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setReason("");
+    setError(null);
+    onClose();
+  };
+  const submit = () => {
+    const r = reason.trim();
+    if (!r) {
+      setError("완료에서 되돌리는 이유를 적어 주세요.");
+      return;
+    }
+    setReason("");
+    setError(null);
+    onConfirm(r);
+  };
+  return (
+    <Dialog
+      open={target !== null}
+      onClose={close}
+      title="완료를 취소할까요?"
+      description={target ? `"${target.task.title}"을(를) ${STATUS_LABEL[target.to]} 열로 되돌려요. 이유는 활동 기록에 남아요.` : undefined}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            취소
+          </Button>
+          <Button onClick={submit}>되돌리기</Button>
+        </>
+      }
+    >
+      <TextField
+        label="되돌리는 이유"
+        value={reason}
+        maxLength={100}
+        showCount
+        error={error}
+        placeholder="예: 검토에서 고칠 곳이 나왔어요"
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        }}
+      />
+    </Dialog>
+  );
+}

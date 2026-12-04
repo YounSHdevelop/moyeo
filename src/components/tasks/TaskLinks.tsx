@@ -18,7 +18,8 @@ export function TaskLinks({ task, disabled }: { task: Task; disabled: boolean })
   const [title, setTitle] = useState("");
   const [errors, setErrors] = useState<{ url?: string; title?: string; form?: string }>({});
   const myUid = actions.uid;
-  const canRemove = (addedBy: string) => myUid !== null && (addedBy === myUid || task.createdBy === myUid || task.assigneeUid === myUid);
+  // 내가 올린 링크만 지울 수 있다 (서버가 같은 규칙으로 확인 — 남의 결과물 링크를 지워 근거를 없애지 못하게)
+  const canRemove = (addedBy: string) => myUid !== null && addedBy === myUid;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +51,8 @@ export function TaskLinks({ task, disabled }: { task: Task; disabled: boolean })
                 <LinkKindIcon kind={l.kind} />
                 <span className="sr-only">{LINK_KIND_LABEL[l.kind]}</span>
               </span>
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className={styles.linkAnchor}>
+              {/* https 링크만 연다 (보안 리뷰 M3 — 예전 데이터의 javascript: 등 방어) */}
+              <a href={/^https:\/\//i.test(l.url) ? l.url : undefined} target="_blank" rel="noopener noreferrer" className={styles.linkAnchor}>
                 <span className={styles.linkTitle}>{l.title}</span>
                 <span className={styles.linkHost}>
                   {linkHost(l.url)}
