@@ -27,6 +27,9 @@ describe("josa", () => {
     expect(josa("도서관", "으로/로")).toBe("으로");
     expect(josa("서울", "으로/로")).toBe("로");
     expect(josa("Firebase", "을/를")).toBe("을(를)");
+    expect(josa("어디서 할까?", "을/를")).toBe("를");
+    expect(josa("15:00", "으로/로")).toBe("으로");
+    expect(josa("발표 자료 3", "이/가")).toBe("이");
   });
 });
 
@@ -71,10 +74,10 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
 
   it("투표 기록", () => {
     expect(describeLog(log("vote.create", U.minji, "vote", "이번 주 회의 어디서 할까?", { voteType: "place", round: 1 }), nameOf)).toBe(
-      '민지님이 투표 "이번 주 회의 어디서 할까?"을(를) 만들었어요',
+      '민지님이 투표 "이번 주 회의 어디서 할까?"를 만들었어요',
     );
     expect(describeLog(log("vote.create", "system", "vote", "발표자는 누가 할까?", { voteType: "agenda", round: 2 }), nameOf)).toBe(
-      '"발표자는 누가 할까?"이(가) 동점이라 결선 투표가 열렸어요',
+      '"발표자는 누가 할까?"가 동점이라 결선 투표가 열렸어요',
     );
     expect(describeLog(log("vote.close", "system", "vote", "첫 회의 장소", { outcome: "decided", winner: "중앙도서관 스터디룸 3" }), nameOf)).toBe(
       '"첫 회의 장소"가 마감됐어요 · 결과 "중앙도서관 스터디룸 3"',
@@ -110,7 +113,7 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
     );
     expect(
       describeLog(log("schedule.confirm", U.minji, "schedule", "12월 첫째 주 회의 잡기", { date: "2026-12-03", startHour: 15, endHour: 17 }), nameOf),
-    ).toBe('민지님이 "12월 첫째 주 회의 잡기"를 목 12/3 15:00~17:00로 확정했어요');
+    ).toBe('민지님이 "12월 첫째 주 회의 잡기"를 목 12/3 15:00~17:00으로 확정했어요');
   });
 
   it("회의 기록은 회의 도메인 문장을 쓴다", () => {

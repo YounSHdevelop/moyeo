@@ -26,12 +26,15 @@ type JosaPair = "을/를" | "이/가" | "은/는" | "과/와" | "으로/로";
 /** 마지막 글자의 받침으로 조사를 고른다. 한글이 아니면 "을(를)"처럼 둘 다 적는다 */
 export function josa(word: string, pair: JosaPair): string {
   const [withFinal, withoutFinal] = pair.split("/");
-  const last = word.trim().slice(-1);
+  // 끝의 문장부호 · 괄호는 건너뛴다 ("할까?" → "까")
+  const last = word.trim().replace(/[^0-9A-Za-z가-힣]+$/, "").slice(-1);
   const code = last.charCodeAt(0);
-  if (!last || code < 0xac00 || code > 0xd7a3) {
-    return pair === "으로/로" ? "(으)로" : `${withFinal}(${withoutFinal})`;
-  }
-  const final = (code - 0xac00) % 28;
+  // 숫자는 읽는 소리로: 0영 1일 2이 3삼 4사 5오 6육 7칠 8팔 9구 (받침: ㅇ ㄹ - ㅁ - - ㄱ ㄹ ㄹ -)
+  const DIGIT_FINAL = [21, 8, 0, 16, 0, 0, 1, 8, 8, 0];
+  let final: number;
+  if (/[0-9]/.test(last)) final = DIGIT_FINAL[Number(last)];
+  else if (last && code >= 0xac00 && code <= 0xd7a3) final = (code - 0xac00) % 28;
+  else return pair === "으로/로" ? "(으)로" : `${withFinal}(${withoutFinal})`;
   if (pair === "으로/로") return final === 0 || final === 8 ? "로" : "으로"; // ㄹ 받침은 "로"
   return final === 0 ? withoutFinal : withFinal;
 }
@@ -185,7 +188,7 @@ function describeScheduleLog(log: LogLike, who: string): string {
     const start = num(d.startHour);
     const end = num(d.endHour);
     if (date && start !== null && end !== null) {
-      return `${who} ${quoted(label, "을/를")} ${formatDayHeader(date)} ${formatHour(start)}~${formatHour(end)}로 확정했어요`;
+      return `${who} ${quoted(label, "을/를")} ${formatDayHeader(date)} ${formatHour(start)}~${formatHour(end)}${josa(formatHour(end), "으로/로")} 확정했어요`;
     }
     return `${who} ${quoted(label, "을/를")} 확정했어요`;
   }
