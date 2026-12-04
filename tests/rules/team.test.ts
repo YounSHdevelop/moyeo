@@ -58,18 +58,17 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
       await assertFails(setDoc(doc(as(U.me), "rateLimits/x"), { n: 1 }));
     });
 
-    it("users: 내 문서만", async () => {
-      await assertSucceeds(setDoc(doc(as(U.me), `users/${U.me}`), { displayName: "나" }));
+    it("users: 내 문서만 읽기, 쓰기는 서버만 (보안 리뷰 M9)", async () => {
       await assertSucceeds(getDoc(doc(as(U.me), `users/${U.me}`)));
+      await assertFails(setDoc(doc(as(U.me), `users/${U.me}`), { displayName: "나" }));
       await assertFails(getDoc(doc(as(U.me), `users/${U.minji}`)));
       await assertFails(setDoc(doc(as(U.me), `users/${U.minji}`), { displayName: "x" }));
     });
   });
 
-  describe("팀 문서: 공지 · 이번 주 목표만", () => {
-    it("이번 주 목표 수정 허용, 60자 초과 거부", async () => {
-      await assertSucceeds(updateDoc(doc(as(U.haeun), `teams/${T}`), { weeklyGoal: "화면 구현 마무리" }));
-      await assertFails(updateDoc(doc(as(U.haeun), `teams/${T}`), { weeklyGoal: "가".repeat(61) }));
+  describe("팀 문서: 브라우저는 공지 읽음 표시만 (보안 리뷰 C3)", () => {
+    it("이번 주 목표도 브라우저가 못 바꾼다", async () => {
+      await assertFails(updateDoc(doc(as(U.haeun), `teams/${T}`), { weeklyGoal: "화면 구현 마무리" }));
     });
 
     it("이름 · 팀원 · 팀장 · 발표일 · 상태는 브라우저가 못 바꾼다 (⑤)", async () => {
@@ -84,14 +83,21 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
       await assertFails(setDoc(doc(as(U.minji), "teams/new-team"), { name: "x", memberUids: [U.minji] }));
     });
 
-    it("새 공지: 내 이름 · 서버 시각 · 읽음 초기화 + notice.set 기록 묶음", async () => {
+    it("새 공지 · 바꾸기 · 내리기는 브라우저가 못 한다 (서버 PUT · DELETE /notice)", async () => {
       const db = as(U.seojun);
       const b = writeBatch(db);
       b.update(doc(db, `teams/${T}`), {
         pinnedNotice: { text: "금요일까지 링크!", byUid: U.seojun, at: serverTimestamp(), readBy: [U.seojun] },
       });
       b.set(doc(db, `teams/${T}/logs/notice-1`), logDoc("notice.set", "team", T, U.seojun));
-      await assertSucceeds(b.commit());
+      await assertFails(b.commit());
+      await assertFails(updateDoc(doc(db, `teams/${T}`), { pinnedNotice: null }));
+      // 읽음 표시 테스트를 위해 공지를 서버처럼 미리 걸어 둔다
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), `teams/${T}`), {
+          pinnedNotice: { text: "금요일까지 링크!", byUid: U.seojun, at: ts(Date.now()), readBy: [U.seojun] },
+        });
+      });
     });
 
     it("남의 이름으로 공지 · 클라이언트 시각 공지는 거부", async () => {
@@ -106,7 +112,10 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
       const snap = s.data()?.pinnedNotice as { text: string; byUid: string; at: unknown; readBy: string[] };
       const team = doc(as(U.doyun), `teams/${T}`);
       await assertSucceeds(updateDoc(team, { pinnedNotice: { ...snap, readBy: [...snap.readBy, U.doyun] } }));
-      await assertFails(updateDoc(doc(as(U.me), `teams/${T}`), { pinnedNotice: { ...snap, readBy: [...snap.readBy, U.doyun, U.haeun] } }));
+      await assertSucceeds(updateDoc(doc(as(U.haeun), `teams/${T}`), { "pinnedNotice.readBy": arrayUnion(U.haeun) }));
+      await assertFails(updateDoc(doc(as(U.me), `teams/${T}`), { pinnedNotice: { ...snap, readBy: [...snap.readBy, U.doyun, U.haeun, U.minji] } }));
+      await assertFails(updateDoc(doc(as(U.me), `teams/${T}`), { pinnedNotice: { ...snap, text: "바꾼 공지", readBy: [...snap.readBy, U.me] } }));
+      await assertFails(updateDoc(doc(as(U.outsider), `teams/${T}`), { "pinnedNotice.readBy": arrayUnion(U.outsider) }));
     });
 
     it("삭제 예정 팀은 브라우저 쓰기 거부", async () => {
@@ -128,7 +137,7 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
     });
   });
 
-  describe("② 활동 기록은 추가만", () => {
+  describe("② 활동 기록은 서버만", () => {
     it("대상 문서 변경 없이 기록만 쓰기 거부", async () => {
       await assertFails(setDoc(d(U.me, "logs/lone"), logDoc("task.status", "task", "kOpen", U.me)));
       await assertFails(setDoc(d(U.me, "logs/lone2"), logDoc("notice.set", "team", T, U.me)));
@@ -139,7 +148,7 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
       await assertFails(deleteDoc(d(U.minji, "logs/l0")));
     });
 
-    it("남의 이름 · 클라이언트 시각 · 서버 전용 종류는 묶음이어도 거부", async () => {
+    it("남의 이름 · 클라이언트 시각 · 서버 전용 종류 · 올바른 묶음까지 전부 거부", async () => {
       const make = (logId: string, log: Record<string, unknown>) => {
         const db = as(U.me);
         const b = writeBatch(db);
@@ -153,7 +162,7 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
       await assertFails(make("f4", logDoc("member.removed", "task", "kOpen", U.me)));
       await assertFails(make("f5", logDoc("task.edit", "meeting", "kOpen", U.me)));
       await assertFails(make("f6", logDoc("task.edit", "task", "kOpen", U.me, { extra: 1 })));
-      await assertSucceeds(make("ok1", logDoc("task.edit", "task", "kOpen", U.me)));
+      await assertFails(make("ok1", logDoc("task.edit", "task", "kOpen", U.me)));
     });
   });
 
@@ -201,6 +210,15 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
     it("비공개 집계 private/tally는 팀원도 못 읽는다", async () => {
       await assertFails(getDoc(d(U.minji, "votes/vAnon/private/tally")));
       await assertFails(setDoc(d(U.minji, "votes/vAnon/private/tally"), { a: 0 }));
+    });
+
+    it("투표한 뒤 공개: 득표수 사본(shared/tally)은 투표한 사람만 읽는다 (보안 리뷰 M1)", async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), `teams/${T}/votes/vAfterVote/shared/tally`), { a: 1, b: 0 });
+      });
+      await assertSucceeds(getDoc(d(U.seojun, "votes/vAfterVote/shared/tally")));
+      await assertFails(getDoc(d(U.haeun, "votes/vAfterVote/shared/tally")));
+      await assertFails(setDoc(d(U.seojun, "votes/vAfterVote/shared/tally"), { a: 9 }));
     });
   });
 });

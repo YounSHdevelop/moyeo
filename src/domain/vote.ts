@@ -251,7 +251,7 @@ export function makeRunoff(
     quorum: parent.quorum,
     eligibleUids: [...parent.eligibleUids],
     votedUids: [],
-    tally: parent.resultVisibility === "afterClose" ? {} : emptyTally(options),
+    tally: usesPrivateTally(parent) ? {} : emptyTally(options),
     closesAt: now + RUNOFF_DURATION,
     status: "open",
     result: null,
@@ -268,10 +268,25 @@ export function makeRunoff(
 
 /**
  * 득표수를 마감 전까지 비공개 집계(`votes/{id}/private/tally`)에 둬야 하는가.
- * 추방 투표 · "마감 뒤 공개" 투표는 공개 `tally`를 마감 전까지 {}로 둔다.
+ * 추방 · "마감 뒤 공개" · "투표한 뒤 공개" · 익명 투표는 공개 `tally`를 마감 전까지 {}로 둔다
+ * (보안 리뷰 M1: "투표한 뒤 공개"인데 투표 문서에 득표수가 있으면 투표 안 한 사람도 읽을 수 있었다.
+ *  M2: 익명 투표의 실시간 득표수 + 투표한 사람 목록으로 누가 무엇을 골랐는지 추정할 수 있었다).
  */
-export function usesPrivateTally(vote: Pick<Vote, "type" | "resultVisibility">): boolean {
-  return vote.type === "kick" || vote.resultVisibility === "afterClose";
+export function usesPrivateTally(vote: Pick<Vote, "type" | "resultVisibility"> & Partial<Pick<Vote, "anonymous">>): boolean {
+  return vote.type === "kick" || vote.resultVisibility !== "always" || vote.anonymous === true;
+}
+
+/**
+ * "투표한 뒤 공개"(기명) 투표의 득표수 사본(`votes/{id}/shared/tally`)을 둘까.
+ * 규칙이 "내 용지가 있거나 마감 시각이 지난 팀원"에게만 이 문서를 읽게 한다 (M1).
+ */
+export function sharesTallyAfterVote(vote: Pick<Vote, "type" | "resultVisibility" | "anonymous">): boolean {
+  return vote.type !== "kick" && vote.resultVisibility === "afterVote" && !vote.anonymous;
+}
+
+/** 익명 투표는 결과를 마감 뒤에만 공개한다 (M2: 실시간 득표 변화로 누가 골랐는지 추정 방지) */
+export function effectiveResultVisibility(anonymous: boolean, requested: Vote["resultVisibility"]): Vote["resultVisibility"] {
+  return anonymous ? "afterClose" : requested;
 }
 
 export interface ResultAccess {

@@ -20,6 +20,8 @@ import {
   shouldAutoClose,
   statusAfter,
   usesPrivateTally,
+  sharesTallyAfterVote,
+  effectiveResultVisibility,
   validateBallot,
   type Decision,
 } from "@/domain/vote";
@@ -61,6 +63,20 @@ export function voteToFirestore(vote: Omit<Vote, "id"> & { id?: string }): Recor
 
 function resultToFirestore(result: VoteResult): Record<string, unknown> {
   return { ...result, finalizedAt: ts(result.finalizedAt) };
+}
+
+/**
+ * 비공개 집계 쓰기 + ("투표한 뒤 공개" 기명 투표면) 공유 사본 (보안 리뷰 M1).
+ * 사본은 규칙이 "내 용지가 있거나 마감 시각이 지난 팀원"에게만 읽기를 허용한다.
+ */
+function setPrivateTally(
+  tx: Transaction,
+  voteRef: DocumentReference,
+  vote: Pick<Vote, "type" | "resultVisibility" | "anonymous">,
+  tally: Record<string, number>,
+): void {
+  tx.set(voteRef.collection("private").doc("tally"), tally);
+  if (sharesTallyAfterVote(vote)) tx.set(voteRef.collection("shared").doc("tally"), tally);
 }
 
 /* ── 읽기 도우미 ────────────────────────────────────── */
@@ -130,7 +146,7 @@ async function finalizeInTx(
       const runoffRef = votesOf(teamId).doc();
       runoffVoteId = runoffRef.id;
       tx.set(runoffRef, voteToFirestore(draft));
-      if (usesPrivateTally(draft)) tx.set(runoffRef.collection("private").doc("tally"), emptyTally(draft.options));
+      if (usesPrivateTally(draft)) setPrivateTally(tx, runoffRef, draft, emptyTally(draft.options));
       appendLog(tx, teamId, {
         type: "vote.create",
         actorUid: "system",
@@ -220,7 +236,8 @@ export async function createVote(uid: Uid, teamId: string, body: CreateVoteBody,
       multiple: role ? false : body.multiple,
       anonymous: role ? false : body.anonymous,
       allowAddOption: role ? false : body.allowAddOption,
-      resultVisibility: role ? "always" : body.resultVisibility,
+      // 익명 투표는 마감 뒤 공개로 고정 (보안 리뷰 M2)
+      resultVisibility: role ? "always" : effectiveResultVisibility(body.anonymous, body.resultVisibility),
       quorum: quorumFor(body.type, team.memberUids.length),
       eligibleUids: [...team.memberUids], // 만들 때의 팀원 (3.3 투표권자 고정)
       votedUids: [],
@@ -236,7 +253,7 @@ export async function createVote(uid: Uid, teamId: string, body: CreateVoteBody,
       createdAt: now,
     };
     if (usesPrivateTally(draft)) {
-      tx.set(ref.collection("private").doc("tally"), emptyTally(options));
+      setPrivateTally(tx, ref, draft, emptyTally(options));
     } else {
       draft.tally = emptyTally(options);
     }
@@ -295,11 +312,11 @@ export async function castBallot(
       autoClosed = true;
     } else {
       tx.update(loaded.ref, voteFields);
-      if (loaded.privateRef) tx.set(loaded.privateRef, tally);
+      if (loaded.privateRef) setPrivateTally(tx, loaded.ref, vote, tally);
     }
     // ⑤ 용지 (문서 ID = 사용자 ID → 1인 1표)
     tx.set(ballotRef, { uid, optionIds, updatedAt: ts(now) });
-    if (autoClosed && loaded.privateRef) tx.set(loaded.privateRef, tally);
+    if (autoClosed && loaded.privateRef) setPrivateTally(tx, loaded.ref, vote, tally);
     return { voteId, optionIds, autoClosed };
   });
 }
@@ -320,7 +337,7 @@ export async function addOption(uid: Uid, teamId: string, voteId: string, body: 
     // 쓰기 ── (선택지 글은 고치지 않고 추가만: 3.3)
     const option: VoteOption = { id: newOptionId(), label: body.label, note: body.note, url: body.url, addedBy: uid };
     const update: Record<string, unknown> = { options: [...vote.options, option] };
-    if (loaded.privateRef) tx.set(loaded.privateRef, { ...loaded.tally, [option.id]: 0 });
+    if (loaded.privateRef) setPrivateTally(tx, loaded.ref, vote, { ...loaded.tally, [option.id]: 0 });
     else update.tally = { ...vote.tally, [option.id]: 0 };
     tx.update(loaded.ref, update);
     appendLog(tx, teamId, {
@@ -446,14 +463,24 @@ export async function onMemberLeftVotes(teamId: string, uid: Uid, now = serverNo
       const loaded = await loadVote(tx, teamId, doc.id);
       const { vote } = loaded;
       if (vote.status !== "open" || !vote.eligibleUids.includes(uid)) return null;
+      // 추방 투표: 나간 사람의 표는 집계에서 뺀다 — 투표권자에서 빠졌는데 표만 남아 결과를 바꾸지 않게 (보안 리뷰 L7)
+      const ballotRef = loaded.ref.collection("ballots").doc(uid);
+      const ballot = vote.type === "kick" && vote.votedUids.includes(uid) ? await readDoc(ballotRef, ballotSchema, tx) : null;
       await prepareKickVoteResult(tx, teamId, vote); // 추방 투표가 여기서 마감될 수 있으므로 사건 쪽도 미리 읽기
       const eligibleUids = vote.eligibleUids.filter((u) => u !== uid);
       const quorum = quorumFor(vote.type, eligibleUids.length);
-      const next: Vote = { ...vote, eligibleUids, quorum };
-      const fields = { eligibleUids, quorum };
+      const tally = ballot ? applyBallotChange(loaded.tally, ballot.optionIds, []) : loaded.tally;
+      const votedUids = ballot ? vote.votedUids.filter((u) => u !== uid) : vote.votedUids;
+      const next: Vote = { ...vote, eligibleUids, quorum, votedUids };
+      const fields: Record<string, unknown> = { eligibleUids, quorum };
+      if (ballot) {
+        fields.votedUids = votedUids;
+        tx.delete(ballotRef);
+        if (loaded.privateRef) setPrivateTally(tx, loaded.ref, vote, tally);
+      }
       const kickTooSmall = vote.type === "kick" && eligibleUids.length < KICK_MIN_ELIGIBLE;
       if (kickTooSmall || shouldAutoClose(next) || now >= vote.closesAt) {
-        return finalizeInTx(tx, teamId, loaded, next, loaded.tally, now, fields);
+        return finalizeInTx(tx, teamId, loaded, next, tally, now, fields);
       }
       // 쓰기 ──
       tx.update(loaded.ref, fields);

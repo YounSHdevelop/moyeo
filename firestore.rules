@@ -3,13 +3,18 @@ rules_version = '2';
 // 모여 — Firestore 보안 규칙 (기획서 7.4절)
 // firebase-admin(서버 Route Handler)은 이 규칙을 건너뛴다. 여기 규칙은 브라우저 요청에만 적용된다.
 //
+// 보안 리뷰(docs/review/fable-review.md C1~C3 · H1 · H2 · M3 · M9) 뒤로 바뀐 원칙:
+//   경고 근거 · 기여도에 쓰이는 모든 쓰기(할 일 · 의견 · 회의 · 참석 · 메모 · 결정 사항 · 일정 · 가능한 시간 ·
+//   고정 공지 · 활동 기록)는 서버(API)만 한다. 서버가 권한을 판정하고 변경과 기록을 한 트랜잭션에 쓴다.
+//   브라우저가 직접 쓸 수 있는 것은 딱 두 가지:
+//     - teams/{t}/members/{나}.lastSeenAt (서버 시각 이하)
+//     - teams/{t}.pinnedNotice.readBy 에 나를 추가 (공지 읽음)
+//
 // 보장하는 것
 //  ① 팀원만 읽는다 (teams.memberUids가 유일한 기준)
-//  ② 활동 기록은 추가만 된다 (수정 · 삭제 불가, 서버 시각 · 본인 이름 · 브라우저용 종류만)
-//  ③ 1인 1표 · ④ 득표수를 브라우저가 못 고친다 (votes · ballots · private 쓰기 금지)
-//  ⑤ 사건 · 팀원 · 팀 권한 필드는 서버만
-//  ⑥ 할 일 · 회의 · 일정을 바꾸면 같은 묶음(writeBatch)에 새 기록이 반드시 있다 (getAfter/existsAfter)
-//  ⑦ 남의 (수락된) 카드 마감은 늦추기만 · ⑧ 잠긴 참석 기록은 못 바꾼다
+//  ② 활동 기록은 서버만 쓴다 (브라우저는 추가도 못 한다 — 기록 위조 방지)
+//  ③ 1인 1표 · ④ 득표수를 브라우저가 못 고친다 · 마감 전 비공개 집계는 아무도 못 읽는다
+//  ⑤ 사건 · 팀원 · 팀 필드는 서버만 (위 두 가지 예외)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -20,56 +25,19 @@ service cloud.firestore {
     function uid() { return request.auth.uid; }
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
-    function isNow(t) { return t == request.time; }
-    function optTime(v) { return v == null || v is timestamp; }
-    function optStr(v) { return v == null || v is string; }
-    function strIn(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function changedKeys() { return incoming().diff(existing()).affectedKeys(); }
     function changedOnly(keys) { return changedKeys().hasOnly(keys); }
-    function changed(keys) { return changedKeys().hasAny(keys); }
-    // 문서 안에 id 필드를 넣는다면 문서 ID와 같아야 한다 (넣지 않아도 됨)
-    function idOk(d, id) { return !('id' in d) || d.id == id; }
-    function exactKeys(d, required) { return d.keys().hasAll(required) && d.keys().hasOnly(required.concat(['id'])); }
 
     function teamPath(teamId) { return /databases/$(database)/documents/teams/$(teamId); }
     function teamDoc(teamId) { return get(teamPath(teamId)).data; }
     function isMember(teamId) { return signedIn() && uid() in teamDoc(teamId).memberUids; }
-    function isActive(teamId) { return teamDoc(teamId).status == 'active'; }
-    function isTeamUid(teamId, u) { return u in teamDoc(teamId).memberUids; }
-
-    function logPath(teamId, logId) { return /databases/$(database)/documents/teams/$(teamId)/logs/$(logId); }
-
-    // 이 쓰기와 "같은 묶음"으로 새 기록이 저장되는가: 전에는 없었고, 묶음이 끝나면 있으며,
-    // 내가 한 일로 적혀 있고, 종류가 맞고, 이 문서를 가리킨다.
-    function hasNewLog(teamId, logId, types, targetId) {
-      return logId is string
-          && !exists(logPath(teamId, logId))
-          && existsAfter(logPath(teamId, logId))
-          && getAfter(logPath(teamId, logId)).data.actorUid == uid()
-          && getAfter(logPath(teamId, logId)).data.type in types
-          && getAfter(logPath(teamId, logId)).data.targetId == targetId;
-    }
-
-    function taskLogTypes() {
-      return ['task.create', 'task.edit', 'task.status', 'task.assign', 'task.accept',
-              'task.decline', 'task.due', 'task.link_add', 'task.link_remove',
-              'task.archive', 'task.restore', 'comment.add', 'comment.delete'];
-    }
-    // 수정 기록에 task.create를 쓰지 못하게
-    function taskUpdateLogTypes() {
-      return taskLogTypes().removeAll(['task.create']);
-    }
-    function scheduleLogTypes() { return ['schedule.create', 'schedule.confirm']; }
-    function meetingLogTypes() { return ['meeting.create', 'meeting.attendance', 'meeting.edit']; }
-    // 브라우저가 쓸 수 있는 기록 종류. 나머지(team.* member.* vote.* case.* …)는 서버만
-    function clientLogTypes() {
-      return taskLogTypes().concat(scheduleLogTypes()).concat(meetingLogTypes()).concat(['notice.set']);
-    }
 
     /* ── 팀 밖 컬렉션 ─────────────────────────────────── */
 
+    // 내 문서는 읽기만. 쓰기는 서버만 (보안 리뷰 M9: 임의 필드 · 큰 값 저장 방지)
     match /users/{userId} {
-      allow read, write: if signedIn() && uid() == userId;
+      allow read: if signedIn() && uid() == userId;
+      allow write: if false;
     }
     match /invites/{code} {
       allow read, write: if false;   // 서버만 (초대 미리보기는 API #2)
@@ -84,27 +52,20 @@ service cloud.firestore {
       // ① 팀원만 읽기. 문서 자신의 필드로 검사해 "내 팀 목록" 쿼리(memberUids array-contains)도 통과한다
       allow read: if signedIn() && uid() in resource.data.memberUids;
       allow create, delete: if false;   // 서버만
-      // 브라우저는 고정 공지 · 이번 주 목표만. 이름 · 발표일 · 팀원 · 팀장 · 초대 · 삭제는 서버만
-      allow update: if isMember(teamId) && isActive(teamId)
-                    && changedOnly(['pinnedNotice', 'weeklyGoal'])
-                    && strIn(incoming().weeklyGoal, 0, 60)
-                    && noticeRule();
+      // 브라우저는 공지 읽음 표시만: 공지 내용은 그대로, readBy에 나만 추가
+      allow update: if signedIn() && uid() in existing().memberUids
+                    && changedOnly(['pinnedNotice'])
+                    && noticeReadOnly();
 
-      function noticeRule() {
+      function noticeReadOnly() {
         let n = incoming().pinnedNotice;
         let o = existing().pinnedNotice;
-        return n == o
-            || n == null
-            || ( n is map
-                 && n.keys().hasAll(['text', 'byUid', 'at', 'readBy'])
-                 && n.keys().hasOnly(['text', 'byUid', 'at', 'readBy'])
-                 && strIn(n.text, 1, 200)
-                 && n.readBy is list
-                 && ( // 새 공지 · 공지 바꾸기: 내 이름, 서버 시각, 읽음 초기화(나만 또는 아무도)
-                      (n.byUid == uid() && isNow(n.at) && n.readBy.hasOnly([uid()]))
-                      // 읽음 표시: 내용은 그대로, 읽은 사람에 나만 추가
-                   || (o != null && n.text == o.text && n.byUid == o.byUid && n.at == o.at
-                       && n.readBy.toSet() == o.readBy.toSet().union([uid()].toSet())) ) );
+        return o != null && n != null
+            && n.keys().hasOnly(['text', 'byUid', 'at', 'readBy'])
+            && n.text == o.text && n.byUid == o.byUid && n.at == o.at
+            && n.readBy is list
+            && n.readBy.toSet() == o.readBy.toSet().union([uid()].toSet())
+            && n.readBy.size() <= o.readBy.size() + 1;
       }
 
       /* 팀원 ─ 가입 · 탈퇴 · 추방 · 닉네임은 서버만. 브라우저는 내 lastSeenAt만 */
@@ -117,152 +78,13 @@ service cloud.firestore {
         allow create, delete: if false;
       }
 
-      /* 할 일 ─ 변경마다 같은 묶음에 기록 (lastLogId) */
+      /* 할 일 · 의견 ─ 쓰기는 서버(API)만 */
       match /tasks/{taskId} {
         allow read: if isMember(teamId);
-
-        allow create: if isMember(teamId) && isActive(teamId)
-                      && validTask(incoming())
-                      && idOk(incoming(), taskId)
-                      && incoming().createdBy == uid()
-                      && isNow(incoming().createdAt)
-                      && isNow(incoming().updatedAt)
-                      && incoming().caseLock == null
-                      && incoming().archived == false
-                      && incoming().commentCount == 0
-                      && newAssignment(incoming())
-                      && (incoming().status != 'done' || isNow(incoming().completedAt))
-                      && hasNewLog(teamId, incoming().lastLogId, ['task.create'], taskId);
-
-        allow update: if isMember(teamId) && isActive(teamId)
-                      && validTask(incoming())
-                      && idOk(incoming(), taskId)
-                      && !changed(['createdBy', 'createdAt', 'caseLock', 'sourceMeetingId'])
-                      && isNow(incoming().updatedAt)
-                      && ( changedOnly(['order', 'updatedAt'])   // 열 안 순서만 바꾸는 것은 기록 없이 허용
-                           || ( incoming().lastLogId != existing().lastLogId
-                                && hasNewLog(teamId, incoming().lastLogId, taskUpdateLogTypes(), taskId) ) )
-                      && assignRule() && dueRule() && completionRule()
-                      && lockRule() && archiveRule() && commentCountRule();
-
-        allow delete: if false;   // 지우지 않고 archived = true
-
-        function validTask(d) {
-          return exactKeys(d, ['title', 'description', 'status', 'order', 'assigneeUid', 'acceptance',
-                               'assignedBy', 'assignedAt', 'acceptedAt', 'dueAt', 'links', 'commentCount',
-                               'archived', 'caseLock', 'sourceMeetingId', 'createdBy', 'createdAt',
-                               'updatedAt', 'completedAt', 'lastLogId'])
-              && strIn(d.title, 1, 60)
-              && strIn(d.description, 0, 1000)
-              && d.status in ['todo', 'doing', 'done']
-              && d.order is number
-              && optStr(d.assigneeUid)
-              && d.acceptance in ['none', 'self', 'pending', 'accepted']
-              && (d.acceptance == 'none') == (d.assigneeUid == null)
-              && optStr(d.assignedBy)
-              && optTime(d.assignedAt) && optTime(d.acceptedAt) && optTime(d.dueAt)
-              && d.links is list && d.links.size() <= 10
-              && d.commentCount is int && d.commentCount >= 0
-              && d.archived is bool
-              && optStr(d.caseLock) && optStr(d.sourceMeetingId)
-              && d.createdBy is string && d.createdAt is timestamp && d.updatedAt is timestamp
-              && optTime(d.completedAt)
-              && (d.status == 'done') == (d.completedAt != null)
-              && strIn(d.lastLogId, 1, 128);
-        }
-
-        // 담당을 새로 정할 때: 없음 → "none", 나 → "self"(바로 확정), 남 → "pending"(수락 대기)
-        function newAssignment(d) {
-          return ( d.assigneeUid == null && d.acceptance == 'none'
-                   && d.assignedBy == null && d.assignedAt == null && d.acceptedAt == null )
-              || ( d.assigneeUid == uid() && d.acceptance == 'self'
-                   && d.assignedBy == uid() && isNow(d.assignedAt) && isNow(d.acceptedAt) )
-              || ( d.assigneeUid != null && d.assigneeUid != uid() && isTeamUid(teamId, d.assigneeUid)
-                   && d.acceptance == 'pending'
-                   && d.assignedBy == uid() && isNow(d.assignedAt) && d.acceptedAt == null );
-        }
-
-        // 담당이 그대로면 배정 필드도 그대로. "pending" → "accepted"는 담당자 본인만(acceptedAt = 서버 시각).
-        // 담당을 바꾸면 newAssignment 규칙. 진행 중 사건의 근거 카드는 담당을 바꿀 수 없다.
-        function assignRule() {
-          let n = incoming();
-          let o = existing();
-          return ( n.assigneeUid == o.assigneeUid && n.acceptance == o.acceptance
-                   && n.assignedBy == o.assignedBy && n.assignedAt == o.assignedAt && n.acceptedAt == o.acceptedAt )
-              || ( n.assigneeUid == o.assigneeUid && o.assigneeUid == uid()
-                   && o.acceptance == 'pending' && n.acceptance == 'accepted' && isNow(n.acceptedAt)
-                   && n.assignedBy == o.assignedBy && n.assignedAt == o.assignedAt )
-              || ( n.assigneeUid != o.assigneeUid && o.caseLock == null && newAssignment(n) );
-        }
-
-        // ⑦ 맡은 사람이 확정된 카드(self · accepted)의 마감을 앞당기거나 새로 정하는 것은 담당자 본인만.
-        //    남은 늦추기(또는 마감 없애기)만 가능.
-        function dueRule() {
-          let n = incoming();
-          let o = existing();
-          return n.dueAt == o.dueAt
-              || !(o.acceptance in ['self', 'accepted'])
-              || o.assigneeUid == uid()
-              || n.dueAt == null
-              || (o.dueAt != null && n.dueAt > o.dueAt);
-        }
-
-        // 완료로 옮기면 completedAt = 서버 시각, 완료에서 빼면 지움, 완료 → 완료면 그대로
-        function completionRule() {
-          let n = incoming();
-          let o = existing();
-          return (n.status == 'done' && o.status == 'done' && n.completedAt == o.completedAt)
-              || (n.status == 'done' && o.status != 'done' && isNow(n.completedAt))
-              || (n.status != 'done' && n.completedAt == null);
-        }
-
-        // 진행 중 사건의 근거 카드: 보관 불가, 완료하려면 결과물 링크 1개 이상
-        function lockRule() {
-          return existing().caseLock == null
-              || ( incoming().archived == false
-                   && (incoming().status != 'done' || incoming().links.size() >= 1) );
-        }
-
-        // 보관 · 복구는 만든 사람 또는 담당자만
-        function archiveRule() {
-          return incoming().archived == existing().archived
-              || uid() == existing().createdBy
-              || uid() == existing().assigneeUid;
-        }
-
-        // 의견 수는 의견을 달 때 +1만 (삭제는 자리 표시로 남으므로 줄지 않음)
-        function commentCountRule() {
-          return incoming().commentCount == existing().commentCount
-              || incoming().commentCount == existing().commentCount + 1;
-        }
-
-        /* 의견 ─ 추가 · 삭제는 카드의 새 기록(comment.add · comment.delete)과 한 묶음 */
+        allow write: if false;
         match /comments/{commentId} {
-          function taskDocPath() { return /databases/$(database)/documents/teams/$(teamId)/tasks/$(taskId); }
-          // 같은 묶음에서 카드의 lastLogId가 바뀌었는가 (카드 규칙이 그 기록이 새것이고 이 카드를 가리키는지 확인)
-          function taskLogBumped() {
-            return getAfter(taskDocPath()).data.lastLogId != get(taskDocPath()).data.lastLogId;
-          }
-
           allow read: if isMember(teamId);
-          allow create: if isMember(teamId) && isActive(teamId)
-                        && exactKeys(incoming(), ['authorUid', 'body', 'createdAt', 'editedAt', 'deleted'])
-                        && idOk(incoming(), commentId)
-                        && incoming().authorUid == uid()
-                        && strIn(incoming().body, 1, 1000)
-                        && isNow(incoming().createdAt)
-                        && incoming().editedAt == null
-                        && incoming().deleted == false
-                        && taskLogBumped();
-          // 내 의견만 수정 · 삭제. 삭제는 body = "" + deleted = true (자리 표시), 되살리기 불가
-          allow update: if isMember(teamId)
-                        && existing().authorUid == uid()
-                        && existing().deleted == false
-                        && changedOnly(['body', 'editedAt', 'deleted'])
-                        && isNow(incoming().editedAt)
-                        && ( (incoming().deleted == false && strIn(incoming().body, 1, 1000))
-                             || (incoming().deleted == true && incoming().body == '' && taskLogBumped()) );
-          allow delete: if false;
+          allow write: if false;
         }
       }
 
@@ -271,11 +93,12 @@ service cloud.firestore {
         allow read: if isMember(teamId);
         allow write: if false;
 
+        function voteDoc() { return get(/databases/$(database)/documents/teams/$(teamId)/votes/$(voteId)).data; }
+        function ownBallotExists() {
+          return exists(/databases/$(database)/documents/teams/$(teamId)/votes/$(voteId)/ballots/$(uid()));
+        }
+
         match /ballots/{ballotUid} {
-          function voteDoc() { return get(/databases/$(database)/documents/teams/$(teamId)/votes/$(voteId)).data; }
-          function ownBallotExists() {
-            return exists(/databases/$(database)/documents/teams/$(teamId)/votes/$(voteId)/ballots/$(uid()));
-          }
           // 내 용지는 항상. 남의 용지는 기명 투표이고, 결과를 지금 볼 수 있을 때만
           // (always / 마감 · 확정 뒤 / afterVote이면 내가 투표한 뒤). 익명 투표의 남의 용지는 끝까지 못 읽는다.
           allow read: if isMember(teamId)
@@ -287,152 +110,38 @@ service cloud.firestore {
           allow write: if false;
         }
 
-        // 마감 전 비공개 집계 (추방 · "마감 뒤 공개" 투표). 누구도 못 읽는다
+        // 마감 전 비공개 집계 (추방 · 마감 뒤 공개 · 투표한 뒤 공개 · 익명). 누구도 못 읽는다
         match /private/{docId} {
           allow read, write: if false;
         }
+
+        // "투표한 뒤 공개"(기명) 투표의 득표수 사본: 내가 투표했거나 마감 시각이 지난 팀원만 (보안 리뷰 M1)
+        match /shared/{docId} {
+          allow read: if isMember(teamId)
+                      && voteDoc().resultVisibility == 'afterVote'
+                      && voteDoc().anonymous == false
+                      && (ownBallotExists() || voteDoc().status != 'open' || request.time >= voteDoc().closesAt);
+          allow write: if false;
+        }
       }
 
-      /* 일정 ─ 만들기 · 확정은 기록과 한 묶음. 가능한 시간은 자기 응답만 */
+      /* 일정 · 가능한 시간 ─ 쓰기는 서버(API)만 */
       match /schedules/{scheduleId} {
         allow read: if isMember(teamId);
-
-        allow create: if isMember(teamId) && isActive(teamId)
-                      && validSchedule(incoming())
-                      && idOk(incoming(), scheduleId)
-                      && incoming().createdBy == uid()
-                      && isNow(incoming().createdAt)
-                      && incoming().status == 'open'
-                      && incoming().confirmed == null
-                      && hasNewLog(teamId, incoming().lastLogId, ['schedule.create'], scheduleId);
-
-        allow update: if isMember(teamId) && isActive(teamId)
-                      && existing().status == 'open'
-                      && validSchedule(incoming())
-                      && ( (changedOnly(['placeVoteId']) && existing().placeVoteId == null)   // 장소 투표 연결은 한 번만
-                           || ( changedOnly(['status', 'confirmed', 'placeVoteId', 'lastLogId'])
-                                && incoming().status == 'confirmed'
-                                && confirmedOk(incoming().confirmed)
-                                && hasNewLog(teamId, incoming().lastLogId, ['schedule.confirm'], scheduleId) ) );
-
-        allow delete: if false;
-
-        function validSchedule(d) {
-          return exactKeys(d, ['title', 'days', 'startHour', 'endHour', 'closesAt', 'status',
-                               'confirmed', 'placeVoteId', 'createdBy', 'createdAt', 'lastLogId'])
-              && strIn(d.title, 1, 40)
-              && d.days is list && d.days.size() == 7
-              && d.startHour is int && d.endHour is int
-              && d.startHour >= 0 && d.endHour <= 24 && d.startHour < d.endHour
-              && d.closesAt is timestamp
-              && d.status in ['open', 'confirmed', 'cancelled']
-              && (d.confirmed == null || d.confirmed is map)
-              && optStr(d.placeVoteId)
-              && d.createdBy is string && d.createdAt is timestamp
-              && strIn(d.lastLogId, 1, 128);
-        }
-
-        // 확정: 내 이름 · 서버 시각, 격자 안의 날짜 · 시간, 같은 묶음에 회의 문서가 생김
-        function confirmedOk(c) {
-          return c is map
-              && c.keys().hasAll(['date', 'startHour', 'endHour', 'meetingId', 'byUid', 'at'])
-              && c.keys().hasOnly(['date', 'startHour', 'endHour', 'meetingId', 'byUid', 'at'])
-              && c.byUid == uid() && isNow(c.at)
-              && c.date in existing().days
-              && c.startHour is int && c.endHour is int
-              && c.startHour >= existing().startHour && c.endHour <= existing().endHour
-              && c.startHour < c.endHour
-              && c.meetingId is string
-              && existsAfter(/databases/$(database)/documents/teams/$(teamId)/meetings/$(c.meetingId));
-        }
-
+        allow write: if false;
         match /responses/{responseUid} {
           allow read: if isMember(teamId);
-          allow create, update: if isMember(teamId) && responseUid == uid()
-                                && get(/databases/$(database)/documents/teams/$(teamId)/schedules/$(scheduleId)).data.status == 'open'
-                                && incoming().keys().hasAll(['uid', 'slots', 'none', 'updatedAt'])
-                                && incoming().keys().hasOnly(['uid', 'slots', 'none', 'updatedAt'])
-                                && incoming().uid == uid()
-                                && incoming().slots is list && incoming().slots.size() <= 200
-                                && incoming().none is bool
-                                && (incoming().none == false || incoming().slots.size() == 0)
-                                && isNow(incoming().updatedAt);
-          allow delete: if false;
+          allow write: if false;
         }
       }
 
-      /* 회의 ─ 참석 기록은 회의 시작 ~ 잠금(24시간) 사이에만, 기록과 한 묶음. 메모는 버전 +1로만 */
+      /* 회의 · 참석 · 메모 · 결정 사항 ─ 쓰기는 서버(API)만. 메모 이전 버전도 팀원이 읽을 수 있다 */
       match /meetings/{meetingId} {
         allow read: if isMember(teamId);
-
-        allow create: if isMember(teamId) && isActive(teamId)
-                      && validMeeting(incoming())
-                      && idOk(incoming(), meetingId)
-                      && incoming().createdBy == uid()
-                      && isNow(incoming().createdAt)
-                      && isNow(incoming().updatedAt)
-                      && incoming().attendance.size() == 0
-                      && incoming().notesVersion == 0
-                      && hasNewLog(teamId, incoming().lastLogId, ['meeting.create'], meetingId);
-
-        allow update: if isMember(teamId)
-                      && validMeeting(incoming())
-                      && idOk(incoming(), meetingId)
-                      && !changed(['createdBy', 'createdAt', 'scheduleId'])
-                      && isNow(incoming().updatedAt)
-                      && attendanceRule() && heldAtRule() && notesRule() && meetingLogRule();
-
-        allow delete: if false;
-
-        function validMeeting(d) {
-          return exactKeys(d, ['title', 'heldAt', 'endAt', 'place', 'attendance', 'attendanceLockAt',
-                               'notes', 'notesVersion', 'decisions', 'scheduleId', 'createdBy',
-                               'createdAt', 'updatedAt', 'lastLogId'])
-              && strIn(d.title, 1, 40)
-              && d.heldAt is timestamp
-              && optTime(d.endAt)
-              && strIn(d.place, 0, 40)
-              && d.attendance is map
-              && d.attendance.values().hasOnly(['present', 'absent'])
-              && d.attendanceLockAt == d.heldAt + duration.value(24, 'h')
-              && strIn(d.notes, 0, 5000)
-              && d.notesVersion is int && d.notesVersion >= 0
-              && d.decisions is list && d.decisions.size() <= 20
-              && optStr(d.scheduleId)
-              && d.createdBy is string && d.createdAt is timestamp && d.updatedAt is timestamp
-              && strIn(d.lastLogId, 1, 128);
-        }
-
-        // ⑧ 참석 기록은 회의 시작 뒤 ~ 잠금 전에만, 바뀐 사람은 지금 팀원이어야 한다
-        function attendanceRule() {
-          return !changed(['attendance'])
-              || ( request.time >= existing().heldAt
-                   && request.time < existing().attendanceLockAt
-                   && incoming().attendance.diff(existing().attendance).affectedKeys()
-                        .hasOnly(teamDoc(teamId).memberUids) );
-        }
-
-        // 회의 시각은 시작 전에만 미래 시각으로 옮길 수 있다 (잠금 시각은 validMeeting이 heldAt + 24h로 맞춤)
-        function heldAtRule() {
-          return !changed(['heldAt', 'attendanceLockAt'])
-              || ( request.time < existing().heldAt && incoming().heldAt > request.time );
-        }
-
-        // 메모는 내가 읽은 버전 + 1로만 저장 (남이 먼저 저장했으면 거부 → 충돌 안내)
-        function notesRule() {
-          return !changed(['notes', 'notesVersion'])
-              || incoming().notesVersion == existing().notesVersion + 1;
-        }
-
-        // 참석 · 시각을 바꾸면 같은 묶음에 기록. 그 밖의 수정은 기록을 남겨도 되고 안 남겨도 된다
-        function meetingLogRule() {
-          return ( incoming().lastLogId == existing().lastLogId
-                   && !changed(['attendance', 'heldAt', 'attendanceLockAt']) )
-              || ( incoming().lastLogId != existing().lastLogId
-                   && hasNewLog(teamId, incoming().lastLogId,
-                                changed(['attendance']) ? ['meeting.attendance']
-                                  : (changed(['heldAt']) ? ['meeting.edit'] : ['meeting.attendance', 'meeting.edit']),
-                                meetingId) );
+        allow write: if false;
+        match /noteVersions/{versionId} {
+          allow read: if isMember(teamId);
+          allow write: if false;
         }
       }
 
@@ -442,42 +151,10 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      /* 활동 기록 ─ ② 추가만. 가리키는 문서가 같은 묶음에서 이 기록을 걸어야 한다 */
+      /* 활동 기록 ─ ② 서버만 쓴다. 수정 · 삭제는 누구도 불가 */
       match /logs/{logId} {
         allow read: if isMember(teamId);
-        allow create: if isMember(teamId)
-                      && exactKeys(incoming(), ['type', 'actorUid', 'targetType', 'targetId', 'targetLabel', 'data', 'createdAt'])
-                      && idOk(incoming(), logId)
-                      && incoming().actorUid == uid()                 // 남의 이름으로 못 씀
-                      && isNow(incoming().createdAt)                 // 서버 시각 강제
-                      && incoming().type in clientLogTypes()         // 서버 전용 종류는 위조 불가
-                      && strIn(incoming().targetId, 1, 128)
-                      && strIn(incoming().targetLabel, 0, 100)
-                      && incoming().data is map && incoming().data.size() <= 20
-                      && targetTypeOk(incoming())
-                      && boundToTarget(incoming());
-        allow update, delete: if false;                             // 수정 · 삭제는 누구도 불가
-
-        function targetTypeOk(d) {
-          return (d.type in taskLogTypes() && d.targetType == 'task')
-              || (d.type in scheduleLogTypes() && d.targetType == 'schedule')
-              || (d.type in meetingLogTypes() && d.targetType == 'meeting')
-              || (d.type == 'notice.set' && d.targetType == 'team' && d.targetId == teamId);
-        }
-
-        // 기록만 따로 쓰는 위조 방지: 대상 문서가 같은 묶음에서 이 기록의 ID를 lastLogId로 갖거나,
-        // 공지라면 같은 묶음에서 내가 지금 공지를 바꿨어야 한다
-        function boundToTarget(d) {
-          return d.targetType == 'task'
-                   ? getAfter(/databases/$(database)/documents/teams/$(teamId)/tasks/$(d.targetId)).data.lastLogId == logId
-               : d.targetType == 'meeting'
-                   ? getAfter(/databases/$(database)/documents/teams/$(teamId)/meetings/$(d.targetId)).data.lastLogId == logId
-               : d.targetType == 'schedule'
-                   ? getAfter(/databases/$(database)/documents/teams/$(teamId)/schedules/$(d.targetId)).data.lastLogId == logId
-               : ( getAfter(teamPath(teamId)).data.pinnedNotice != null
-                   && getAfter(teamPath(teamId)).data.pinnedNotice.byUid == uid()
-                   && isNow(getAfter(teamPath(teamId)).data.pinnedNotice.at) );
-        }
+        allow write: if false;
       }
     }
   }
