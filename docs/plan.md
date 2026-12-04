@@ -202,14 +202,16 @@
 | 기능 | 설명 | 우선순위 | 예외 · 엣지 케이스 처리 | 관련 화면 |
 |---|---|---|---|---|
 | C1 할 일 만들기 | 제목(1~60자), 설명(0~1000자), 담당(없음 가능), 마감(선택) | MVP | 제목이 비면 입력칸 아래에 오류 문구 + 화면 읽기 프로그램에 알림. 마감이 과거면 "이미 지난 날짜예요. 그래도 저장할까요?" 확인(기록 보정용으로 허용하되 근거에서는 제외). 한 팀 200개까지 | 보드 |
-| C2 상태 바꾸기 | 드래그하거나 카드의 "다음 단계로" 버튼 · 메뉴로 이동 | MVP | **드래그 없이도 전부 가능**(키보드, 버튼). 화면은 즉시 바뀌고 서버가 거부하면 원래 자리로 돌아가며 토스트 "옮기지 못했어요". 두 사람이 같은 카드를 동시에 옮기면 나중에 쓴 값이 남고 양쪽 화면이 같은 값으로 맞춰짐. 완료에서 되돌리면 완료 시각이 지워지고 그 사실이 기록됨 | 보드 |
-| C3 담당 배정 · 수락 | 내가 나를 담당으로 → 바로 확정. 남을 담당으로 → "수락 대기" | MVP | 배정받은 사람이 수락 · 거절(사유 선택)한다. 거절하면 담당자 없음으로. **수락하지 않은 일은 경고 근거로 쓰이지 않는다.** 72시간 넘게 응답이 없으면 "배정 미응답"으로 기록에 남음. 배정 직후 상대가 팀을 나갔으면 담당자 없음으로 | 보드 · 상세 |
-| C4 마감 | 날짜(그날 23:59 기준) | MVP | **남의 카드 마감은 늦추기만 가능**, 앞당기기는 담당자 본인만(마감을 당겨서 기한 지남을 만드는 악용 차단). 모든 변경은 기록에 "누가, 언제, 무엇에서 무엇으로" 남음 | 상세 |
+| C2 상태 바꾸기 | 드래그하거나 카드의 "다음 단계로" 버튼 · 메뉴로 이동 | MVP | **드래그 없이도 전부 가능**(키보드, 버튼). 화면은 즉시 바뀌고 서버가 거부하면 원래 자리로 돌아가며 토스트 "옮기지 못했어요". 두 사람이 같은 카드를 동시에 옮기면 나중에 쓴 값이 남고 양쪽 화면이 같은 값으로 맞춰짐. 완료에서 되돌리면 완료 시각이 지워지고 그 사실이 기록됨. **2차 검수:** 기한이 지난 맡은 일은 결과물 링크가 없으면 결과 설명(20자 이상)을 적어야 완료(창이 뜸, 설명은 카드 · 기록에 남음). 경고 근거 카드는 설명이 있어도 링크 필수. 담당이 없거나 수락 대기인 카드를 완료하면 완료한 사람이 맡은 것으로(`completedBy` = 담당). 한 카드에 대한 요청은 브라우저에서 차례로 보낸다 | 보드 |
+| C3 담당 배정 · 수락 | 내가 나를 담당으로 → 바로 확정. 남을 담당으로 → "수락 대기" | MVP | 배정받은 사람이 수락 · 거절(사유 선택)한다. 거절하면 담당자 없음으로. **수락하지 않은 일은 경고 근거로 쓰이지 않는다.** 72시간 넘게 응답이 없으면 "배정 미응답"으로 기록에 남음. 배정 직후 상대가 팀을 나갔으면 담당자 없음으로. **2차 검수:** 나갈 때 풀린 담당은 `releasedFrom`에 남기고, 다시 들어오면 그 사이 아무도 맡지 않았고 끝나지 않은 카드를 원래 담당 · 수락 상태로 되돌린다(시스템 기록). 배정받으면 알림함에 알림 | 보드 · 상세 |
+| C4 마감 | 날짜(그날 23:59 기준) | MVP | **남의 카드 마감은 늦추기만 가능**, 앞당기기는 담당자 본인만(마감을 당겨서 기한 지남을 만드는 악용 차단). 모든 변경은 기록에 "누가, 언제, 무엇에서 무엇으로" 남음. **2차 검수(N4):** 담당이 있는 카드의 마감은 담당자 본인 또는 팀장만 바꾸고(팀장도 늦추기 · 없애기만), 이미 지난 마감은 담당자도 못 바꾸며 팀장만 이유(2~100자)를 적고 바꾼다. 남이 바꾸면 담당자 알림함에 알림 | 상세 |
 | C5 상세 패널 | 카드를 고르면 오른쪽 패널에 열림. 주소가 `/tasks/카드ID`로 바뀜 | MVP | 주소를 직접 열어도 같은 화면. 없는 카드 주소면 패널 자리에 "지워졌거나 없는 할 일이에요". Esc로 닫으면 포커스가 원래 카드로 돌아감. 다른 사람이 그 카드를 지우면 패널에 "방금 삭제됐어요" | 상세 |
 | C6 링크 첨부 | 주소 + 제목. 카드당 10개 | MVP | `https://`로 시작하는 주소만 허용(`javascript:` 등 차단). 2,000자 제한. 도메인으로 종류 아이콘 표시(드라이브 · 문서 · 슬라이드 · 피그마 · 깃허브 · 노션 · 유튜브 · 기타). 새 탭으로 열고 주소의 도메인을 항상 함께 보여 줌. "링크를 받은 사람이 볼 수 있게 공유 설정을 확인하세요" 안내. 같은 주소 중복은 거부 | 상세 |
 | C7 의견 | 카드 아래 댓글(1~1000자) | MVP | 내 의견만 수정 · 삭제. 삭제하면 "삭제된 의견이에요" 자리 표시(대화 흐름 유지). 전송 실패 시 쓴 내용을 입력칸에 그대로 남김. 쓰던 글은 브라우저에 임시 저장돼 새로고침해도 남음. 연속 전송 방지(전송 중 버튼 잠금) | 상세 |
 | C8 검색 · 필터 | 제목 검색, 담당자 필터. 주소에 반영(`?q=대본&assignee=me`) | MVP | 결과가 없으면 "'대본'에 맞는 할 일이 없어요 [필터 지우기]". 입력할 때마다 걸러 내되 주소 반영은 0.3초 뒤에(타이핑마다 기록이 쌓이지 않게) | 보드 |
-| C9 할 일 지우기 | 만든 사람 또는 담당자가 "보관" 처리 | MVP | 실제로 지우지 않고 보관(기록 보존). 보관함에서 복구 가능. 경고 근거로 잡힌 카드는 사건이 끝날 때까지 보관 불가 | 상세 |
+| C9 할 일 지우기 | 만든 사람 또는 담당자가 "보관" 처리 | MVP | 실제로 지우지 않고 보관(기록 보존). 보관함에서 복구 가능. 경고 근거로 잡힌 카드는 사건이 끝날 때까지 보관 불가. 기한이 지난 담당 할 일도 보관 불가(결과를 붙여 완료하거나 팀장 대행으로) | 상세 |
+| C11 팀장 대행 (2차 검수 U1 · N3) | 담당자가 연락이 안 될 때 팀장이 사유(5~200자)를 적고 남의 카드를 **넘겨받기 · 넘기기 · 대신 완료 · 완료 취소** | MVP | 팀장만. 진행 중인 경고의 근거 카드 · 대상자 카드는 불가, 팀장이 사건 당사자(대상 · 발의 · 재청)여도 불가. 다른 팀원에게 넘기면 그 사람이 수락해야 맡음. 대신 완료는 C2와 같은 결과물 규칙. 근거가 될 만큼(마감 + 24시간) 넘긴 일을 넘겨받으면 `handover`로 원래 담당자의 근거가 그대로 남음(친한 사람 근거 세탁 차단). 기록 `task.leader_act` + 원래 담당자 알림함 | 상세 "막혔을 때" |
+| C12 완료 이의 제기 (2차 검수 N3) | 결과 없이 완료된 카드에 팀원이 이의(10~200자)를 올리고 **다른 팀원 1명이 동의하면 완료 취소** | MVP | 완료한 본인은 이의 · 동의 불가, 올린 사람은 동의 불가(혼자 취소 못 함). 한 카드에 열린 이의는 하나, 올린 사람만 거둘 수 있음. 카드에 "이의 있음" 배지. 이의 · 동의 · 거둠 모두 기록, 완료한 사람에게 알림 | 상세 · 보드 |
 | C10 역할 랜덤 뽑기 | 미배정 일을 무작위로 나눔 | 확장 | 결과는 "수락 대기"로 들어감(강제 배정 아님) | 보드 |
 
 #### D. 일정 · 장소
@@ -227,9 +229,9 @@
 
 | 기능 | 설명 | 우선순위 | 예외 · 엣지 케이스 처리 | 관련 화면 |
 |---|---|---|---|---|
-| E1 회의 만들기 | 제목, 일시, 장소. 일정 확정 시 자동 생성 | MVP | 미래 회의는 "예정"으로 표시하고 참석 체크는 시작 시각부터 가능 | 회의록 |
-| E2 참석 체크 | 팀원별 참석 / 불참 | MVP | 회의 시작 뒤 **24시간 동안만 수정 가능**, 그 뒤에는 잠김(나중에 기록을 바꾸는 것 방지). 수정할 때마다 기록에 남음. 본인이 잘못 표시됐으면 잠기기 전에 직접 고칠 수 있음. 경고 근거에는 잠긴 회의만 쓰임 | 회의록 |
-| E3 메모 | 자유 메모(0~5000자) | MVP | 두 사람이 동시에 고치면 나중에 저장한 사람에게 "민지님이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요" (덮어쓰기 방지). 입력 중 3초마다 임시 저장 | 회의록 |
+| E1 회의 만들기 | 제목, 일시, 장소. 일정 확정 시 자동 생성 | MVP | 미래 회의는 "예정"으로 표시하고 본인 참석은 시작 30분 전부터 표시. **2차 검수(N5):** 시작이 서버 시각 − 1시간보다 이전이면 만들기 창에 "기록용 회의가 돼요" 경고, 목록 · 상세에 "기록용(근거 아님)" 배지. 기록용 회의는 참석 잠금을 `max(시작 + 24시간, 만든 시각 + 24시간)`으로 둔다 | 회의록 |
+| E2 참석 체크 | **2차 검수(N2 · U2 · U4): 참석은 각자 본인이 표시**(시작 30분 전 ~ 시작 + 24시간). 남에게는 "불참 확인"만 할 수 있다 | MVP | 불참 확인은 시작 ~ 잠금 사이, 내가 먼저 "참석"을 표시해야 가능(아니면 409), 남을 참석으로 적으면 403. 불참이 경고 근거가 되려면 본인이 참석을 표시하지 않았고 **본인 외 참석자 2명 이상**이 확인해야 한다. 본인이 참석인데 2명이 확인하면 "다툼"(화면에 보이고 근거에서 제외). 확인받은 사람에게 알림이 가고 그 뒤 12시간 동안 본인이 참석을 표시할 수 있다. 확인한 사람은 잠금 전에 거둘 수 있다. 각 줄에 "본인 표시" · "불참 확인 n/2 · 이름" 표시. 만든 사람 혼자 참석했거나 아무도 참석을 표시하지 않은 회의는 근거 회의가 아니다. 2차 검수 전 문서(`attendanceMarks` 없음)는 저장된 값을 그대로 믿는다 | 회의록 |
+| E3 메모 | 자유 메모(0~5000자) | MVP | 두 사람이 동시에 고치면 나중에 저장한 사람에게 "민지님이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요" (덮어쓰기 방지). 입력 중 3초마다 임시 저장. **2차 검수(N8):** 저장할 때마다 바로 전 내용을 `noteVersions`에 최근 30개까지 보관하고 "이전 버전 보기"로 누가 언제 덮어썼는지 · 그 전 내용을 보고 복사할 수 있다. 결정 사항 변경 기록에 바뀌기 전 · 후 문장(200자)을 남긴다 | 회의록 |
 | E4 결정 사항 → 할 일 | 결정 사항 한 줄(내용 · 담당 · 마감)마다 "할 일로 만들기" | MVP | 한 번 만든 줄은 "연결됨 · 보기"로 바뀌어 중복 생성 방지. 불참자에게 배정하면 자동으로 "수락 대기"(C3). 연결된 카드가 보관되면 "연결된 할 일이 보관됐어요" 표시 | 회의록 |
 
 #### F. 기록 · 리포트
@@ -239,6 +241,7 @@
 | F1 활동 기록 | 누가 언제 무엇을 했는지 자동 기록. **추가만 되고 수정 · 삭제 불가** | MVP | 할 일 변경과 기록은 한 묶음으로 저장(하나만 저장되는 일 없음. 7.4절). 기록 없이 할 일만 바꾸는 요청은 보안 규칙이 거부. 시각은 사용자 컴퓨터가 아닌 서버 시각 | 대시보드 · 리포트 |
 | F2 기여도 표 | 팀원별: 맡은 일 / 완료, 기한 지남, 회의 참석, 투표 참여 | MVP | **점수 · 순위를 만들지 않는다.** 정렬 기본값은 합류 순(잘한 순이 아님). 나간 · 추방된 사람은 "나감(날짜)"으로 표 아래쪽에 유지. 분모가 0이면 "—". 색만으로 표시하지 않고 숫자 병기 | 리포트 |
 | F3 인쇄용 PDF | 브라우저 인쇄 기능으로 A4 PDF 저장 | MVP | 인쇄 전용 화면(사이드바 · 버튼 제거, 흑백에서도 구분되게). 표가 페이지 중간에서 잘리지 않게 처리. **학번 · 실명은 저장하지 않고**, 인쇄 화면에서만 입력하는 칸 제공(새로고침하면 사라짐). 문서 끝에 "이 문서는 모여의 기록을 그대로 출력한 것이며 평가 점수가 아닙니다" 고지 | `/report/print` |
+| F6 알림함 (2차 검수) | 사이드바 "알림" 종 + 안 읽은 수. 남이 내 기록을 바꾸거나 나에게 일을 넘기면 알림(배정 · 남이 바꾼 마감 · 팀장 대행 · 이의 · 이의 동의 · 불참 확인 · 나에 대한 경고 발의 · 재청 · 추방 투표 열림) | MVP | 서버만 쓰고(`teams/{t}/members/{나}/inbox`) 본인만 읽으며, 브라우저는 `read: true`로 바꾸는 것만 가능. 행동한 본인에게는 보내지 않음. 경고 사유는 알림에 넣지 않음. 키보드: 버튼으로 열고 위아래 방향키 · Esc(버튼으로 포커스 복귀). 최근 30건 | 사이드바 |
 | F4 익명 동료평가 | 프로젝트 끝에 서로 평가 | 확장 | — | — |
 | F5 교수님용 읽기 전용 링크 | 로그인 없이 리포트만 보는 주소 | 확장 | 팀원 전원 동의 필요, 기한 있는 주소, 검색 엔진 차단 | — |
 
@@ -299,6 +302,20 @@
 | 추방 이메일 해시 | 가결되면 대상 이메일의 HMAC(`MOYEO_HASH_SECRET`)을 `removedEmailHashes`에 남겨, 계정을 지우고 새로 가입해도 403 `REMOVED_MEMBER` | 새 uid로 재가입 (H8) |
 | 진행 중 사건 1건 | 팀 문서의 `activeCaseId`를 발의 트랜잭션에서 읽고 쓴다 | 동시 발의 (L2) |
 
+#### 2차 검수 뒤 보강한 규칙 (2026-12-05) — "근거는 한 사람이 혼자 만들거나 지울 수 없고, 막히는 상황에는 반드시 정당한 길이 있으며, 모든 예외 처리는 기록과 당사자 알림이 남는다"
+
+| 규칙 | 내용 | 막는 것 · 여는 길 |
+|---|---|---|
+| 불참 근거 = 2명 확인 | 근거 (나)의 "불참"은 본인이 참석을 표시하지 않았고 본인 외 **참석자 2명 이상**이 확인한 경우만. 본인 참석 + 2명 확인은 "다툼"으로 연속을 끊고 참고 기록에 남는다 | 한 사람이 남을 불참으로 적어 근거 만들기 (N2) |
+| 근거 회의 | 기록용(지난 시각으로 만든) 회의, 만든 사람 혼자 참석한 회의, 아무도 참석을 표시하지 않은 회의는 근거 회의에서 뺀다 | 혼자 회의를 만들어 연속 불참 만들기 (N5) |
+| 늦은 완료 | 기한이 지난 맡은 일은 결과물 링크 또는 결과 설명 20자가 있어야 완료. 근거 카드는 링크 필수 | 빈 완료로 근거 지우기 (N3) |
+| 이의 2인 합의 | 결과 없는 완료는 한 명이 이의 + 다른 한 명이 동의하면 취소(완료한 사람에게 알림) | 혼자 남의 완료 취소 / 빈 완료 방치 (N3 · U3) |
+| 팀장 대행 | 연락 두절 · 입원 등은 팀장이 사유를 적고 넘겨받기 · 대신 완료 · 완료 취소. 사건의 근거 · 대상자 카드, 팀장이 당사자인 경우는 불가. 이미 근거가 될 만큼 넘긴 일은 넘겨받아도 원래 담당자 근거로 남음(`handover`) | 막혔을 때 정당한 길 (U1), 대행으로 근거 세탁 |
+| 지난 마감 | 이미 지난 마감은 팀장만 사유를 적고 늦추며 담당자에게 알림 | 담당자 혼자 기한 지남 지우기 / 사정이 있을 때 길 (N4) |
+| 발표일 7일 이력 | "3일 전" 보호는 최근 7일 안에 있던 발표일 중 가장 늦은 값으로 판단(`dueAtHistory`, "없음"은 건너뜀) | 발표일을 당겼다 24시간 뒤 다시 경고 (N6) |
+| 담당 복원 | 나갔다 다시 들어오면 그 사이 아무도 맡지 않은 내 카드를 되돌린다 | 나갔다 들어와 근거 지우기 (N1) |
+| 비밀값 | 실제 환경에서 `MOYEO_HASH_SECRET`이 없으면 추방 투표 열기는 503 (조용히 꺼지지 않음) | 해시 없이 가결돼 재가입 차단이 빠지는 것 (H8) |
+
 #### 진행 단계 (상태 기계)
 
 ```
@@ -358,8 +375,16 @@
 | 팀 데이터 읽기 | O | O | O | X (자기 사건 기록만) | X (초대 미리보기만) |
 | 할 일 만들기 · 수정 · 의견 | O | O | O | X | X |
 | 남의 카드 마감 앞당기기 | X | X | X | X | X |
+| 남이 맡은 카드 마감 늦추기 · 없애기 | O | X (담당자 본인만) | X | X | X |
+| 이미 지난 마감 바꾸기 (사유 필수, 담당자 알림) | O (남의 카드만) | X (본인 것도 불가) | X | X | X |
+| 팀장 대행: 넘겨받기 · 넘기기 · 대신 완료 · 완료 취소 (사유 필수) | O (사건 근거 · 대상자 카드, 본인이 사건 당사자면 X) | X | X | X | X |
+| 완료에 이의 제기 · 이의 동의 | O (완료한 본인 X, 올린 사람은 동의 X) | O (같음) | O (같음) | X | X |
+| 내 참석 표시 (시작 30분 전 ~ 잠금) | O | O | O | X | X |
+| 남의 불참 확인 (내가 참석 표시한 뒤) · 거두기 | O | O | O | X | X |
+| 남을 참석으로 표시 | X | X | X | X | X |
+| 알림함 읽기 · 읽음 표시 | 본인 것만 | 본인 것만 | 본인 것만 | X | X |
 | 투표 만들기 · 투표하기 | O | O | O (자기 추방 투표 제외) | X | X |
-| 회의록 작성 · 참석 체크 | O | O | O | X | X |
+| 회의록 작성 | O | O | O | X | X |
 | 팀 이름 · 과목 · 발표일 수정 | O | X | X | X | X |
 | 초대 링크 재발급 | O | X | X | X | X |
 | 초대 링크 복사 | O | O | O | X | X |
@@ -374,7 +399,7 @@
 | 활동 기록 수정 · 삭제 | **X (누구도 불가)** | X | X | X | X |
 | 리포트 보기 · 인쇄 | O | O | O | X | X |
 
-> 팀장의 권한은 "설정 관리"뿐이다. **사람에 대한 권한은 팀장에게도 없다.** 팀원을 내보내는 방법은 3.4절의 절차 하나뿐이다.
+> 팀장의 권한은 "설정 관리"와, 담당자가 막혔을 때의 **기록 남는 대행**(사유 · 기록 · 당사자 알림, 사건 당사자 보호)뿐이다. **사람에 대한 권한은 팀장에게도 없다.** 팀원을 내보내는 방법은 3.4절의 절차 하나뿐이다.
 
 ---
 
@@ -1051,11 +1076,12 @@ C:/Moyeo
 | 팀장 위임, 나가기, 팀 삭제 · 취소, 계정 삭제 | **서버** | 여러 문서를 한 번에 바꾼다(권한, 담당 해제, 투표권자) |
 | 투표 만들기 · 투표하기 · 후보 추가 · 마감 · 취소 | **서버** | 1인 1표 · 서버 시각 마감 · 득표수 집계 · 익명 보장 |
 | 경고 사건의 모든 단계 | **서버** | 근거 계산 · 기한 · 쿨다운 · 추방 확정. 브라우저에서는 `cases`에 쓸 수 없다 |
-| 할 일 만들기 · 수정 · 이동 · 수락 · 담당 · 마감 · 링크 · 보관 · 의견 | **서버** (2026-12-05 보안 리뷰 뒤) | 완료 · 담당 · 마감 · 링크가 경고 근거와 기여도에 쓰인다. 권한(확정 담당자만 이동, 완료 취소는 완료한 사람이 사유와 함께)과 "변경 1건 = 기록 1건"을 서버 트랜잭션이 보장한다 |
+| 할 일 만들기 · 수정 · 이동 · 수락 · 담당 · 마감 · 링크 · 보관 · 의견 · 팀장 대행 · 이의 제기 · 동의 · 거두기 | **서버** (2026-12-05 보안 리뷰 · 2차 검수 뒤) | 완료 · 담당 · 마감 · 링크가 경고 근거와 기여도에 쓰인다. 권한(확정 담당자만 이동, 완료 취소는 완료한 사람이 사유와 함께, 늦은 완료는 결과 설명, 대행은 팀장 + 사유 + 사건 당사자 보호)과 "변경 1건 = 기록 1건 (+ 당사자 알림 1건)"을 서버 트랜잭션이 보장한다 |
 | 가능한 시간 입력, 일정 만들기 · 확정 · 장소 투표 연결 | **서버** | 확정은 회의(경고 근거)를 만든다. 가능한 시간은 격자 안 칸만 받는다 |
-| 회의 만들기 · 고치기 · 참석 · 메모 · 결정 사항 · 할 일로 만들기 | **서버** | 지난 시각 회의는 기록용(`backdated`), 참석은 시작 ~ 잠금 + 남이 바꾼 내 표시는 12시간 동안 본인 정정, 메모는 버전 충돌 · 이전 버전 보관 |
+| 회의 만들기 · 고치기 · 참석 · 불참 확인 · 메모 · 결정 사항 · 할 일로 만들기 | **서버** | 지난 시각 회의는 기록용(`backdated`), 참석은 본인 표시(시작 30분 전 ~ 잠금) + 남은 불참 확인만(2명이어야 근거, 확인받으면 12시간 동안 본인 표시 가능), 메모는 버전 충돌 · 이전 버전 30개 보관 |
+| 알림함 쓰기 | **서버** (`src/server/inbox.ts` `notify`) | 남이 내 기록을 바꾼 쓰기와 같은 트랜잭션에서 당사자에게 쓴다. 행동한 본인은 빼고, 경고 사유 같은 민감한 내용은 넣지 않는다 |
 | 고정 공지 걸기 · 내리기 | **서버** | 팀 화면 맨 위에 걸리므로 기록(`notice.set` · `notice.clear`)과 함께 |
-| 공지 읽음 표시, 마지막으로 본 시각 | 브라우저 → Firestore(보안 규칙) | 브라우저가 직접 쓰는 것은 이 두 가지뿐이다. 읽음은 `readBy`에 나만 추가, `lastSeenAt`은 내 문서의 그 필드만 |
+| 공지 읽음 표시, 마지막으로 본 시각, 알림 읽음 | 브라우저 → Firestore(보안 규칙) | 브라우저가 직접 쓰는 것은 이 세 가지뿐이다. 읽음은 `readBy`에 나만 추가, `lastSeenAt`은 내 문서의 그 필드만, 알림은 내 알림의 `read`를 `true`로만 |
 
 > **2026-12-05 변경 (보안 리뷰 → 아키텍처 변경):** 처음 설계는 "잦고 가벼운 쓰기는 브라우저 → Firestore, 규칙이 기록 묶음을 강제"였다. 리뷰(`docs/review/fable-review.md` C1~C3)에서 규칙이 "기록이 있다"는 것만 확인할 뿐 기록의 종류 · 내용이 실제 변경과 맞는지, 누가 바꿀 수 있는지(남의 완료 취소 · 지난 시각 회의)를 다 막지 못한다는 것이 실행으로 확인됐다. 그래서 경고 근거 · 기여도에 쓰이는 쓰기를 전부 Route Handler(`firebase-admin` + zod + `requireMember` + 트랜잭션 + 서버가 만드는 기록)로 옮겼다. 화면은 낙관적 반영(6.10)으로 예전처럼 바로 바뀐다.
 
@@ -1191,6 +1217,7 @@ invites/{code}                                초대 코드 → 팀 (서버만 �
 rateLimits/{key}                              요청 수 제한 카운터 (서버만)
 teams/{teamId}                                팀
   ├─ members/{uid}                            팀원 (나간 사람 · 추방된 사람 포함, status로 구분)
+  │    └─ inbox/{itemId}                      알림함 (서버만 씀, 본인만 읽고 read만 바꿈 — 2차 검수)
   ├─ tasks/{taskId}                           할 일
   │    └─ comments/{commentId}                의견
   ├─ votes/{voteId}                           투표 (장소 · 안건 · 추방)
@@ -1199,6 +1226,7 @@ teams/{teamId}                                팀
   ├─ schedules/{scheduleId}                   시간 맞추기
   │    └─ responses/{uid}                     가능한 시간 (문서 ID = 사용자 ID)
   ├─ meetings/{meetingId}                     회의 · 회의록
+  │    └─ noteVersions/{id}                   메모 이전 버전 (서버만 씀, 최근 30개 — 2차 검수 N8)
   ├─ cases/{caseId}                           경고 사건 (서버만 씀)
   └─ logs/{logId}                             활동 기록 (추가만 가능)
 ```
@@ -1241,6 +1269,7 @@ export interface Team {
   deleteRequestedBy: Uid | null;
   createdBy: Uid;
   createdAt: Ms;
+  dueAtHistory?: { dueAt: Ms | null; replacedAt: Ms }[]; // 2차 검수 N6: 바뀌기 전 발표일 (최근 20개, "3일 전"은 최근 7일 중 가장 늦은 값)
 }
 
 export type MemberStatus = "active" | "left" | "removed";
@@ -1305,6 +1334,11 @@ export interface Task {
   updatedAt: Ms;
   completedAt: Ms | null;
   lastLogId: string;       // 이 변경과 함께 저장된 기록의 ID (7.4절)
+  // 2차 검수 추가
+  releasedFrom?: { uid: Uid; acceptance: Acceptance; acceptedAt: Ms | null; assignedBy: Uid | null; assignedAt: Ms | null; at: Ms } | null; // 나갈 때 풀린 담당 (N1, 다시 들어오면 복원)
+  completionNote?: string | null;  // 기한 지난 일을 링크 없이 완료할 때의 결과 설명 20~300자 (N3)
+  dispute?: { byUid: Uid; reason: string; at: Ms } | null; // 열린 이의 (다른 팀원 1명 동의 → 완료 취소)
+  handover?: { uid: Uid; acceptedAt: Ms | null; dueAt: Ms | null; at: Ms } | null; // 팀장 대행으로 넘어가기 전 담당 (근거 보존)
 }
 
 export interface TaskComment {
@@ -1420,8 +1454,11 @@ export interface Meeting {
   heldAt: Ms;
   endAt: Ms | null;
   place: string;           // 0~40자
-  attendance: Record<Uid, "present" | "absent">;
-  attendanceLockAt: Ms;    // heldAt + 24시간. 이후 참석 기록 수정 불가
+  attendance: Record<Uid, "present" | "absent">; // 2차 검수 뒤: 본인이 표시한 값
+  attendanceMarks?: Record<Uid, { by: Uid; at: Ms }>; // 누가 언제 표시했는지 (없으면 2차 검수 전 문서)
+  absenceConfirms?: Record<Uid, Record<Uid, Ms>>;    // 대상 → 불참을 확인한 사람 → 시각 (N2, 참석자 2명이어야 근거)
+  backdated?: boolean;     // 지난 시각으로 만든 기록용 회의 (근거 제외)
+  attendanceLockAt: Ms;    // heldAt + 24시간(기록용은 만든 시각 + 24시간까지). 이후 참석 기록 수정 불가
   notes: string;           // 0~5000자
   notesVersion: number;    // 메모를 저장할 때마다 +1 (동시 수정 충돌 감지)
   decisions: Decision[];   // 최대 20
@@ -1494,7 +1531,29 @@ export type LogType =
   | "invite.rotate" | "vote.create" | "vote.option_add" | "vote.close" | "vote.cancel"
   | "case.propose" | "case.second" | "case.defense" | "case.withdraw"
   | "case.resolved" | "case.lapsed" | "case.vote_open" | "case.passed"
-  | "case.rejected" | "case.target_left";
+  | "case.rejected" | "case.target_left"
+  // 2차 검수 추가 (서버)
+  | "task.leader_act" | "task.dispute" | "task.dispute_agree" | "task.dispute_withdraw";
+
+/** 알림함 (teams/{t}/members/{uid}/inbox/{id}) — 서버만 씀 */
+export type InboxType =
+  | "task.assigned" | "task.due_change" | "task.leader_act" | "task.dispute" | "task.dispute_agree"
+  | "meeting.absence_confirm" | "case.proposed" | "case.seconded" | "case.vote_open";
+
+export interface InboxItem {
+  id: string;
+  type: InboxType;
+  actorUid: Uid | "system";
+  targetType: "task" | "meeting" | "case" | "vote";
+  targetId: string;
+  targetLabel: string;     // 당시 제목
+  data: Record<string, string | number | boolean | null>;
+  createdAt: Ms;
+  read: boolean;           // 브라우저가 true로만 바꿀 수 있다
+}
+
+/** 회의 메모 이전 버전 (meetings/{m}/noteVersions/{id}) */
+export interface NoteVersion { id: string; notes: string; version: number; savedAt: Ms; replacedBy: Uid }
 
 export interface Log {
   id: string;
@@ -1524,16 +1583,20 @@ export interface Log {
 
 ### 7.4 보안 규칙 핵심 (의사코드)
 
-> **2026-12-05 보안 리뷰 뒤 현재 규칙 (`firestore.rules`):** 경고 근거 · 기여도에 쓰이는 컬렉션(`tasks` · `comments` · `meetings` · `noteVersions` · `schedules` · `responses` · `cases` · `logs`)과 `users`는 **브라우저 쓰기 전부 거부(`allow write: if false`)**, 읽기만 팀원에게 허용한다. 브라우저가 직접 쓸 수 있는 것은 둘뿐이다.
+> **2026-12-05 보안 리뷰 뒤 현재 규칙 (`firestore.rules`):** 경고 근거 · 기여도에 쓰이는 컬렉션(`tasks` · `comments` · `meetings` · `noteVersions` · `schedules` · `responses` · `cases` · `logs`)과 `users`는 **브라우저 쓰기 전부 거부(`allow write: if false`)**, 읽기만 팀원에게 허용한다. 브라우저가 직접 쓸 수 있는 것은 셋뿐이다(2차 검수에서 알림 읽음 추가).
 > ```
 > match /teams/{t}             { allow update: if 팀원 && changedOnly(['pinnedNotice'])
 >                                              && 공지 내용 그대로 && readBy == 이전 readBy ∪ {나}; }
 > match /teams/{t}/members/{m} { allow update: if 팀원 && m == uid() && changedOnly(['lastSeenAt'])
 >                                              && lastSeenAt is timestamp && lastSeenAt <= request.time; }
+> match /teams/{t}/members/{m}/inbox/{i} {                              // 알림함 (2차 검수)
+>   allow read:   if 팀원 && m == uid();                                 // 본인만
+>   allow update: if 팀원 && m == uid() && changedOnly(['read']) && read == true;
+>   allow create, delete: if false; }                                    // 서버만 씀
 > match /votes/{v}/private/{d} { allow read, write: if false; }          // 마감 전 비공개 집계
 > match /votes/{v}/shared/{d}  { allow read: if 팀원 && afterVote && 기명 && (내 용지 있음 || 마감); }
 > ```
-> 아래 의사코드는 처음 설계(브라우저 쓰기 + 기록 묶음 검사)로, 리뷰에서 C1~C3 우회가 확인되어 위 규칙으로 바뀌었다. 같은 판정은 이제 서버(`src/server/tasks.ts` · `meetings.ts` · `schedules.ts`)와 순수 함수(`src/domain/task.ts`의 `moveError` · `assignError` · `dueError`)가 한다. 회귀 테스트: `tests/rules/regression.test.ts`, `tests/rules/server-only.test.ts`.
+> 아래 의사코드는 처음 설계(브라우저 쓰기 + 기록 묶음 검사)로, 리뷰에서 C1~C3 우회가 확인되어 위 규칙으로 바뀌었다. 같은 판정은 이제 서버(`src/server/tasks.ts` · `meetings.ts` · `schedules.ts`)와 순수 함수(`src/domain/task.ts`의 `moveError` · `assignError` · `dueError` · `completionProofError` · `leaderActionError` · `disputeError` · `agreeError`, `src/domain/meeting.ts`의 `absenceState` · `canSelfMark` · `canConfirmAbsence`)가 한다. 회귀 테스트: `tests/rules/regression.test.ts`, `tests/rules/server-only.test.ts`, 알림함 `tests/rules/team.test.ts`("알림함 (2차 검수)").
 
 "의사코드"는 실제 문법을 조금 줄여 뜻만 보이게 쓴 코드다. `firebase-admin`(서버)은 보안 규칙을 건너뛰므로, 아래 규칙은 **브라우저에서 오는 요청**에만 적용된다.
 
@@ -1853,15 +1916,16 @@ HTTP는 상태를 기억하지 않는다(Stateless). 그래서 "이 요청을 �
 |---|---|---|---|
 | POST `/tasks` | `{id?, title, description, assigneeUid, dueAt, status, order}` | 201 `{taskId, updatedAt}` | 422 (200개 상한 · 형식) |
 | PATCH `/tasks/{taskId}` | `{title?, description?}` | 200 `{taskId, updatedAt}` | 403 · 404 |
-| POST `/tasks/{taskId}/move` | `{status, order, reason?}` | 200 | 403 (확정 담당자만 · 완료 취소는 완료한 사람만) · 422 (완료 취소 사유 없음 · 근거 카드 결과물 링크 없음) |
+| POST `/tasks/{taskId}/move` | `{status, order, reason?, note?}` | 200 | 403 (확정 담당자만 · 완료 취소는 완료한 사람만) · 409 (근거 카드 결과물 링크 없음) · 422 (완료 취소 사유 없음 · 기한 지난 맡은 일인데 링크도 `note`(20~300자)도 없음 → `fields.note`) |
 | PUT `/tasks/{taskId}/assignee` | `{assigneeUid}` | 200 | 403 · 409 (완료 · 근거 잠김 · 기한 지난 내 일 내려놓기) |
 | POST `/tasks/{taskId}/accept` · `/decline` | — · `{reason}` | 200 | 403 (담당자 본인만) |
-| PUT `/tasks/{taskId}/due` | `{dueAt}` | 200 | 409 (이미 지난 내 마감 미루기 · 근거 잠김) |
+| PUT `/tasks/{taskId}/due` | `{dueAt, reason?}` | 200 | 403 (남의 카드: 담당자 · 팀장만, 팀장도 늦추기 · 없애기만) · 409 (이미 지난 마감을 담당자가 · 근거 잠김) · 422 (팀장이 지난 마감을 바꾸는데 `reason` 없음) — 남이 바꾸면 담당자 알림함 |
 | POST `/tasks/{taskId}/archive` · `/restore` | — | 200 | 409 (기한 지난 담당 일) |
 | POST `/tasks/{taskId}/links` · DELETE `/links/{linkId}` | `{url(https), title}` · — | 201 · 200 | 422 (https 아님) · 403 (남의 링크) |
 | POST `/tasks/{taskId}/comments` · PATCH · DELETE `/comments/{commentId}` | `{id?, body}` · `{body}` · — | 201 `{commentId}` · 200 | 403 (내 의견만) · 422 (카드당 300개) |
 | POST `/meetings` · PATCH `/meetings/{meetingId}` | `{id?, title, heldAt, endAt, place}` | 201 `{meetingId, updatedAt}` · 200 | 409 (시작한 회의의 시각 변경) |
-| PUT `/meetings/{meetingId}/attendance/{uid}` | `{value}` | 200 | 409 (시작 전 · 잠김 · 12시간 본인 정정 기간) |
+| PUT `/meetings/{meetingId}/attendance/{uid}` | `{value}` | 200 | `{uid}` = 나: 참석 · 불참(시작 30분 전 ~ 내 잠금). 남: `value: absent` = 불참 확인만(시작 ~ 잠금). 403 (남을 참석으로) · 409 (시간 밖 · 내가 아직 참석을 표시 안 함 `presentFirst`) — 확인받은 사람 알림함 |
+| DELETE `/meetings/{meetingId}/attendance/{uid}` (2차 검수) | — | 200 | 내 불참 확인 거두기. 404 (확인한 적 없음) · 409 (잠김) |
 | PUT `/meetings/{meetingId}/notes` | `{notes, baseVersion}` | 200 `{notesVersion}` | 409 `NOTES_CONFLICT` (`fields.byUid` · `latestVersion`) |
 | POST `/meetings/{meetingId}/decisions` · PATCH · DELETE `/decisions/{decisionId}` · POST `/decisions/{decisionId}/task` | `{text, assigneeUid, dueAt}` · `{order}` | 201 · 200 | 409 `DECISION_LINKED` |
 | POST `/schedules` | `{title, days, startHour, endHour, closesAt?}` | 201 `{scheduleId}` | 422 (마감이 지금보다 앞) — `closesAt` 없으면 max(첫날 전날 23:59, 지금 + 24시간) |
@@ -1869,6 +1933,17 @@ HTTP는 상태를 기억하지 않는다(Stateless). 그래서 "이 요청을 �
 | POST `/schedules/{scheduleId}/confirm` | `{date, startHour, endHour, meetingTitle, place}` | 201 `{scheduleId, meetingId}` | 409 (이미 확정) |
 | PUT `/schedules/{scheduleId}/place-vote` | `{voteId}` | 200 | 409 (이미 연결) |
 | PUT · DELETE `/notice` | `{text}` · — | 200 `{pinned}` | 422 |
+
+**2차 검수 뒤 추가 (팀원 · 쓰기 60회/분)**
+
+| 메서드 · 경로 (`/api/teams/{teamId}` 아래) | 권한 | 요청 본문 | 성공 응답 | 주요 오류 |
+|---|---|---|---|---|
+| POST `/tasks/{taskId}/leader-action` | 팀장 | `{action: "reassign"\|"reopen"\|"complete", reason(5~200), assigneeUid?(reassign 필수), note?}` | 200 `{taskId, updatedAt}` | 403 (팀장 아님) · 409 (사건 근거 · 대상자 카드, 팀장이 사건 당사자, 내 카드, 상태가 안 맞음) · 422 (사유 · 기한 지난 대신 완료의 `note`) — 기록 `task.leader_act` + 원래 담당자 알림 |
+| POST `/tasks/{taskId}/dispute` | 팀원(완료한 사람 제외) | `{reason(10~200)}` | 200 | 409 (완료 아님 · 내가 완료함 · 이미 이의 있음) · 422 — 기록 `task.dispute` + 완료한 사람 알림 |
+| DELETE `/tasks/{taskId}/dispute` | 이의를 올린 사람 | — | 200 | 403 · 409 (이의 없음) — 기록 `task.dispute_withdraw` |
+| POST `/tasks/{taskId}/dispute/agree` | 팀원(올린 사람 · 완료한 사람 제외) | — | 200 (카드 진행 중으로, `completedBy` 지움) | 403 · 409 — 기록 `task.dispute_agree` + 완료한 사람 · 올린 사람 알림 |
+
+바뀐 요청 본문: POST `/tasks`의 `status`는 `todo` · `doing`만(완료 상태로 만들기 금지, L4). PUT `/schedules/{id}/place-vote`의 `voteId`는 문서 ID 형식(L1). 추방 투표 열기(#25)는 실제 환경에서 `MOYEO_HASH_SECRET`이 없으면 503 `UNAVAILABLE`(H8).
 
 새 오류 코드: `REJOIN_BLOCKED`(403, 진행 중 사건 대상자가 나간 뒤 재가입), `NOTES_CONFLICT`(409), `DECISION_LINKED`(409). 가입(#3)은 추방 이메일 해시가 맞으면 403 `REMOVED_MEMBER`. 팀 · 사건 동기화(#12 · #26)는 30회/분.
 

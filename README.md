@@ -127,6 +127,7 @@ http://localhost:3000/login 에서 **"테스트 계정으로 로그인"**(에뮬
 7. Vercel에 GitHub 저장소 연결 → 환경 변수 입력 → 배포
    - `NEXT_PUBLIC_FIREBASE_PROJECT_ID` · `NEXT_PUBLIC_FIREBASE_API_KEY` · `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` · `NEXT_PUBLIC_FIREBASE_APP_ID` = 콘솔 값
    - `FIREBASE_SERVICE_ACCOUNT_B64` = 5번 값 (비밀, `NEXT_PUBLIC_` 붙이지 않음)
+   - `MOYEO_HASH_SECRET` = 32자 이상 임의 문자열 (비밀, 추방된 사람의 이메일 해시용). **없으면 추방 투표 열기가 503**으로 막힌다
    - `NEXT_PUBLIC_USE_EMULATORS` · `FIRESTORE_EMULATOR_HOST` · `FIREBASE_AUTH_EMULATOR_HOST`는 **넣지 않음**
 8. Authentication → 설정 → 승인된 도메인에 Vercel 주소 추가
 9. 배포 주소에서 두 계정으로 전체 흐름 확인
