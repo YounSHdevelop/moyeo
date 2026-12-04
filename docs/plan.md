@@ -284,6 +284,21 @@
 
 **설계 원칙:** ① 사람이 아니라 **기록**에서 출발한다. ② 누구도 **혼자서** 진행할 수 없다. ③ 대상자에게 **말할 기회**가 반드시 있다. ④ 모든 단계가 **지울 수 없는 기록**으로 남는다. ⑤ 서비스는 판정하지 않고 절차만 강제한다.
 
+#### 보안 리뷰 뒤 보강한 규칙 (2026-12-05)
+
+| 규칙 | 내용 | 막는 것 |
+|---|---|---|
+| 기록용 회의 | 서버 시각 − 1시간보다 이전으로 만든 회의는 `backdated: true`로 저장하고 불참 근거에서 뺀다 | 지난 시각 회의를 만들어 "연속 불참" 근거를 혼자 만들기 (C1) |
+| 참석 본인 정정 | 남이 내 참석을 바꾸면 그 시각 + 12시간까지는 잠금 시각이 지나도 **나만** 고칠 수 있다(`personalLockAt`) | 잠기기 직전에 남의 참석을 몰래 "불참"으로 (C1) |
+| 완료 고정 | 완료한 사람(`completedBy`)을 완료 때 고정하고, 완료 취소는 그 사람만 사유와 함께(`reopenedAt` · 기록). 근거 카드(`caseLock`)는 결과물 링크가 있어야 완료 | 남의 완료 취소 · 기여 가로채기 (C2) |
+| 마감 | 이미 지난 내 마감은 미룰 수 없고, 발의된 근거 카드의 마감 · 담당은 사건이 끝날 때까지 못 바꾼다 | 근거 (가) 무력화 (H2) |
+| 재청 전 철회 | 재청 전에 철회 · 기한 초과로 끝난 사건은 대상자 쿨다운 · 근거 소각이 없다. 대신 같은 발의자는 같은 대상에게 7일 동안 다시 못 올린다 | 우호적 발의 → 즉시 철회로 7일 면역 (H3) |
+| 재가입 차단 | 진행 중 사건의 대상자가 나가면 `rejoinBlockedUntil`(최소 7일 · 투표 마감까지)로 재가입 403 `REJOIN_BLOCKED` | 나갔다 들어와 절차 무효화 (H4) |
+| 발의 시점 팀원 | 사건에 `memberSnapshot`을 저장하고 재청 · 추방 투표권 · "4명 이상" 요건은 스냅숏 ∩ 지금 팀원 기준 | 사건 중 들어온 사람의 재청 · 투표 (H5) |
+| 발표일 변경 유예 | 팀장이 발표일을 바꾸면 24시간 동안은 이전 발표일(`dueAtPrev`) 기준으로 발의 가능, 기록에 from · to | 발표일을 당겨 경고 막기 (H6) |
+| 추방 이메일 해시 | 가결되면 대상 이메일의 HMAC(`MOYEO_HASH_SECRET`)을 `removedEmailHashes`에 남겨, 계정을 지우고 새로 가입해도 403 `REMOVED_MEMBER` | 새 uid로 재가입 (H8) |
+| 진행 중 사건 1건 | 팀 문서의 `activeCaseId`를 발의 트랜잭션에서 읽고 쓴다 | 동시 발의 (L2) |
+
 #### 진행 단계 (상태 기계)
 
 ```
@@ -1036,10 +1051,13 @@ C:/Moyeo
 | 팀장 위임, 나가기, 팀 삭제 · 취소, 계정 삭제 | **서버** | 여러 문서를 한 번에 바꾼다(권한, 담당 해제, 투표권자) |
 | 투표 만들기 · 투표하기 · 후보 추가 · 마감 · 취소 | **서버** | 1인 1표 · 서버 시각 마감 · 득표수 집계 · 익명 보장 |
 | 경고 사건의 모든 단계 | **서버** | 근거 계산 · 기한 · 쿨다운 · 추방 확정. 브라우저에서는 `cases`에 쓸 수 없다 |
-| 할 일 만들기 · 수정 · 이동 · 수락 · 링크 · 의견 | 브라우저 → Firestore(보안 규칙) | 잦고 가볍다. 규칙이 형식 · 권한 · "기록과 한 묶음"을 강제한다 |
-| 가능한 시간 입력, 일정 확정 | 브라우저 → Firestore(보안 규칙) | 자기 응답 문서만 쓸 수 있다 |
-| 회의 만들기 · 참석 · 메모 · 결정 사항 | 브라우저 → Firestore(보안 규칙) | 잠금 시각 · 버전 충돌을 규칙이 검사한다 |
-| 공지, 마지막으로 본 시각 | 브라우저 → Firestore(보안 규칙) | 지정된 필드만 바꿀 수 있다 |
+| 할 일 만들기 · 수정 · 이동 · 수락 · 담당 · 마감 · 링크 · 보관 · 의견 | **서버** (2026-12-05 보안 리뷰 뒤) | 완료 · 담당 · 마감 · 링크가 경고 근거와 기여도에 쓰인다. 권한(확정 담당자만 이동, 완료 취소는 완료한 사람이 사유와 함께)과 "변경 1건 = 기록 1건"을 서버 트랜잭션이 보장한다 |
+| 가능한 시간 입력, 일정 만들기 · 확정 · 장소 투표 연결 | **서버** | 확정은 회의(경고 근거)를 만든다. 가능한 시간은 격자 안 칸만 받는다 |
+| 회의 만들기 · 고치기 · 참석 · 메모 · 결정 사항 · 할 일로 만들기 | **서버** | 지난 시각 회의는 기록용(`backdated`), 참석은 시작 ~ 잠금 + 남이 바꾼 내 표시는 12시간 동안 본인 정정, 메모는 버전 충돌 · 이전 버전 보관 |
+| 고정 공지 걸기 · 내리기 | **서버** | 팀 화면 맨 위에 걸리므로 기록(`notice.set` · `notice.clear`)과 함께 |
+| 공지 읽음 표시, 마지막으로 본 시각 | 브라우저 → Firestore(보안 규칙) | 브라우저가 직접 쓰는 것은 이 두 가지뿐이다. 읽음은 `readBy`에 나만 추가, `lastSeenAt`은 내 문서의 그 필드만 |
+
+> **2026-12-05 변경 (보안 리뷰 → 아키텍처 변경):** 처음 설계는 "잦고 가벼운 쓰기는 브라우저 → Firestore, 규칙이 기록 묶음을 강제"였다. 리뷰(`docs/review/fable-review.md` C1~C3)에서 규칙이 "기록이 있다"는 것만 확인할 뿐 기록의 종류 · 내용이 실제 변경과 맞는지, 누가 바꿀 수 있는지(남의 완료 취소 · 지난 시각 회의)를 다 막지 못한다는 것이 실행으로 확인됐다. 그래서 경고 근거 · 기여도에 쓰이는 쓰기를 전부 Route Handler(`firebase-admin` + zod + `requireMember` + 트랜잭션 + 서버가 만드는 기록)로 옮겼다. 화면은 낙관적 반영(6.10)으로 예전처럼 바로 바뀐다.
 
 ### 6.7 상태 관리
 
@@ -1141,7 +1159,7 @@ TasksLayout (서버, 틀)
 
 | 경로 | 화면 먼저 바꾸는 방법 | 실패했을 때 |
 |---|---|---|
-| **Firestore 직접 쓰기** (칸반 이동, 의견, 참석 체크) | SDK의 지연 보정: `writeBatch.commit()`을 부르는 즉시 로컬 캐시가 바뀌고 `onSnapshot`이 먼저 한 번 불린다(`metadata.hasPendingWrites === true`) | 서버(보안 규칙)가 거부하면 SDK가 로컬 변경을 취소하고 `onSnapshot`이 원래 값으로 다시 불린다 → **화면이 자동으로 원래대로**. `commit()`의 Promise가 실패하므로 `catch`에서 토스트 "옮기지 못했어요" |
+| **서버 API 쓰기** (칸반 이동, 새 카드, 의견, 참석 체크, 회의 만들기 — 2026-12-05부터) | `src/lib/optimistic.ts`: 보내기 전에 바꿀 값(patch) · 새 문서(insert)를 모듈 저장소에 올리면 `useTaskList` · `useCollection`이 구독 값 위에 덮어 보여 준다. 덮인 카드는 "저장 중" 점 | 서버가 거부하면 그 항목을 지운다 → **바로 원래대로**, 토스트에 서버가 알려 준 이유(해요체). 성공하면 구독이 서버 값(`updatedAt` ≥ 응답 값)을 받을 때까지 덮어 두고, 그 뒤엔 서버 값이 이긴다(안전장치 15초) |
 | **서버 호출** (투표하기) | Hook 안에 `pendingBallot` 상태를 두고 화면에는 "구독 값 + pendingBallot"을 겹쳐 보여 준다 | `catch`에서 `pendingBallot`을 비운다 → 구독 값(원래 상태)이 다시 보인다. 토스트 "투표하지 못했어요" |
 | **시간 격자** | `paintReducer`의 `draft`를 화면에 표시, 드래그가 끝나면 한 번 저장 | `ROLLBACK` 액션으로 마지막 저장 값으로 되돌림 |
 
@@ -1506,6 +1524,17 @@ export interface Log {
 
 ### 7.4 보안 규칙 핵심 (의사코드)
 
+> **2026-12-05 보안 리뷰 뒤 현재 규칙 (`firestore.rules`):** 경고 근거 · 기여도에 쓰이는 컬렉션(`tasks` · `comments` · `meetings` · `noteVersions` · `schedules` · `responses` · `cases` · `logs`)과 `users`는 **브라우저 쓰기 전부 거부(`allow write: if false`)**, 읽기만 팀원에게 허용한다. 브라우저가 직접 쓸 수 있는 것은 둘뿐이다.
+> ```
+> match /teams/{t}             { allow update: if 팀원 && changedOnly(['pinnedNotice'])
+>                                              && 공지 내용 그대로 && readBy == 이전 readBy ∪ {나}; }
+> match /teams/{t}/members/{m} { allow update: if 팀원 && m == uid() && changedOnly(['lastSeenAt'])
+>                                              && lastSeenAt is timestamp && lastSeenAt <= request.time; }
+> match /votes/{v}/private/{d} { allow read, write: if false; }          // 마감 전 비공개 집계
+> match /votes/{v}/shared/{d}  { allow read: if 팀원 && afterVote && 기명 && (내 용지 있음 || 마감); }
+> ```
+> 아래 의사코드는 처음 설계(브라우저 쓰기 + 기록 묶음 검사)로, 리뷰에서 C1~C3 우회가 확인되어 위 규칙으로 바뀌었다. 같은 판정은 이제 서버(`src/server/tasks.ts` · `meetings.ts` · `schedules.ts`)와 순수 함수(`src/domain/task.ts`의 `moveError` · `assignError` · `dueError`)가 한다. 회귀 테스트: `tests/rules/regression.test.ts`, `tests/rules/server-only.test.ts`.
+
 "의사코드"는 실제 문법을 조금 줄여 뜻만 보이게 쓴 코드다. `firebase-admin`(서버)은 보안 규칙을 건너뛰므로, 아래 규칙은 **브라우저에서 오는 요청**에만 적용된다.
 
 ```
@@ -1817,6 +1846,31 @@ HTTP는 상태를 기억하지 않는다(Stateless). 그래서 "이 요청을 �
 | # | 메서드 · 경로 | 권한 | 설명 |
 |---|---|---|---|
 | 28 | `POST /api/dev/seed` | 에뮬레이터에서만 (실제 환경에서는 404) | 4.4절의 예시 데이터("웹프 3조", 5명, 할 일 13개, 투표 7건, 회의 4건, 사건 1건)를 넣는다. 시연 · 테스트용 |
+
+**할 일 · 회의 · 일정 (2026-12-05 보안 리뷰 뒤 추가, 모두 팀원 · 쓰기 60회/분 · 삭제 유예 중 409)**
+
+| 메서드 · 경로 (`/api/teams/{teamId}` 아래) | 요청 본문 | 성공 응답 | 주요 오류 |
+|---|---|---|---|
+| POST `/tasks` | `{id?, title, description, assigneeUid, dueAt, status, order}` | 201 `{taskId, updatedAt}` | 422 (200개 상한 · 형식) |
+| PATCH `/tasks/{taskId}` | `{title?, description?}` | 200 `{taskId, updatedAt}` | 403 · 404 |
+| POST `/tasks/{taskId}/move` | `{status, order, reason?}` | 200 | 403 (확정 담당자만 · 완료 취소는 완료한 사람만) · 422 (완료 취소 사유 없음 · 근거 카드 결과물 링크 없음) |
+| PUT `/tasks/{taskId}/assignee` | `{assigneeUid}` | 200 | 403 · 409 (완료 · 근거 잠김 · 기한 지난 내 일 내려놓기) |
+| POST `/tasks/{taskId}/accept` · `/decline` | — · `{reason}` | 200 | 403 (담당자 본인만) |
+| PUT `/tasks/{taskId}/due` | `{dueAt}` | 200 | 409 (이미 지난 내 마감 미루기 · 근거 잠김) |
+| POST `/tasks/{taskId}/archive` · `/restore` | — | 200 | 409 (기한 지난 담당 일) |
+| POST `/tasks/{taskId}/links` · DELETE `/links/{linkId}` | `{url(https), title}` · — | 201 · 200 | 422 (https 아님) · 403 (남의 링크) |
+| POST `/tasks/{taskId}/comments` · PATCH · DELETE `/comments/{commentId}` | `{id?, body}` · `{body}` · — | 201 `{commentId}` · 200 | 403 (내 의견만) · 422 (카드당 300개) |
+| POST `/meetings` · PATCH `/meetings/{meetingId}` | `{id?, title, heldAt, endAt, place}` | 201 `{meetingId, updatedAt}` · 200 | 409 (시작한 회의의 시각 변경) |
+| PUT `/meetings/{meetingId}/attendance/{uid}` | `{value}` | 200 | 409 (시작 전 · 잠김 · 12시간 본인 정정 기간) |
+| PUT `/meetings/{meetingId}/notes` | `{notes, baseVersion}` | 200 `{notesVersion}` | 409 `NOTES_CONFLICT` (`fields.byUid` · `latestVersion`) |
+| POST `/meetings/{meetingId}/decisions` · PATCH · DELETE `/decisions/{decisionId}` · POST `/decisions/{decisionId}/task` | `{text, assigneeUid, dueAt}` · `{order}` | 201 · 200 | 409 `DECISION_LINKED` |
+| POST `/schedules` | `{title, days, startHour, endHour, closesAt?}` | 201 `{scheduleId}` | 422 (마감이 지금보다 앞) — `closesAt` 없으면 max(첫날 전날 23:59, 지금 + 24시간) |
+| PUT `/schedules/{scheduleId}/responses/me` | `{slots, none}` | 200 | 422 (격자 밖 칸) · 409 (확정됨) |
+| POST `/schedules/{scheduleId}/confirm` | `{date, startHour, endHour, meetingTitle, place}` | 201 `{scheduleId, meetingId}` | 409 (이미 확정) |
+| PUT `/schedules/{scheduleId}/place-vote` | `{voteId}` | 200 | 409 (이미 연결) |
+| PUT · DELETE `/notice` | `{text}` · — | 200 `{pinned}` | 422 |
+
+새 오류 코드: `REJOIN_BLOCKED`(403, 진행 중 사건 대상자가 나간 뒤 재가입), `NOTES_CONFLICT`(409), `DECISION_LINKED`(409). 가입(#3)은 추방 이메일 해시가 맞으면 403 `REMOVED_MEMBER`. 팀 · 사건 동기화(#12 · #26)는 30회/분.
 
 **서버가 하는 일 — 핵심 엔드포인트 상세**
 
@@ -2262,6 +2316,13 @@ paths:
 | 9 | 배포 주소에서 두 계정으로 전체 흐름 확인 | 브라우저 |
 
 주의: 서비스 계정 키 파일은 저장소에 올리지 않는다. 에뮬레이터는 Java가 설치돼 있어야 실행된다.
+
+**보안 리뷰 뒤 추가 (2026-12-05)**
+- `MOYEO_HASH_SECRET`(비밀, 브라우저 노출 X): 추방된 사람 이메일 해시(HMAC)의 키. 32바이트 이상 임의 값. 없으면 해시를 남기지 않고 서버 로그에 경고(재가입 차단 H8이 꺼진 상태).
+- 서버는 `NEXT_PUBLIC_USE_EMULATORS=true` · `demo-` 프로젝트 · 에뮬레이터 주소 둘 다일 때만 에뮬레이터로 본다. 실제 환경에 `*_EMULATOR_HOST`가 남아 있으면 시작 단계에서 오류를 낸다(M5). `MOYEO_DISABLE_RATE_LIMIT`도 에뮬레이터에서만 통한다(L3).
+- 6번에서 인덱스를 올릴 때 `members.uid` 컬렉션 그룹 인덱스가 함께 올라가야 계정 삭제가 동작한다(H7).
+- **TTL 정책 켜기(L4):** Firestore 콘솔 → TTL → 컬렉션 그룹 `rateLimits`, 필드 `expiresAt`. 켜지 않으면 요청 수 제한 문서가 계속 쌓인다(동작에는 문제없음).
+- 보안 헤더(CSP 등, `next.config.ts`)는 Firebase Auth 팝업(`*.firebaseapp.com` · `apis.google.com`) · Pretendard CDN(`cdn.jsdelivr.net`) · Firestore(`*.googleapis.com`)를 허용한다. 커스텀 `authDomain`을 쓰면 `frame-src` · `connect-src`에 그 주소를 더한다.
 
 ### 11.7 AI 활용 계획
 
