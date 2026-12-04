@@ -311,6 +311,7 @@ export const scheduleSchema: z.ZodType<Schedule> = z.object({
   placeVoteId: z.string().nullable(),
   createdBy: z.string(),
   createdAt: ms,
+  lastLogId: z.string(),
 });
 
 export const scheduleResponseSchema: z.ZodType<ScheduleResponse> = z.object({
@@ -343,6 +344,7 @@ export const meetingSchema: z.ZodType<Meeting> = z.object({
   createdBy: z.string(),
   createdAt: ms,
   updatedAt: ms,
+  lastLogId: z.string(),
 });
 
 export const caseEvidenceSchema: z.ZodType<CaseEvidence> = z.object({
