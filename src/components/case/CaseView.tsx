@@ -358,6 +358,16 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
                   동의(재청)하기
                 </Button>
               ) : null}
+              {actions.secondBlockedReason ? (
+                <>
+                  <Button fullWidth disabled aria-describedby="second-off-reason">
+                    동의(재청)하기
+                  </Button>
+                  <p id="second-off-reason" className={styles.offReason}>
+                    {actions.secondBlockedReason}
+                  </p>
+                </>
+              ) : null}
               {actions.canClose ? (
                 <Button variant="secondary" fullWidth disabled={!online} loading={pending === "close"} onClick={() => setConfirm("close")}>
                   종결하기
@@ -391,7 +401,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
                 </Button>
               ) : null}
 
-              {active && !isTarget && !actions.isDriver && !actions.canSecond ? (
+              {active && !isTarget && !actions.isDriver && !actions.canSecond && !actions.secondBlockedReason ? (
                 <p className={styles.help}>
                   {c.status === "voting" ? "투표는 위의 추방 투표 칸에서 할 수 있어요." : "발의자와 재청자만 다음 단계를 진행할 수 있어요."}
                 </p>

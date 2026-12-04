@@ -2,7 +2,7 @@
 
 // 할 일 상세 패널 (C5, 4.4 화면 3 오른쪽) — TaskPanelContainer (6.7).
 // tasks/[taskId]/page.tsx가 보드(layout)의 children 자리에 그린다. 주소를 직접 열어도 같은 화면(딥링크).
-import { Archive, ArchiveRestore, Check, CircleAlert, Copy, Flag, NotebookPen, Pencil, ShieldAlert, UserCog, X } from "lucide-react";
+import { Archive, ArchiveRestore, Check, CircleAlert, Clock, Copy, Flag, NotebookPen, Pencil, ShieldAlert, UserCog, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -31,12 +31,15 @@ import {
   dueError,
   isAssignmentStale,
   isDuePast,
+  isLateCompletion,
   leaderActionError,
+  reopenGraceUntil,
   type LeaderAction,
   type OversightContext,
   taskDescriptionField,
   taskTitleField,
 } from "@/domain/task";
+import { formatShortDateTime } from "@/domain/date";
 import type { Member, Task } from "@/domain/types";
 import { useActiveCases } from "@/hooks/useCases";
 import { useNow } from "@/hooks/useNow";
@@ -101,6 +104,7 @@ export function TaskPanel() {
 function TaskDetail({ task }: { task: Task }) {
   const { teamId, team, memberById, members } = useTeam();
   const { cases } = useActiveCases(teamId);
+  const now = useNow();
   // 팀장 대행 판정에 쓰는 진행 중 사건 정보 (서버 activeCaseInfo와 같은 기준, 서버가 다시 확인한다)
   const oversight = useMemo<OversightContext>(
     () => ({
@@ -108,12 +112,12 @@ function TaskDetail({ task }: { task: Task }) {
       evidenceLocked: cases.some((c) => c.evidence.some((e) => e.refId === task.id)),
       caseTargets: cases.map((c) => c.targetUid),
       caseParties: cases.flatMap((c) => [c.targetUid, c.proposerUid, ...(c.seconderUid ? [c.seconderUid] : [])]),
+      now,
     }),
-    [team.leaderUid, cases, task.id],
+    [team.leaderUid, cases, task.id, now],
   );
   const { actions, closePanel, moveToTop, announce } = useTasksBoard();
   const toast = useToast();
-  const now = useNow();
   const myUid = actions.uid;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const assignee = memberById(task.assigneeUid);
@@ -201,6 +205,7 @@ function TaskDetail({ task }: { task: Task }) {
       ) : null}
 
       {task.dispute ? <DisputeBanner task={task} myUid={myUid} /> : null}
+      <ReopenGraceNotice task={task} myUid={myUid} now={now} />
 
       {editing ? (
         <EditForm task={task} onDone={() => setEditing(false)} />
@@ -602,14 +607,43 @@ function EditForm({ task, onDone }: { task: Task; onDone: () => void }) {
   );
 }
 
+/* ── 남이 완료를 취소한 일의 유예 안내 (3차 확인 H1 · H2) ── */
+
+function ReopenGraceNotice({ task, myUid, now }: { task: Task; myUid: string | null; now: number }) {
+  const { memberById } = useTeam();
+  const ext = task.externalReopen;
+  if (!ext || task.status === "done" || task.archived) return null;
+  const until = reopenGraceUntil(ext, task.dueAt, task.acceptedAt);
+  if (now >= until) return null;
+  const who = ext.uids.map((u) => memberById(u)?.nickname ?? "나간 팀원").join("·");
+  const how = ext.kind === "dispute" ? `${who}님의 이의 합의로` : `팀장 ${who}님이`;
+  const mine = myUid !== null && myUid === task.assigneeUid;
+  const free = mine && !isLateCompletion(task, now) && task.dueAt !== null && now > task.dueAt;
+  return (
+    <div className={styles.notice} role="status">
+      <Clock size={16} strokeWidth={1.75} aria-hidden="true" />
+      <div>
+        <p className={styles.noticeTitle}>
+          {how} {formatShortDateTime(ext.at)}에 완료가 취소됐어요
+        </p>
+        <p>
+          {formatShortDateTime(until)}까지 다시 완료하면 경고 근거가 되지 않아요.
+          {free ? " 원래 기한 안에 끝냈던 일이라 결과 설명 없이도 완료할 수 있어요." : ""}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /* ── 이의 제기 (2차 검수 N3: 한 명이 올리고 다른 한 명이 동의하면 완료 취소) ── */
 
 function DisputeBanner({ task, myUid }: { task: Task; myUid: string | null }) {
   const { memberById } = useTeam();
   const { actions, announce } = useTasksBoard();
+  const now = useNow();
   const d = task.dispute;
   if (!d) return null;
-  const agreeBlock = myUid ? agreeError(task, myUid) : "로그인이 필요해요";
+  const agreeBlock = myUid ? agreeError(task, myUid, now) : "로그인이 필요해요";
   const by = memberById(d.byUid)?.nickname ?? "나간 팀원";
   return (
     <div className={[styles.notice, styles.noticeWarning].join(" ")} role="status">
@@ -619,6 +653,9 @@ function DisputeBanner({ task, myUid }: { task: Task; myUid: string | null }) {
           <p className={styles.noticeTitle}>{by}님이 이 완료에 이의를 올렸어요</p>
           <p>&ldquo;{d.reason}&rdquo;</p>
           <p>다른 팀원 1명이 동의하면 완료가 취소되고 진행 중으로 돌아가요. 완료한 사람에게 알림이 갔어요.</p>
+          <p className={styles.muted}>
+            완료가 취소되면 담당자에게 48시간이 주어지고, 그 안에 다시 완료하면 경고 근거가 되지 않아요. 이의를 올리거나 동의한 사람은 14일 동안 이 일이 근거인 경고를 올리거나 동의할 수 없어요.
+          </p>
         </div>
         <div className={styles.inlineRow}>
           {agreeBlock === null ? (
@@ -658,8 +695,11 @@ function OversightSection({ task, myUid, ctx }: { task: Task; myUid: string | nu
   const actionsAvail = (["reassign", "complete", "reopen"] as const).filter((a) => leaderActionError(task, myUid, a, ctx) === null);
   // 팀장이 볼 때: 할 수 있는 게 없으면 왜 못 하는지 한 줄 (사건 보호 등)
   const leaderBlock = isLeader && actionsAvail.length === 0 && task.assigneeUid !== myUid ? leaderActionError(task, myUid, task.status === "done" ? "reopen" : "reassign", ctx) : null;
-  const canDispute = task.status === "done" && disputeError(task, myUid) === null;
-  if (actionsAvail.length === 0 && !leaderBlock && !canDispute) return null;
+  const disputeBlock = task.status === "done" && !task.dispute ? disputeError(task, myUid, ctx.now) : null;
+  const canDispute = task.status === "done" && disputeError(task, myUid) === null && disputeBlock === null;
+  // 같은 카드 7일 1회 제한에 걸렸으면 이유를 보여 준다 (3차 확인 H1)
+  const repeatBlock = disputeBlock !== null && disputeError(task, myUid) === null ? disputeBlock : null;
+  if (actionsAvail.length === 0 && !leaderBlock && !canDispute && !repeatBlock) return null;
   return (
     <section className={styles.section} aria-labelledby="task-oversight-h">
       <div className={styles.sectionHead}>
@@ -683,6 +723,7 @@ function OversightSection({ task, myUid, ctx }: { task: Task; myUid: string | nu
             <p className={styles.muted}>결과가 없는데 완료됐다면, 다른 팀원 1명이 동의할 때 완료가 취소돼요.</p>
           </div>
         ) : null}
+        {repeatBlock ? <p className={styles.muted}>{repeatBlock}</p> : null}
       </div>
       <LeaderActionDialog open={leaderOpen} onClose={() => setLeaderOpen(false)} task={task} available={actionsAvail} />
       <DisputeDialog open={disputeOpen} onClose={() => setDisputeOpen(false)} task={task} />
@@ -794,6 +835,11 @@ function LeaderActionDialog({ open, onClose, task, available }: { open: boolean;
           placeholder="예: 도윤님이 입원해서 사흘째 연락이 안 돼요"
           onChange={(e) => setReason(e.target.value)}
         />
+        {chosen === "reopen" ? (
+          <p className={styles.muted}>
+            완료를 취소하면 담당자에게 48시간이 주어지고, 그 안에 다시 완료하면 경고 근거가 되지 않아요. 취소한 팀장은 14일 동안 이 일이 근거인 경고를 올리거나 동의할 수 없고, 같은 카드는 7일에 한 번만 취소할 수 있어요.
+          </p>
+        ) : null}
         {needsNote ? (
           <TextField
             multiline
@@ -836,7 +882,7 @@ function DisputeDialog({ open, onClose, task }: { open: boolean; onClose: () => 
       open={open}
       onClose={close}
       title="완료에 이의를 제기할까요?"
-      description={`${owner}님에게 알림이 가고, 다른 팀원 1명이 동의하면 "${task.title}"이(가) 진행 중으로 돌아가요. 이의와 동의는 활동 기록에 남아요.`}
+      description={`${owner}님에게 알림이 가고, 다른 팀원 1명이 동의하면 "${task.title}"이(가) 진행 중으로 돌아가요. 이의와 동의는 활동 기록에 남아요. 이의를 올린 사람은 14일 동안 이 일이 근거인 경고를 올리거나 동의할 수 없어요.`}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
