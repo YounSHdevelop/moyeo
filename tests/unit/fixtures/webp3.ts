@@ -160,6 +160,7 @@ function meeting(id: string, title: string, heldAt: number, absent: string[]): M
     notesVersion: 0,
     decisions: [],
     scheduleId: null,
+    lastLogId: `log-${id}`,
     createdBy: U.minji,
     createdAt: heldAt - 24 * HOUR,
     updatedAt: heldAt,
