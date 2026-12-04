@@ -193,7 +193,7 @@
   outline: none;
 }
 .detailTitle:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: none; /* 회의를 고를 때 옮기는 프로그램 포커스 (Tab 대상 아님) */
 }
 
 .detailMeta {

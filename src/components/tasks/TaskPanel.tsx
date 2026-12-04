@@ -435,7 +435,9 @@ function DueField({ task, myUid, now, disabled }: { task: Task; myUid: string | 
             </p>
           ) : (
             <p id="task-due-help" className={styles.muted}>
-              그날 23:59까지예요. 남의 카드 마감은 늦추기만 할 수 있어요.
+              {task.assigneeUid && task.assigneeUid !== actions.uid && (task.acceptance === "self" || task.acceptance === "accepted")
+                ? "그날 23:59까지예요. 담당자가 정한 마감이라 늦추기만 할 수 있어요."
+                : "그날 23:59까지예요."}
             </p>
           )}
         </form>

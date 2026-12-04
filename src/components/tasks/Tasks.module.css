@@ -473,7 +473,7 @@
   outline: none;
 }
 .panelTitle:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: none; /* 패널을 열 때 옮기는 프로그램 포커스 (Tab 대상 아님) */
 }
 
 .panelHeadActions {
