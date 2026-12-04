@@ -6,6 +6,7 @@ import { getHealth } from "./teamApi";
 
 let offset = 0;
 let started = false;
+let synced = false;
 const listeners = new Set<() => void>();
 
 /** 지금 (서버 시각 기준, ms) */
@@ -22,14 +23,19 @@ export function startServerClockSync(): void {
     .then(({ now: serverNow }) => {
       const t1 = Date.now();
       const next = serverNow - Math.round((t0 + t1) / 2);
+      synced = true;
       // 1초 안쪽 차이는 무시 (화면이 쓸데없이 다시 그려지지 않게)
-      if (Math.abs(next - offset) < 1000) return;
-      offset = next;
+      if (Math.abs(next - offset) >= 1000) offset = next;
       listeners.forEach((fn) => fn());
     })
     .catch(() => {
       started = false; // 오프라인 등 — 다음에 다시 시도
     });
+}
+
+/** 서버 시각을 한 번이라도 받아 맞췄는가 (마감 판정처럼 서버에 요청을 보내는 일은 맞춘 뒤에) */
+export function isServerClockSynced(): boolean {
+  return synced;
 }
 
 /** 서버 시각 차이가 바뀌면 알림 받기. 돌려준 함수로 해제 */
