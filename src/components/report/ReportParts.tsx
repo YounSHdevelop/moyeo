@@ -47,10 +47,10 @@ export function CaseHistoryTable({
 }) {
   return (
     <div className={styles.tableScroll}>
-      <table className={[styles.table, print ? styles.printTable : ""].join(" ")}>
+      <table className={[styles.table, styles.caseTable, print ? styles.printTable : ""].join(" ")}>
         <thead>
           <tr>
-            <th scope="col">#</th>
+            <th scope="col">번호</th>
             <th scope="col">대상</th>
             <th scope="col">발의</th>
             <th scope="col">재청</th>
@@ -70,19 +70,31 @@ export function CaseHistoryTable({
               <td className={styles.num}>{i + 1}</td>
               <th scope="row">{c.targetNickname}</th>
               <td>
-                {nameOf(c.proposerUid)} <span className={styles.date}>({formatShortDateTime(c.proposedAt)})</span>
+                {nameOf(c.proposerUid)} <span className={styles.dateLine}>{formatShortDateTime(c.proposedAt)}</span>
               </td>
               <td>
                 {c.seconderUid && c.defenseStartedAt !== null ? (
                   <>
-                    {nameOf(c.seconderUid)} <span className={styles.date}>({formatShortDateTime(c.defenseStartedAt)})</span>
+                    {nameOf(c.seconderUid)} <span className={styles.dateLine}>{formatShortDateTime(c.defenseStartedAt)}</span>
                   </>
                 ) : (
                   "없음"
                 )}
               </td>
               <td className={styles.strong}>{caseStateText(c)}</td>
-              <td>{c.defense ? (print ? c.defense.body : `있음 (${formatShortDateTime(c.defense.updatedAt)})`) : "없음"}</td>
+              <td>
+                {c.defense ? (
+                  print ? (
+                    c.defense.body
+                  ) : (
+                    <>
+                      있음 <span className={styles.dateLine}>{formatShortDateTime(c.defense.updatedAt)}</span>
+                    </>
+                  )
+                ) : (
+                  "없음"
+                )}
+              </td>
               <td>{voteText(c, voteById(c.voteId))}</td>
               {!print && teamId ? (
                 <td>

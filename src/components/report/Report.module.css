@@ -302,3 +302,25 @@
     color: transparent;
   }
 }
+
+/* 처리 내역 표: 이름 아래 날짜(줄바꿈 없이) */
+.caseTable .dateLine {
+  display: block;
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.caseTable td {
+  vertical-align: top;
+}
+.printTable.caseTable .dateLine {
+  display: inline;
+  font-size: inherit;
+  color: #333333;
+}
+/* 인쇄 팀원 표: 짧은 칸은 줄바꿈 없이, 마지막(완료한 일) 칸만 줄바꿈 */
+.nowrapCols th,
+.nowrapCols td:not(:last-child) {
+  white-space: nowrap;
+}

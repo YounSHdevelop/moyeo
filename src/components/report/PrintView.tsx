@@ -98,7 +98,7 @@ export function PrintView() {
           <>
             <section className={styles.printSection} aria-labelledby="p-members">
               <h2 id="p-members">1. 팀원별 기록 (합류 순)</h2>
-              <table className={[styles.table, styles.printTable].join(" ")}>
+              <table className={[styles.table, styles.printTable, styles.nowrapCols].join(" ")}>
                 <thead>
                   <tr>
                     <th scope="col">팀원</th>
