@@ -1,0 +1,17 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  padding: var(--space-4) var(--content-gutter);
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}

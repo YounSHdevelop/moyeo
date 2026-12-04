@@ -1,0 +1,88 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 720px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.dl dt {
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+  align-self: center;
+}
+
+.dl dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.teamList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.teamItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: var(--border-1);
+}
+
+.teamItem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.teamItem a {
+  font: var(--text-body-strong);
+  text-decoration: none;
+}
+
+.teamItem a:hover {
+  text-decoration: underline;
+}
+
+.muted {
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+}
+
+.danger {
+  border-color: var(--color-danger-text);
+}
+
+.dangerTitle {
+  color: var(--color-danger-text);
+}
+
+.list {
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+}
+
+.note {
+  margin-top: var(--space-4);
+}

@@ -1,0 +1,28 @@
+.wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-8) var(--content-gutter) var(--space-10);
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-lg);
+  padding: var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.below {
+  width: 100%;
+  max-width: 440px;
+  margin-top: var(--space-4);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  text-align: center;
+}

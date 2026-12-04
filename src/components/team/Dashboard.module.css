@@ -1,0 +1,138 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.wide {
+  grid-column: span 2;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.card {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cardBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ① D-day */
+.ddayTop {
+  color: var(--color-text-secondary);
+  font: var(--text-body-strong);
+}
+
+.ddayNumber {
+  font: var(--text-display);
+  font-variant-numeric: tabular-nums;
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.ddayAfter {
+  color: var(--color-text-secondary);
+}
+
+.progressText {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-2);
+}
+
+.progressBar {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+  margin-bottom: var(--space-4);
+}
+
+.goal {
+  display: flex;
+  gap: var(--space-2);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  padding-top: var(--space-3);
+  border-top: var(--border-1);
+}
+
+.goalLabel {
+  color: var(--color-text);
+  font-weight: 600;
+  flex: none;
+}
+
+/* ② 공지 */
+.noticeText {
+  font: var(--text-body);
+  white-space: pre-wrap;
+  margin-bottom: var(--space-3);
+}
+
+.noticeMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+  margin-top: auto;
+}
+
+/* ⑤ 팀원 */
+.memberList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.memberText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.memberName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font: var(--text-body-strong);
+}
+
+.memberSub {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+@media (max-width: 1279px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

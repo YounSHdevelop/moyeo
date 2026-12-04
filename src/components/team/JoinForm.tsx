@@ -1,0 +1,182 @@
+"use client";
+
+import { Ban, CircleCheck, Clock, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
+import { nicknameField } from "@/domain/schemas";
+import { useAuth } from "@/hooks/useAuth";
+import { useMyTeams } from "@/hooks/useMyTeams";
+import { USE_EMULATORS } from "@/lib/firebase/client";
+import { ApiError, errorMessage } from "@/services/apiClient";
+import { joinByInvite } from "@/services/teamApi";
+import styles from "./JoinCard.module.css";
+import { JoinStateView } from "./JoinStateView";
+
+export interface JoinFormProps {
+  code: string;
+  teamId: string;
+  teamName: string;
+  course: string;
+  memberCount: number;
+  capacity: number;
+  full: boolean;
+}
+
+type Outcome = "removed" | "full" | "expired" | "pendingDelete" | null;
+
+function firebaseCode(e: unknown): string {
+  return typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
+}
+
+/** 초대 수락 (S3). 로그인 상태 · 팀원 여부에 따라 버튼과 상태 카드가 바뀐다 */
+export function JoinForm({ code, teamId, teamName, course, memberCount, capacity, full }: JoinFormProps) {
+  const { status, signIn } = useAuth();
+  const { teams, status: teamsStatus } = useMyTeams();
+  const router = useRouter();
+  const toast = useToast();
+  const [nickname, setNickname] = useState("");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(full ? "full" : null);
+
+  const alreadyMember = status === "in" && teams.some((t) => t.id === teamId);
+  const checking = status === "loading" || (status === "in" && teamsStatus === "loading");
+
+  if (checking) return <Skeleton count={3} />;
+
+  if (alreadyMember) {
+    return (
+      <JoinStateView
+        tone="info"
+        icon={<CircleCheck size={22} strokeWidth={1.75} />}
+        title={`이미 ${teamName}의 팀원이에요`}
+        actions={<ButtonLink href={`/teams/${teamId}`}>팀으로 이동</ButtonLink>}
+      />
+    );
+  }
+  if (outcome === "full") {
+    return (
+      <JoinStateView
+        icon={<Users size={22} strokeWidth={1.75} />}
+        title={`팀이 가득 찼어요 (${capacity}/${capacity}명)`}
+        description="팀장에게 문의해 주세요."
+        actions={<ButtonLink href="/" variant="secondary">홈으로</ButtonLink>}
+      />
+    );
+  }
+  if (outcome === "expired") {
+    return (
+      <JoinStateView
+        tone="warning"
+        icon={<Clock size={22} strokeWidth={1.75} />}
+        title="만료된 초대예요"
+        description="팀장에게 새 초대 링크를 받아 주세요."
+        actions={<ButtonLink href="/" variant="secondary">홈으로</ButtonLink>}
+      />
+    );
+  }
+  if (outcome === "removed") {
+    return (
+      <JoinStateView
+        icon={<Ban size={22} strokeWidth={1.75} />}
+        title="이 팀에는 다시 들어올 수 없어요"
+        description="경고 · 추방 절차로 팀에서 나가게 된 기록이 있어요."
+        actions={<ButtonLink href="/teams" variant="secondary">내 팀 목록으로</ButtonLink>}
+      />
+    );
+  }
+  if (outcome === "pendingDelete") {
+    return (
+      <JoinStateView
+        tone="warning"
+        icon={<Clock size={22} strokeWidth={1.75} />}
+        title="삭제 예정인 팀이에요"
+        description="팀원이 삭제를 취소하면 다시 들어올 수 있어요."
+        actions={<ButtonLink href="/" variant="secondary">홈으로</ButtonLink>}
+      />
+    );
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    const parsed = nicknameField.safeParse(nickname);
+    if (!parsed.success) {
+      setFieldError(parsed.error.issues[0]?.message ?? "이름을 확인해 주세요.");
+      return;
+    }
+    setFieldError(null);
+    setPending(true);
+    try {
+      if (status !== "in") {
+        try {
+          await signIn();
+        } catch (err) {
+          const c = firebaseCode(err);
+          if (c === "auth/popup-blocked") toast.error("팝업이 차단됐어요. 주소창 오른쪽에서 허용해 주세요.");
+          return; // 로그인 창을 닫으면 조용히 그대로
+        }
+      }
+      const result = await joinByInvite(code, parsed.data);
+      toast.success(result.joined ? `${teamName}에 들어왔어요.` : `이미 ${teamName}의 팀원이에요.`);
+      router.push(`/teams/${result.teamId}`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === "NICKNAME_TAKEN") setFieldError("이미 쓰는 이름이에요. 다른 이름을 골라 주세요.");
+        else if (err.code === "VALIDATION_FAILED") setFieldError(err.fields?.nickname ?? err.message);
+        else if (err.code === "REMOVED_MEMBER") setOutcome("removed");
+        else if (err.code === "TEAM_FULL") setOutcome("full");
+        else if (err.code === "INVITE_EXPIRED") setOutcome("expired");
+        else if (err.code === "TEAM_PENDING_DELETE") setOutcome("pendingDelete");
+        else toast.error(err.message);
+      } else {
+        toast.error(errorMessage(err));
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <div className={styles.head}>
+        <p className={styles.eyebrow}>초대받았어요</p>
+        <h1 className={styles.teamName}>{teamName}</h1>
+        <p className={styles.meta}>
+          {course ? <span className={styles.metaItem}>{course}</span> : null}
+          <span className={styles.metaItem}>
+            <Users size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span className="tabular">
+              {memberCount} / {capacity}명
+            </span>
+          </span>
+        </p>
+      </div>
+      <form className={styles.form} onSubmit={submit} noValidate>
+        <TextField
+          label="이 팀에서 쓸 이름"
+          help="실명이 아니어도 돼요. 팀원에게만 보여요."
+          value={nickname}
+          onChange={(e) => setNickname(e.target.value)}
+          maxLength={10}
+          showCount
+          autoComplete="nickname"
+          error={fieldError}
+          required
+        />
+        <Button type="submit" loading={pending} fullWidth>
+          {status === "in" ? `${teamName}에 들어가기` : "구글로 로그인하고 들어가기"}
+        </Button>
+        {status !== "in" && USE_EMULATORS ? (
+          <p className={styles.alt}>
+            <a href={`/login?next=${encodeURIComponent(`/join/${code}`)}`}>테스트 계정으로 로그인하기</a>
+          </p>
+        ) : null}
+      </form>
+    </>
+  );
+}
