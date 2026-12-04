@@ -61,7 +61,8 @@ export function useDoc<T>(ref: DocumentReference | null, schema: z.ZodType<T>): 
         });
       },
       (error) => {
-        console.warn("[useDoc] 구독 오류", error.code);
+        // 권한 없음은 나가기 · 추방 · 없는 주소에서 생기는 정상 상태 (화면이 찾을 수 없음으로 처리)
+        if (error.code !== "permission-denied") console.warn("[useDoc] 구독 오류", error.code);
         setState({ data: null, status: "error", error, exists: false, hasPendingWrites: false, key: stableRef, attempt });
       },
     );

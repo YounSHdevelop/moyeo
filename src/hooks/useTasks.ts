@@ -63,7 +63,8 @@ export function useTaskList(teamId: string | null): TaskListState {
         setSnap({ all, status: "ready", error: null, pendingIds: pending, key: teamId, attempt });
       },
       (error) => {
-        console.warn("[useTaskList] 구독 오류", error.code);
+        // 권한 없음은 나가기 · 추방 · 없는 주소에서 생기는 정상 상태 (화면이 찾을 수 없음으로 처리)
+        if (error.code !== "permission-denied") console.warn("[useTaskList] 구독 오류", error.code);
         setSnap({ all: [], status: "error", error, pendingIds: EMPTY_SET, key: teamId, attempt });
       },
     );
