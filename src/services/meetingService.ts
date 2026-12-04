@@ -75,19 +75,47 @@ export function createMeeting(db: Firestore, actor: MeetingActor, input: NewMeet
 
 /* ── 참석 (E2) ────────────────────────────────────────── */
 
+/**
+ * 내 참석은 참석 · 불참 표시, 남의 참석은 "불참 확인"(value = absent)만 — 서버가 같은 규칙으로 확인한다 (2차 검수 N2).
+ */
 export function setAttendance(
   _db: Firestore,
   actor: MeetingActor,
-  meeting: Pick<Meeting, "id" | "title"> & Partial<Pick<Meeting, "attendance">>,
+  meeting: Pick<Meeting, "id" | "title"> & Partial<Pick<Meeting, "attendance" | "attendanceMarks" | "absenceConfirms">>,
   uid: Uid,
   value: "present" | "absent",
 ): Promise<void> {
-  const patch: Record<string, unknown> = { updatedAt: nowMs() };
-  if (meeting.attendance) patch.attendance = { ...meeting.attendance, [uid]: value };
+  const now = nowMs();
+  const patch: Record<string, unknown> = { updatedAt: now };
+  if (uid === actor.uid) {
+    if (meeting.attendance) patch.attendance = { ...meeting.attendance, [uid]: value };
+    patch.attendanceMarks = { ...(meeting.attendanceMarks ?? {}), [uid]: { by: actor.uid, at: now } };
+  } else {
+    const confirms = meeting.absenceConfirms ?? {};
+    patch.absenceConfirms = { ...confirms, [uid]: { ...(confirms[uid] ?? {}), [actor.uid]: now } };
+  }
   const token = optimisticPatch(meetingsPath(actor.teamId), meeting.id, patch);
   return withOptimistic(
     [token],
     () => api("PUT", `${meetingUrl(actor.teamId, meeting.id)}/attendance/${enc(uid)}`, { value }, meetingWriteResponse),
+    (r) => caughtUpAt(r.updatedAt),
+  ).then(() => undefined);
+}
+
+/** 내가 한 불참 확인 거두기 */
+export function withdrawAbsenceConfirm(
+  _db: Firestore,
+  actor: MeetingActor,
+  meeting: Pick<Meeting, "id"> & Partial<Pick<Meeting, "absenceConfirms">>,
+  uid: Uid,
+): Promise<void> {
+  const confirms = meeting.absenceConfirms ?? {};
+  const mine = { ...(confirms[uid] ?? {}) };
+  delete mine[actor.uid];
+  const token = optimisticPatch(meetingsPath(actor.teamId), meeting.id, { absenceConfirms: { ...confirms, [uid]: mine }, updatedAt: nowMs() });
+  return withOptimistic(
+    [token],
+    () => api("DELETE", `${meetingUrl(actor.teamId, meeting.id)}/attendance/${enc(uid)}`, undefined, meetingWriteResponse),
     (r) => caughtUpAt(r.updatedAt),
   ).then(() => undefined);
 }

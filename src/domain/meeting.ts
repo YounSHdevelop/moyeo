@@ -39,15 +39,102 @@ export function isBackdated(heldAt: Ms, createdAt: Ms): boolean {
   return heldAt < createdAt - BACKDATE_TOLERANCE_MS;
 }
 
+/** 본인 참석 표시는 회의 시작 30분 전부터 (2차 검수 N2: 참석은 각자 본인이 표시) */
+export const SELF_MARK_LEAD_MS: Ms = 30 * 60_000;
+/** 불참 근거가 되려면 본인 외 "참석"을 직접 표시한 팀원 이만큼이 불참을 확인해야 한다 (2차 검수 N2) */
+export const ABSENCE_CONFIRMERS = 2;
+
+type MarkFields = Pick<Meeting, "attendance"> & Partial<Pick<Meeting, "attendanceMarks" | "absenceConfirms">>;
+
+/** 2차 검수 전 문서(참석 표시자 기록이 없음): 참석 값을 그대로 믿는다 */
+function isLegacy(m: MarkFields): boolean {
+  return m.attendanceMarks === undefined;
+}
+
+/** 이 사람이 본인 참석(참석 · 불참)을 직접 표시했는가 */
+export function selfMark(m: MarkFields, uid: Uid): "present" | "absent" | null {
+  const v = m.attendance[uid];
+  if (v === undefined) return null;
+  if (isLegacy(m)) return v;
+  return m.attendanceMarks?.[uid]?.by === uid ? v : null;
+}
+
+/** 본인이 "참석"을 표시한 사람 (예전 문서는 참석 값 그대로) */
+export function selfPresentUids(m: MarkFields): Uid[] {
+  return Object.keys(m.attendance).filter((u) => selfMark(m, u) === "present");
+}
+
+/** 이 사람의 불참을 확인한 사람 중 본인 외 "참석"을 직접 표시한 사람 (근거에 세는 확인) */
+export function absenceConfirmers(m: MarkFields, uid: Uid): Uid[] {
+  const present = new Set(selfPresentUids(m));
+  return Object.keys(m.absenceConfirms?.[uid] ?? {}).filter((c) => c !== uid && present.has(c));
+}
+
+/** 불참을 확인한 모든 사람 (화면 표시용 — 참석 표시를 아직 안 한 사람 포함) */
+export function absenceConfirmedBy(m: MarkFields, uid: Uid): Uid[] {
+  return Object.keys(m.absenceConfirms?.[uid] ?? {}).filter((c) => c !== uid);
+}
+
+/**
+ * 한 사람의 이 회의 참석 판정 (2차 검수 N2 · N5).
+ *  - present: 본인이 "참석"을 표시했고 이견이 없다
+ *  - absent: 참석한 2명 이상이 불참을 확인했다 (본인이 참석을 표시하지 않았을 때)
+ *  - disputed: 본인은 "참석"인데 참석한 2명 이상이 불참을 확인 → 근거에서 빼되 그대로 보여 준다
+ *  - unconfirmed: 본인이 "불참"이라고 했거나 확인이 1명뿐 — 근거로는 부족
+ *  - none: 아무 표시도 없다
+ * 예전 문서는 참석 값 그대로 present / absent.
+ */
+export type AbsenceState = "present" | "absent" | "disputed" | "unconfirmed" | "none";
+
+export function absenceState(m: MarkFields, uid: Uid): AbsenceState {
+  if (isLegacy(m)) {
+    const v = m.attendance[uid];
+    return v === "present" ? "present" : v === "absent" ? "absent" : "none";
+  }
+  const own = selfMark(m, uid);
+  const enough = absenceConfirmers(m, uid).length >= ABSENCE_CONFIRMERS;
+  if (own === "present") return enough ? "disputed" : "present";
+  if (enough) return "absent";
+  if (own === "absent" || absenceConfirmedBy(m, uid).length > 0) return "unconfirmed";
+  return "none";
+}
+
+/** 화면에 보일 참석 값: 참석 / 불참(본인이 불참이라 했거나 2명 이상 확인) / 미정(undefined) */
+export function displayAttendance(m: MarkFields, uid: Uid): "present" | "absent" | undefined {
+  if (isLegacy(m)) return m.attendance[uid];
+  const own = selfMark(m, uid);
+  if (own) return own;
+  return absenceConfirmers(m, uid).length >= ABSENCE_CONFIRMERS ? "absent" : undefined;
+}
+
 /**
  * 이 사람의 참석 기록이 잠기는 시각.
- * 기본은 회의 잠금(시작 + 24시간). 다른 팀원이 이 사람의 참석을 바꿨으면, 본인이 고칠 수 있게
- * 그 시각 + 12시간까지는 본인만 고칠 수 있고 그때 잠긴다 (잠금 직전에 몰래 "불참"으로 뒤집는 것 방지).
+ * 기본은 회의 잠금(시작 + 24시간). 다른 팀원이 이 사람의 참석을 바꿨거나 불참을 확인했으면, 본인이 고칠 수 있게
+ * 그 시각 + 12시간까지는 본인이 표시할 수 있고 그때 잠긴다 (잠금 직전에 몰래 "불참"으로 뒤집는 것 방지).
  */
-export function personalLockAt(m: Pick<Meeting, "attendanceLockAt" | "attendanceMarks">, uid: Uid): Ms {
+export function personalLockAt(m: Pick<Meeting, "attendanceLockAt" | "attendanceMarks"> & Partial<Pick<Meeting, "absenceConfirms">>, uid: Uid): Ms {
+  let lock = m.attendanceLockAt;
   const mark = m.attendanceMarks?.[uid];
-  if (!mark || mark.by === uid) return m.attendanceLockAt;
-  return Math.max(m.attendanceLockAt, mark.at + SELF_CORRECTION_MS);
+  if (mark && mark.by !== uid) lock = Math.max(lock, mark.at + SELF_CORRECTION_MS);
+  for (const [by, at] of Object.entries(m.absenceConfirms?.[uid] ?? {})) {
+    if (by !== uid) lock = Math.max(lock, at + SELF_CORRECTION_MS);
+  }
+  return lock;
+}
+
+/** 본인 참석을 표시할 수 있는가 (시작 30분 전 ~ 내 잠금 시각) */
+export function canSelfMark(m: Pick<Meeting, "heldAt" | "attendanceLockAt" | "attendanceMarks"> & Partial<Pick<Meeting, "absenceConfirms">>, uid: Uid, now: Ms): boolean {
+  return now >= m.heldAt - SELF_MARK_LEAD_MS && now < personalLockAt(m, uid);
+}
+
+/** 남의 불참을 확인할 수 있는 시간인가 (시작 ~ 회의 잠금) */
+export function canConfirmAbsence(m: Pick<Meeting, "heldAt" | "attendanceLockAt">, now: Ms): boolean {
+  return now >= m.heldAt && now < m.attendanceLockAt;
+}
+
+/** 근거에서 빠지는 "기록용" 회의인가 — 지난 시각으로 만든 회의 (화면 배지) */
+export function isRecordOnly(m: Pick<Meeting, "heldAt" | "createdAt"> & Partial<Pick<Meeting, "backdated">>): boolean {
+  return m.backdated === true || isBackdated(m.heldAt, m.createdAt);
 }
 
 /** 예정(가까운 순) · 지난(최근 순) */
@@ -65,12 +152,13 @@ export interface AttendanceSummary {
   unmarkedUids: Uid[];
 }
 
-/** 참석 요약 — 지금 팀원 기준 + 기록에 있는 사람(나간 사람 포함) */
-export function attendanceSummary(m: Pick<Meeting, "attendance">, memberUids: readonly Uid[]): AttendanceSummary {
-  const uids = Array.from(new Set([...memberUids, ...Object.keys(m.attendance)]));
-  const absentUids = uids.filter((u) => m.attendance[u] === "absent");
-  const unmarkedUids = uids.filter((u) => m.attendance[u] === undefined);
-  const present = uids.filter((u) => m.attendance[u] === "present").length;
+/** 참석 요약 — 지금 팀원 기준 + 기록에 있는 사람(나간 사람 포함). 값은 displayAttendance 기준 */
+export function attendanceSummary(m: MarkFields, memberUids: readonly Uid[]): AttendanceSummary {
+  const uids = Array.from(new Set([...memberUids, ...Object.keys(m.attendance), ...Object.keys(m.absenceConfirms ?? {})]));
+  const value = (u: Uid) => displayAttendance(m, u);
+  const absentUids = uids.filter((u) => value(u) === "absent");
+  const unmarkedUids = uids.filter((u) => value(u) === undefined);
+  const present = uids.filter((u) => value(u) === "present").length;
   return { present, total: uids.length, absentUids, unmarkedUids };
 }
 
@@ -155,10 +243,19 @@ export function describeMeetingLog(log: Pick<Log, "type" | "actorUid" | "data" |
       return `${who} "${log.targetLabel}"을(를) 만들었어요`;
     case "meeting.attendance": {
       const target = typeof d.uid === "string" ? nameOf(d.uid) : "";
+      if (d.kind === "confirm") return `${who} "${log.targetLabel}"에서 ${target}님의 불참을 확인했어요`;
+      if (d.kind === "unconfirm") return `${who} "${log.targetLabel}"에서 ${target}님 불참 확인을 거뒀어요`;
       const to = d.to === "present" ? "참석" : d.to === "absent" ? "불참" : "미정";
+      if (typeof d.uid === "string" && d.uid === log.actorUid) return `${who} "${log.targetLabel}"에 ${to}(으)로 표시했어요`;
       return `${who} "${log.targetLabel}"에서 ${target}님을 ${to}(으)로 표시했어요`;
     }
     case "meeting.edit":
+      if (d.fields === "decisions" && typeof d.fromText === "string" && typeof d.toText === "string") {
+        return `${who} "${log.targetLabel}" 결정 사항을 "${d.fromText}"에서 "${d.toText}"(으)로 고쳤어요`;
+      }
+      if (d.fields === "decisions" && d.action === "delete" && typeof d.fromText === "string") {
+        return `${who} "${log.targetLabel}" 결정 사항 "${d.fromText}"을(를) 지웠어요`;
+      }
       return `${who} "${log.targetLabel}"을(를) 수정했어요`;
     default:
       return `${who} "${log.targetLabel}"을(를) 바꿨어요`;

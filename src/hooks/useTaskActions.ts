@@ -16,12 +16,16 @@ export const SAVE_FAILED = "저장하지 못했어요. 내용은 그대로 두�
 export interface TaskActions {
   uid: Uid | null;
   create: (input: svc.NewTaskInput) => { id: string; committed: Promise<boolean> } | null;
-  /** 완료에서 되돌릴 때는 reason(이유)이 필요하다 — 완료한 담당자만 (보안 리뷰 C2) */
-  move: (task: Task, to: TaskStatus, order: number, reason?: string) => Promise<boolean>;
+  /** 완료에서 되돌릴 때는 reason(이유)이 필요하다 — 완료한 담당자만 (보안 리뷰 C2). 늦은 완료는 note(결과 설명) */
+  move: (task: Task, to: TaskStatus, order: number, reason?: string, note?: string) => Promise<boolean>;
   assign: (task: Task, assigneeUid: Uid | null) => Promise<boolean>;
   accept: (task: Task) => Promise<boolean>;
   decline: (task: Task, reason: string) => Promise<boolean>;
-  setDue: (task: Task, dueAt: Ms | null) => Promise<boolean>;
+  setDue: (task: Task, dueAt: Ms | null, reason?: string) => Promise<boolean>;
+  leaderAction: (task: Task, input: svc.LeaderActionInput) => Promise<boolean>;
+  raiseDispute: (task: Task, reason: string) => Promise<boolean>;
+  agreeDispute: (task: Task) => Promise<boolean>;
+  withdrawDispute: (task: Task) => Promise<boolean>;
   edit: (task: Task, patch: { title?: string; description?: string }) => Promise<boolean>;
   addLink: (task: Task, input: LinkInput) => Promise<boolean>;
   removeLink: (task: Task, linkId: string) => Promise<boolean>;
@@ -59,11 +63,15 @@ export function useTaskActions(teamId: string): TaskActions {
         const r = svc.createTask(db, actor, input);
         return { id: r.id, committed: run(() => r.committed) };
       },
-      move: (task, to, order, reason) => run((a) => svc.moveTask(db, a, task, to, order, reason), MOVE_FAILED),
+      move: (task, to, order, reason, note) => run((a) => svc.moveTask(db, a, task, to, order, reason, note), MOVE_FAILED),
       assign: (task, assigneeUid) => run((a) => svc.assignTask(db, a, task, assigneeUid)),
       accept: (task) => run((a) => svc.acceptTask(db, a, task)),
       decline: (task, reason) => run((a) => svc.declineTask(db, a, task, reason)),
-      setDue: (task, dueAt) => run((a) => svc.setDue(db, a, task, dueAt)),
+      setDue: (task, dueAt, reason) => run((a) => svc.setDue(db, a, task, dueAt, reason)),
+      leaderAction: (task, input) => run((a) => svc.leaderAction(db, a, task, input)),
+      raiseDispute: (task, reason) => run((a) => svc.raiseDispute(db, a, task, reason)),
+      agreeDispute: (task) => run((a) => svc.agreeDispute(db, a, task)),
+      withdrawDispute: (task) => run((a) => svc.withdrawDispute(db, a, task)),
       edit: (task, patch) => run((a) => svc.editTask(db, a, task, patch)),
       addLink: (task, input) => run((a) => svc.addLink(db, a, task, input)),
       removeLink: (task, linkId) => run((a) => svc.removeLink(db, a, task, linkId)),

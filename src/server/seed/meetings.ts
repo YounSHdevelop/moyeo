@@ -94,21 +94,36 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     const heldAt = kst(m.heldAt);
     const createdAt = heldAt - 2 * 24 * 60 * 60 * 1000; // 이틀 전에 잡은 회의
     const meetingRef = teamRef.collection("meetings").doc(m.id);
+    // 2차 검수 N2: 참석은 각자 본인이 표시하고, 오지 않은 사람은 참석한 민지 · 서준이 "불참 확인"(2명)
+    const present = roster.filter((u) => !m.absent.includes(u));
+    const confirmers = [uid.minji, uid.seojun];
     const attendance: Record<string, "present" | "absent"> = {};
-    for (const u of roster) attendance[u] = m.absent.includes(u) ? "absent" : "present";
-
-    const logs: { type: LogType; at: number; data: Record<string, LogValue> }[] = [
-      { type: "meeting.create", at: createdAt, data: { heldAt, fromSchedule: false } },
-      // 팀장이 회의 끝날 무렵 참석을 체크
-      ...roster.map((u, i) => ({ type: "meeting.attendance" as const, at: heldAt + (50 + i) * 60 * 1000, data: { uid: u, to: attendance[u] } })),
-      { type: "meeting.edit", at: kst(m.endAt) + 5 * 60 * 1000, data: { fields: "notes" } },
+    const attendanceMarks: Record<string, { by: string; at: ReturnType<typeof ts> }> = {};
+    const absenceConfirms: Record<string, Record<string, ReturnType<typeof ts>>> = {};
+    const logs: { type: LogType; at: number; actor: string; data: Record<string, LogValue> }[] = [
+      { type: "meeting.create", at: createdAt, actor: uid.minji, data: { heldAt, fromSchedule: false } },
     ];
+    present.forEach((u, i) => {
+      const at = heldAt + (2 + i) * 60 * 1000;
+      attendance[u] = "present";
+      attendanceMarks[u] = { by: u, at: ts(at) };
+      logs.push({ type: "meeting.attendance", at, actor: u, data: { uid: u, from: null, to: "present", kind: "self" } });
+    });
+    m.absent.forEach((u, i) => {
+      absenceConfirms[u] = {};
+      confirmers.forEach((c, j) => {
+        const at = heldAt + (50 + i * 2 + j) * 60 * 1000;
+        absenceConfirms[u][c] = ts(at);
+        logs.push({ type: "meeting.attendance", at, actor: c, data: { uid: u, to: "absent", kind: "confirm" } });
+      });
+    });
+    logs.push({ type: "meeting.edit", at: kst(m.endAt) + 5 * 60 * 1000, actor: uid.minji, data: { fields: "notes" } });
     let lastLogId = "";
     for (const l of logs) {
       const logRef = teamRef.collection("logs").doc();
       batch.set(logRef, {
         type: l.type,
-        actorUid: uid.minji,
+        actorUid: l.actor,
         targetType: "meeting",
         targetId: m.id,
         targetLabel: m.title,
@@ -125,6 +140,9 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
       endAt: ts(kst(m.endAt)),
       place: m.place,
       attendance,
+      attendanceMarks,
+      absenceConfirms,
+      backdated: false,
       attendanceLockAt: ts(heldAt + ATTENDANCE_LOCK_MS),
       notes: m.notes,
       notesVersion: 1,

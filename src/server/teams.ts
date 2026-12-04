@@ -13,7 +13,8 @@ import {
   inviteCodeFromIndexes,
   normalizeInviteCode,
 } from "@/domain/invite";
-import { ACTIVE_CASE_STATUSES, COOLDOWN, DUE_CHANGE_GRACE } from "@/domain/case";
+import { ACTIVE_CASE_STATUSES, COOLDOWN, DUE_CHANGE_GRACE, DUE_HISTORY_MAX } from "@/domain/case";
+import { restorableAssignment } from "@/domain/task";
 import { KICK_DURATION } from "@/domain/vote";
 import { caseSchema, inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
 import type { CreateTeamBody, UpdateMyProfileBody, UpdateTeamBody } from "@/domain/schemas";
@@ -213,6 +214,9 @@ export async function joinTeam(
     if ((await countMyTeams(uid, tx)) >= TEAM_LIMIT_PER_USER) throw apiError("TEAM_LIMIT");
     // ④ 닉네임 중복
     const members = await readMembers(team.id, tx);
+    // 나갈 때 풀린 내 담당 (2차 검수 N1) — 다시 들어오는 사람만, 쓰기 전에 읽는다
+    const previousMember = members.some((m) => m.uid === uid);
+    const releasedSnap = previousMember ? await tx.get(teamRef.collection("tasks").where("releasedFrom.uid", "==", uid)) : null;
     const active = members.filter((m) => team.memberUids.includes(m.uid));
     if (active.some((m) => sameNickname(m.nickname, nickname))) throw apiError("NICKNAME_TAKEN");
     // ⑤ 가입 (전에 나갔던 사람이면 문서를 되살린다)
@@ -240,6 +244,31 @@ export async function joinTeam(
       targetLabel: nickname,
       data: { rejoin: Boolean(previous) },
     });
+    // ⑦ 다시 들어온 사람: 그 사이 아무도 맡지 않았고 끝나지 않은 카드는 원래 담당 · 수락 상태로 (기록, N1)
+    for (const doc of releasedSnap?.docs ?? []) {
+      const parsed = taskSchema.safeParse(normalizeTimestamps({ id: doc.id, ...doc.data() }));
+      if (!parsed.success) continue;
+      const r = restorableAssignment(parsed.data, uid);
+      if (!r) continue;
+      const logId = appendLog(tx, team.id, {
+        type: "task.assign",
+        actorUid: "system",
+        targetType: "task",
+        targetId: doc.id,
+        targetLabel: parsed.data.title.slice(0, 100),
+        data: { from: null, to: uid, restored: true, acceptance: r.acceptance },
+      });
+      tx.update(doc.ref, {
+        assigneeUid: uid,
+        acceptance: r.acceptance,
+        acceptedAt: ts(r.acceptedAt),
+        assignedBy: r.assignedBy,
+        assignedAt: ts(r.assignedAt),
+        releasedFrom: null,
+        updatedAt: ts(now),
+        lastLogId: logId,
+      });
+    }
     return { teamId: team.id, joined: true };
   });
 }
@@ -269,6 +298,9 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
       const withinGrace = team.dueAtChangedAt != null && now - team.dueAtChangedAt < DUE_CHANGE_GRACE && team.dueAtPrev !== undefined;
       patch.dueAtPrev = ts(withinGrace ? (team.dueAtPrev ?? null) : team.dueAt);
       patch.dueAtChangedAt = ts(now);
+      // 2차 검수 N6: 바뀌기 전 값을 이력으로 (최근 7일 중 가장 늦은 값으로 판정, 최근 20개)
+      const history = [...(team.dueAtHistory ?? []), { dueAt: team.dueAt, replacedAt: now }].slice(-DUE_HISTORY_MAX);
+      patch.dueAtHistory = history.map((h) => ({ dueAt: ts(h.dueAt), replacedAt: ts(h.replacedAt) }));
       logData.from = team.dueAt;
       logData.to = body.dueAt;
     }
@@ -508,12 +540,22 @@ async function leaveInTx(
     const status = parsed.success ? parsed.data.status : (doc.get("status") as string | undefined);
     const archived = parsed.success ? parsed.data.archived : Boolean(doc.get("archived"));
     if (status === "done" || archived) continue;
+    // 풀린 담당을 남겨 둔다 — 같은 사람이 다시 들어오면 그대로 되돌린다 (2차 검수 N1: 나갔다 들어와 근거 지우기 방지)
+    const raw = doc.data();
     tx.update(doc.ref, {
       assigneeUid: null,
       acceptance: "none",
       assignedBy: null,
       assignedAt: null,
       acceptedAt: null,
+      releasedFrom: {
+        uid,
+        acceptance: (raw.acceptance as string | undefined) ?? "none",
+        acceptedAt: raw.acceptedAt ?? null,
+        assignedBy: (raw.assignedBy as string | undefined) ?? null,
+        assignedAt: raw.assignedAt ?? null,
+        at: Timestamp.fromMillis(now),
+      },
       updatedAt: Timestamp.fromMillis(now),
       lastLogId: leaveLogId,
     });

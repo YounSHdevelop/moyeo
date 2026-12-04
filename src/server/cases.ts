@@ -9,6 +9,7 @@ import type { z } from "zod";
 import {
   ACTIVE_CASE_STATUSES,
   COOLDOWN,
+  caseMembers,
   caseTransition,
   checkProposal,
   computeEvidence,
@@ -31,9 +32,10 @@ import type { Decision } from "@/domain/vote";
 import { normalizeTimestamps } from "@/lib/normalize";
 import { adminAuth, adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
-import { emailHash } from "./hash";
+import { assertHashReady, emailHash } from "./hash";
 import { readDoc, readTeam, snapToData, toFirestore, ts } from "./docs";
 import { apiError, validationError, type ErrorCode } from "./http";
+import { notify } from "./inbox";
 import { appendLog } from "./logs";
 
 /* ── 경로 · 변환 ─────────────────────────────────────────── */
@@ -205,6 +207,14 @@ function writeTransition(
       data: { ...LOG_DATA_STATUS(next), ...(i >= actorFrom ? extraLogData : {}) },
     });
   });
+
+  // 1-1) 당사자 알림 (2차 검수: 앱 안 알림함) — 사유 · 소명 내용은 넣지 않는다
+  const label = caseLabel(next);
+  const base = { actorUid: actor ?? ("system" as const), targetType: "case" as const, targetId: next.id, targetLabel: label, data: { status: next.status } };
+  if (r.logs.includes("case.second")) notify(tx, w.teamId, [next.targetUid], { ...base, type: "case.seconded", data: { status: next.status, defenseDueAt: next.defenseDueAt } }, now);
+  if (r.logs.includes("case.vote_open")) {
+    notify(tx, w.teamId, caseMembers(next, w.team.memberUids).filter((u) => u !== next.targetUid), { ...base, type: "case.vote_open" }, now);
+  }
 
   // 2) 사건 문서
   tx.set(caseRef, caseToFirestore(next));
@@ -452,11 +462,18 @@ export async function checkEligibility(uid: string, teamId: string, targetUid: s
     reasonCode: check.reasonCode,
     availableAt: check.availableAt,
     evidence,
-    notes: referenceNotes(targetUid, tasks, votes, now),
+    notes: referenceNotes(targetUid, tasks, votes, now, meetings),
   };
 }
 
 /* ── #20 발의 ─────────────────────────────────────────────── */
+
+/** 대상자가 담당인 할 일 + 팀장이 넘겨받은 대상자의 기한 넘긴 일 (2차 검수 U1: 대행으로 근거가 사라지지 않게) */
+async function targetTasksWithHandover(tx: Transaction, teamRef: DocumentReference, targetUid: Uid): Promise<Task[]> {
+  const own = parseTasksLenient(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", targetUid)));
+  const handed = parseTasksLenient(await tx.get(teamRef.collection("tasks").where("handover.uid", "==", targetUid)));
+  return [...own, ...handed.filter((h) => !own.some((t) => t.id === h.id))];
+}
 
 const BLOCK_ERROR: Record<ProposalBlock, ErrorCode> = {
   NOT_FOUND: "NOT_FOUND",
@@ -481,7 +498,7 @@ export async function proposeCase(
     const cases = parseDocs(await tx.get(casesOf(teamRef)), caseSchema);
     const targetSnap = await tx.get(teamRef.collection("members").doc(body.targetUid));
     const target = targetSnap.exists ? snapToData(targetSnap, memberSchema) : null;
-    const tasks = parseTasksLenient(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", body.targetUid)));
+    const tasks = await targetTasksWithHandover(tx, teamRef, body.targetUid);
     const meetings = parseMeetingsLenient(await tx.get(teamRef.collection("meetings")));
     // 한 팀 1건: 팀 문서의 activeCaseId로 동시 발의를 트랜잭션 충돌로 막는다 (보안 리뷰 L2)
     const activeId = team.activeCaseId ?? null;
@@ -516,6 +533,7 @@ export async function proposeCase(
     });
     tx.set(ref, caseToFirestore(c));
     tx.update(teamRef, { activeCaseId: c.id });
+    notify(tx, teamId, [c.targetUid], { type: "case.proposed", actorUid: "system", targetType: "case", targetId: c.id, targetLabel: caseLabel(c), data: { secondDueAt: c.secondDueAt } }, now);
     return { caseId: c.id, status: "proposed" as const, secondDueAt: c.secondDueAt };
   });
 }
@@ -527,11 +545,13 @@ export async function secondCase(uid: string, teamId: string, caseId: string, no
     // 근거를 다시 계산해 고정한다 (#21 ②③). 이 사건의 미리보기 근거는 "이미 쓴 근거"에서 뺀다
     const others = parseDocs(await tx.get(casesOf(w.teamRef)), caseSchema).filter((c) => c.id !== w.c.id);
     const meetings = parseMeetingsLenient(await tx.get(w.teamRef.collection("meetings")));
-    const evidence = computeEvidence(w.targetTasks, meetings, usedEvidenceKeys(others, w.c.targetUid), now, w.c.targetUid);
+    const handed = parseTasksLenient(await tx.get(w.teamRef.collection("tasks").where("handover.uid", "==", w.c.targetUid)));
+    const candidates = [...w.targetTasks, ...handed.filter((h) => !w.targetTasks.some((t) => t.id === h.id))];
+    const evidence = computeEvidence(candidates, meetings, usedEvidenceKeys(others, w.c.targetUid), now, w.c.targetUid);
     // 재청으로 잠글 근거 카드도 읽어 둔다 (새로 생긴 근거 카드 포함)
     const fresh = evidence.filter((e) => e.kind === "task_overdue" && !w.evidenceTasks.some((t) => t.id === e.refId));
     for (const e of fresh) {
-      const t = w.targetTasks.find((x) => x.id === e.refId);
+      const t = candidates.find((x) => x.id === e.refId);
       if (t) w.evidenceTasks.push(t);
     }
     return { type: "second", by: uid, evidence };
@@ -575,6 +595,7 @@ export async function openKickVote(uid: string, teamId: string, caseId: string, 
     now,
     async (w) => {
       assertTeamActive(w.team); // 삭제 유예 중에는 새 투표 불가 (9.1 #16)
+      assertHashReady(); // 비밀값이 없으면 가결 뒤 재가입 차단이 안 되므로 열지 않는다 (2차 검수 L2)
       return { type: "openVote", by: uid, voteId: voteRef.id };
     },
     (tx, w, res) => {

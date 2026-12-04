@@ -4,7 +4,7 @@ import { dueAtFromDateKey } from "../../src/domain/date";
 import {
   describeTaskLog,
   dueBadge,
-  dueChangeError,
+  dueError,
   filterToSearch,
   groupByStatus,
   initialTaskForm,
@@ -78,19 +78,34 @@ describe("내 할 일 (B3): 수락 대기 먼저, 마감 가까운 순, 완료�
   });
 });
 
-describe("마감 권한 (C4: 남의 카드는 늦추기만)", () => {
-  const accepted = { assigneeUid: U.doyun, acceptance: "accepted" as const, dueAt: due("2026-11-30") };
-  it("남은 앞당기기 불가, 늦추기 · 없애기 가능", () => {
-    expect(dueChangeError(accepted, due("2026-11-28"), U.minji)).not.toBeNull();
-    expect(dueChangeError(accepted, due("2026-12-02"), U.minji)).toBeNull();
-    expect(dueChangeError(accepted, null, U.minji)).toBeNull();
+describe("마감 권한 (C4 · 2차 검수 N4: 남의 카드는 담당자 · 팀장만, 팀장도 늦추기만)", () => {
+  const accepted = { assigneeUid: U.doyun, acceptance: "accepted" as const, dueAt: due("2026-11-30"), status: "doing" as const, caseLock: null };
+  const at = due("2026-11-27") - 3_600_000; // 마감 전
+  it("팀장: 앞당기기 불가, 늦추기 · 없애기 가능", () => {
+    expect(dueError(accepted, U.minji, due("2026-11-28"), at, false, U.minji)).not.toBeNull();
+    expect(dueError(accepted, U.minji, due("2026-12-02"), at, false, U.minji)).toBeNull();
+    expect(dueError(accepted, U.minji, null, at, false, U.minji)).toBeNull();
+  });
+  it("팀장 아닌 팀원은 남의 카드 마감을 늦추지도 못한다", () => {
+    expect(dueError(accepted, U.haeun, due("2026-12-02"), at, false, U.minji)).not.toBeNull();
+    expect(dueError({ ...accepted, acceptance: "pending" as const }, U.haeun, due("2026-12-02"), at, false, U.minji)).not.toBeNull();
   });
   it("담당자 본인 · 담당 없는 카드는 자유", () => {
-    expect(dueChangeError(accepted, due("2026-11-28"), U.doyun)).toBeNull();
-    expect(dueChangeError({ assigneeUid: null, acceptance: "none", dueAt: null }, due("2026-11-28"), U.me)).toBeNull();
+    expect(dueError(accepted, U.doyun, due("2026-11-28"), at, false, U.minji)).toBeNull();
+    expect(dueError({ ...accepted, assigneeUid: null, acceptance: "none" as const, dueAt: null }, U.me, due("2026-11-28"), at, false, U.minji)).toBeNull();
   });
-  it("담당자가 있는데 마감이 없으면 남은 새로 정할 수 없다", () => {
-    expect(dueChangeError({ ...accepted, dueAt: null }, due("2026-12-01"), U.minji)).not.toBeNull();
+  it("담당자가 있는데 마감이 없으면 팀장도 새로 정할 수 없다", () => {
+    expect(dueError({ ...accepted, dueAt: null }, U.minji, due("2026-12-01"), at, false, U.minji)).not.toBeNull();
+  });
+  it("이미 지난 마감: 담당자 본인 불가, 팀장만 사유와 함께", () => {
+    const late = due("2026-12-01") + 3_600_000;
+    expect(dueError(accepted, U.doyun, due("2026-12-03"), late, false, U.minji)).toContain("팀장에게 마감 연장");
+    expect(dueError(accepted, U.haeun, due("2026-12-03"), late, false, U.minji)).toContain("팀장만");
+    expect(dueError(accepted, U.minji, due("2026-12-03"), late, false, U.minji, null)).toContain("이유");
+    expect(dueError(accepted, U.minji, due("2026-12-03"), late, false, U.minji, "입원")).toBeNull();
+  });
+  it("사건 근거 카드는 누구도 못 바꾼다", () => {
+    expect(dueError(accepted, U.minji, due("2026-12-03"), at, true, U.minji)).not.toBeNull();
   });
 });
 

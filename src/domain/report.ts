@@ -1,6 +1,7 @@
 // src/domain/report.ts
 // 기여도 집계 (기획서 3.2 F2, 4.4 화면 7) · 대시보드 진행률(B1) · 팀원 현황(B5).
 // 점수 · 순위를 만들지 않는다. 기록을 그대로 센다. 순수 함수만 둔다.
+import { displayAttendance } from "./meeting";
 import { isOverdue } from "./date";
 import type { Meeting, Member, MemberStatus, Ms, Task, Uid, Vote } from "./types";
 
@@ -9,7 +10,7 @@ type TaskLike = Pick<
   "id" | "title" | "status" | "assigneeUid" | "acceptance" | "dueAt" | "archived" | "completedAt"
 > &
   Partial<Pick<Task, "completedBy">>;
-type MeetingLike = Pick<Meeting, "id" | "heldAt" | "attendance">;
+type MeetingLike = Pick<Meeting, "id" | "heldAt" | "attendance"> & Partial<Pick<Meeting, "attendanceMarks" | "absenceConfirms">>;
 type VoteLike = Pick<Vote, "id" | "status" | "round" | "eligibleUids" | "votedUids">;
 type MemberLike = Pick<
   Member,
@@ -83,7 +84,7 @@ export function meetingAttendance(uid: Uid, meetings: readonly MeetingLike[], no
   let total = 0;
   for (const m of meetings) {
     if (m.heldAt > now) continue;
-    const mark = m.attendance[uid];
+    const mark = displayAttendance(m, uid);
     if (mark === undefined) continue;
     total += 1;
     if (mark === "present") count += 1;

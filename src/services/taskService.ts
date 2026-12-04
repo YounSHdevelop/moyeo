@@ -9,7 +9,7 @@ import {
   taskWriteResponse,
   type CreateTaskBody,
 } from "@/domain/schemas";
-import { linkKindFromUrl, type LinkInput } from "@/domain/task";
+import { completionAssignment, linkKindFromUrl, type LinkInput } from "@/domain/task";
 import type { LinkAttachment, Ms, Task, TaskStatus, Uid } from "@/domain/types";
 import { caughtUpAt, optimisticInsert, optimisticPatch, withOptimistic } from "@/lib/optimistic";
 import { nowMs } from "@/services/serverClock";
@@ -59,10 +59,27 @@ export function assignmentFields(assigneeUid: Uid | null, myUid: Uid, now: Ms = 
   return { assigneeUid, acceptance: "pending" as const, assignedBy: myUid, assignedAt: now, acceptedAt: null };
 }
 
+/**
+ * 같은 카드에 대한 요청은 보낸 순서대로 하나씩 (2차 검수 L6: 빠르게 두 번 끌었을 때 요청이 뒤바뀌어 도착하면
+ * 먼저 끈 위치가 최종값이 되던 것). 화면은 바로 바뀌고(낙관적 반영), 서버 요청만 줄을 선다.
+ */
+const sendQueues = new Map<string, Promise<unknown>>();
+
+function inOrder<T>(key: string, send: () => Promise<T>): Promise<T> {
+  const prev = sendQueues.get(key) ?? Promise.resolve();
+  const next = prev.then(send, send);
+  sendQueues.set(key, next);
+  const cleanup = () => {
+    if (sendQueues.get(key) === next) sendQueues.delete(key);
+  };
+  next.then(cleanup, cleanup);
+  return next;
+}
+
 /** 카드 하나를 먼저 바꿔 보이고 서버에 보낸다 */
 async function patchAndSend(actor: TaskActor, taskId: string, patch: Record<string, unknown>, method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, body: unknown): Promise<void> {
   const token = optimisticPatch(tasksPath(actor.teamId), taskId, { ...patch, updatedAt: nowMs() });
-  await withOptimistic([token], () => api(method, url, body, taskWriteResponse), (r) => caughtUpAt(r.updatedAt));
+  await withOptimistic([token], () => inOrder(`${actor.teamId}/${taskId}`, () => api(method, url, body, taskWriteResponse)), (r) => caughtUpAt(r.updatedAt));
 }
 
 /* ── 만들기 ───────────────────────────────────────────── */
@@ -72,7 +89,7 @@ export interface NewTaskInput {
   description?: string;
   assigneeUid: Uid | null;
   dueAt: Ms | null;
-  status?: TaskStatus;
+  status?: "todo" | "doing";
   order: number;
   sourceMeetingId?: string | null;
 }
@@ -107,7 +124,7 @@ export function createTask(db: Firestore, actor: TaskActor, input: NewTaskInput)
     createdBy: actor.uid,
     createdAt: now,
     updatedAt: now,
-    completedAt: status === "done" ? now : null,
+    completedAt: null,
     lastLogId: "pending",
   };
   const token = optimisticInsert(tasksPath(actor.teamId), preview);
@@ -126,18 +143,40 @@ export function createTask(db: Firestore, actor: TaskActor, input: NewTaskInput)
 export function moveTask(
   _db: Firestore,
   actor: TaskActor,
-  task: Pick<Task, "id" | "title" | "status">,
+  task: Pick<Task, "id" | "title" | "status"> & Partial<Pick<Task, "assigneeUid" | "acceptance" | "assignedBy" | "assignedAt" | "acceptedAt">>,
   to: TaskStatus,
   order: number,
   reason?: string,
+  note?: string,
 ): Promise<void> {
   const now = nowMs();
   const patch: Record<string, unknown> = { order };
   if (to !== task.status) {
     patch.status = to;
     patch.completedAt = to === "done" ? now : null;
+    if (to === "done") {
+      patch.completionNote = note ?? null;
+      patch.dispute = null;
+      // 담당이 없거나 수락 대기면 완료한 사람이 맡은 것으로 (서버와 같은 규칙, 2차 검수 N7)
+      if (task.assigneeUid !== undefined && task.acceptance !== undefined) {
+        const r = completionAssignment(
+          { assigneeUid: task.assigneeUid, acceptance: task.acceptance, assignedBy: task.assignedBy ?? null, assignedAt: task.assignedAt ?? null, acceptedAt: task.acceptedAt ?? null },
+          actor.uid,
+          now,
+        );
+        patch.completedBy = r.completedBy;
+        if (r.patch) Object.assign(patch, r.patch);
+      }
+    } else if (task.status === "done") {
+      Object.assign(patch, { completedBy: null, completionNote: null, dispute: null });
+    }
   }
-  return patchAndSend(actor, task.id, patch, "POST", `${taskUrl(actor.teamId, task.id)}/move`, { status: to, order, ...(reason ? { reason } : {}) });
+  return patchAndSend(actor, task.id, patch, "POST", `${taskUrl(actor.teamId, task.id)}/move`, {
+    status: to,
+    order,
+    ...(reason ? { reason } : {}),
+    ...(note ? { note } : {}),
+  });
 }
 
 /* ── 담당 (C3) ────────────────────────────────────────── */
@@ -158,8 +197,43 @@ export function declineTask(_db: Firestore, actor: TaskActor, task: TaskRef, rea
 
 /* ── 마감 (C4) ────────────────────────────────────────── */
 
-export function setDue(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "dueAt">, dueAt: Ms | null): Promise<void> {
-  return patchAndSend(actor, task.id, { dueAt }, "PUT", `${taskUrl(actor.teamId, task.id)}/due`, { dueAt });
+/** 마감 바꾸기. 이미 지난 마감을 팀장이 바꿀 때는 reason(이유) — 담당자에게 알림이 간다 (2차 검수 N4) */
+export function setDue(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "dueAt">, dueAt: Ms | null, reason?: string): Promise<void> {
+  return patchAndSend(actor, task.id, { dueAt }, "PUT", `${taskUrl(actor.teamId, task.id)}/due`, { dueAt, ...(reason ? { reason: reason.trim() } : {}) });
+}
+
+/* ── 팀장 대행 · 이의 제기 (2차 검수 U1 · N3) ─────────── */
+
+export interface LeaderActionInput {
+  action: "reassign" | "reopen" | "complete";
+  reason: string;
+  assigneeUid?: Uid;
+  note?: string;
+}
+
+export function leaderAction(_db: Firestore, actor: TaskActor, task: Pick<Task, "id" | "title" | "status">, input: LeaderActionInput): Promise<void> {
+  const now = nowMs();
+  const patch: Record<string, unknown> =
+    input.action === "reopen"
+      ? { status: "doing", completedAt: null, completedBy: null, completionNote: null, dispute: null }
+      : input.action === "complete"
+        ? { status: "done", completedAt: now, completedBy: actor.uid, completionNote: input.note ?? null, dispute: null }
+        : assignmentFields(input.assigneeUid ?? null, actor.uid, now);
+  const body = { action: input.action, reason: input.reason.trim(), ...(input.assigneeUid ? { assigneeUid: input.assigneeUid } : {}), ...(input.note ? { note: input.note.trim() } : {}) };
+  return patchAndSend(actor, task.id, patch, "POST", `${taskUrl(actor.teamId, task.id)}/leader-action`, body);
+}
+
+export function raiseDispute(_db: Firestore, actor: TaskActor, task: TaskRef, reason: string): Promise<void> {
+  const text = reason.trim();
+  return patchAndSend(actor, task.id, { dispute: { byUid: actor.uid, reason: text, at: nowMs() } }, "POST", `${taskUrl(actor.teamId, task.id)}/dispute`, { reason: text });
+}
+
+export function agreeDispute(_db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
+  return patchAndSend(actor, task.id, { status: "doing", completedAt: null, completedBy: null, completionNote: null, dispute: null }, "POST", `${taskUrl(actor.teamId, task.id)}/dispute/agree`, undefined);
+}
+
+export function withdrawDispute(_db: Firestore, actor: TaskActor, task: TaskRef): Promise<void> {
+  return patchAndSend(actor, task.id, { dispute: null }, "DELETE", `${taskUrl(actor.teamId, task.id)}/dispute`, undefined);
 }
 
 /* ── 제목 · 설명 ──────────────────────────────────────── */

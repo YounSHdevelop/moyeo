@@ -39,8 +39,17 @@ export interface Team {
   /** 발표일을 바꾸기 전 값과 바꾼 시각 (바꾼 뒤 24시간은 이전 값으로 "3일 전" 판정, 리뷰 H6) */
   dueAtPrev?: Ms | null;
   dueAtChangedAt?: Ms | null;
+  /** 발표일을 바꿀 때마다 바뀌기 전 값과 바꾼 시각 (최근 20개, 2차 검수 N6: 최근 7일 중 가장 늦은 값으로 "3일 전" 판정) */
+  dueAtHistory?: DueAtChange[];
   /** 삭제를 실행 중 (가입 · 복구가 이 표시를 보고 거부, 리뷰 M7) */
   deleting?: boolean;
+}
+
+export interface DueAtChange {
+  /** 바뀌기 전 발표일 (null = 없음) */
+  dueAt: Ms | null;
+  /** 바꾼 시각 */
+  replacedAt: Ms;
 }
 
 export type MemberStatus = "active" | "left" | "removed";
@@ -111,6 +120,38 @@ export interface Task {
   /** 마지막으로 완료를 취소한 시각 · 사람 */
   reopenedAt?: Ms | null;
   reopenedBy?: Uid | null;
+  // ── 2차 검수 반영으로 추가 (서버만 씀) ──
+  /** 나갈 때 풀린 담당 (같은 사람이 다시 들어오면 복원, N1) */
+  releasedFrom?: ReleasedAssignment | null;
+  /** 기한이 지난 뒤 완료할 때 적은 결과 설명 (N3) */
+  completionNote?: string | null;
+  /** 완료에 대한 이의 (다른 팀원 1명이 동의하면 완료 취소, N3) */
+  dispute?: TaskDispute | null;
+  /** 이미 근거가 될 만큼 기한을 넘긴 일을 팀장이 넘겨받거나 대신 완료했을 때 원래 담당 — 근거는 그대로 남는다 (U1) */
+  handover?: TaskHandover | null;
+}
+
+export interface TaskHandover {
+  uid: Uid;
+  acceptedAt: Ms | null;
+  dueAt: Ms;
+  at: Ms;
+}
+
+export interface ReleasedAssignment {
+  uid: Uid;
+  acceptance: Acceptance;
+  acceptedAt: Ms | null;
+  assignedBy: Uid | null;
+  assignedAt: Ms | null;
+  /** 나간 시각 */
+  at: Ms;
+}
+
+export interface TaskDispute {
+  byUid: Uid;
+  reason: string;          // 10~200자
+  at: Ms;
 }
 
 export interface TaskComment {
@@ -242,6 +283,8 @@ export interface Meeting {
   backdated?: boolean;
   /** 참석 표시를 마지막으로 누가 언제 했는지 (uid → { by, at }) */
   attendanceMarks?: Record<Uid, AttendanceMark>;
+  /** 불참 확인: 대상 uid → (확인한 사람 uid → 시각). 남의 참석은 이것만 할 수 있다 (2차 검수 N2) */
+  absenceConfirms?: Record<Uid, Record<Uid, Ms>>;
 }
 
 export interface AttendanceMark {
@@ -313,6 +356,8 @@ export type LogType =
   | "meeting.create" | "meeting.attendance" | "meeting.edit" | "notice.set"
   // 서버만 쓰는 것 (보안 리뷰 이후에는 위 종류도 전부 서버가 쓴다)
   | "notice.clear" | "member.rename"
+  // 2차 검수 반영 (팀장 대행 · 이의 제기)
+  | "task.leader_act" | "task.dispute" | "task.dispute_agree" | "task.dispute_withdraw"
   | "team.create" | "team.edit" | "team.delete_request" | "team.delete_cancel"
   | "member.join" | "member.leave" | "member.removed" | "leader.transfer"
   | "invite.rotate" | "vote.create" | "vote.option_add" | "vote.close" | "vote.cancel"
@@ -329,4 +374,37 @@ export interface Log {
   targetLabel: string;      // 당시 제목 ("발표 자료 디자인")
   data: Record<string, string | number | boolean | null>; // 예: { from: "todo", to: "doing" }
   createdAt: Ms;            // 서버 시각
+}
+
+/* ── 알림함 (2차 검수: 앱 안 알림함 MVP) ───────────── */
+export type InboxType =
+  | "task.assigned"          // 남이 나에게 배정
+  | "task.due_change"        // 남이 내 카드 마감을 바꿈
+  | "task.leader_act"        // 팀장이 내 카드를 대신 처리
+  | "task.dispute"           // 내 완료에 이의
+  | "task.dispute_agree"     // 이의에 동의 → 내 완료 취소
+  | "meeting.absence_confirm" // 남이 내 불참을 확인
+  | "case.proposed"          // 나에 대한 경고가 올라옴
+  | "case.seconded"          // 재청 → 소명 기간 시작
+  | "case.vote_open";        // 추방 투표 열림 (투표권자)
+
+/** 회의 메모의 이전 버전 (teams/{t}/meetings/{m}/noteVersions/{id}) — 서버가 저장할 때 바로 전 내용을 보관 (2차 검수 N8) */
+export interface NoteVersion {
+  id: string;
+  notes: string;
+  version: number;
+  savedAt: Ms;
+  replacedBy: Uid;
+}
+
+export interface InboxItem {
+  id: string;
+  type: InboxType;
+  actorUid: Uid | "system";
+  targetType: "task" | "meeting" | "case" | "vote";
+  targetId: string;
+  targetLabel: string;     // 당시 제목
+  data: Record<string, string | number | boolean | null>;
+  createdAt: Ms;
+  read: boolean;
 }

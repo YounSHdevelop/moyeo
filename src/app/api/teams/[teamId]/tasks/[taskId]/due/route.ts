@@ -10,5 +10,5 @@ export const PUT = withApi<{ teamId: string; taskId: string }>(async (req, { par
   const user = await requireUser(req);
   await rateLimit(`write:${user.uid}`, RATE.default);
   const body = await parseBody(req, taskDueBody);
-  return ok(await setTaskDue(user.uid, pathId(params.teamId), pathId(params.taskId), body.dueAt, serverNow()));
+  return ok(await setTaskDue(user.uid, pathId(params.teamId), pathId(params.taskId), body.dueAt, serverNow(), body.reason));
 });

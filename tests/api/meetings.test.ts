@@ -49,18 +49,21 @@ describe.skipIf(!EMULATOR)("회의 API", () => {
     expect((await readMeeting(f, recent.data.meetingId)).backdated).toBe(false);
   });
 
-  it("참석: 시작 ~ 잠금 사이, 지금 팀원만, attendanceMarks에 누가 언제 · 기록 from/to", async () => {
+  it("참석: 본인은 시작 30분 전 ~ 잠금, 남은 불참 확인만(시작 ~ 잠금), 지금 팀원만, 누가 언제 · 기록", async () => {
     const f = await makeTeam();
     const now = Date.now();
     const id = (await mk(f, f.u.minji, { heldAt: now + HOUR })).data.meetingId;
-    expect((await mark(f, f.u.minji, id, f.u.doyun.uid, "present")).status).toBe(409); // 시작 전
+    expect((await mark(f, f.u.minji, id, f.u.minji.uid, "present")).status).toBe(409); // 시작 1시간 전
+    expect((await mark(f, f.u.minji, id, f.u.doyun.uid, "present")).status).toBe(403); // 남을 참석으로는 못 적음
     setServerNow(now + 2 * HOUR);
+    expect((await mark(f, f.u.minji, id, f.u.minji.uid, "present")).status).toBe(200);
     expect((await mark(f, f.u.minji, id, f.u.doyun.uid, "absent")).status).toBe(200);
     const m = await readMeeting(f, id);
-    expect(m.attendance[f.u.doyun.uid]).toBe("absent");
-    expect(m.attendanceMarks?.[f.u.doyun.uid]?.by).toBe(f.u.minji.uid);
+    expect(m.attendance[f.u.doyun.uid]).toBeUndefined();
+    expect(m.attendanceMarks?.[f.u.minji.uid]?.by).toBe(f.u.minji.uid);
+    expect(m.absenceConfirms?.[f.u.doyun.uid]?.[f.u.minji.uid]).toBeTypeOf("number");
     const log = (await db().doc(`teams/${f.teamId}/logs/${m.lastLogId}`).get()).data();
-    expect(log).toMatchObject({ type: "meeting.attendance", data: { uid: f.u.doyun.uid, from: null, to: "absent" } });
+    expect(log).toMatchObject({ type: "meeting.attendance", data: { uid: f.u.doyun.uid, to: "absent", kind: "confirm" } });
     expect((await mark(f, f.u.minji, id, "not-a-member", "present")).status).toBe(422);
     setServerNow(now + HOUR + DAY + 60_000); // 잠금 뒤
     expect((await mark(f, f.u.seojun, id, f.u.seojun.uid, "present")).status).toBe(409);
@@ -71,12 +74,14 @@ describe.skipIf(!EMULATOR)("회의 API", () => {
     const now = Date.now();
     const id = (await mk(f, f.u.minji, { heldAt: now + HOUR })).data.meetingId;
     setServerNow(now + HOUR + DAY - 2 * 60_000); // 잠금 2분 전
+    expect((await mark(f, f.u.seojun, id, f.u.seojun.uid, "present")).status).toBe(200);
     expect((await mark(f, f.u.seojun, id, f.u.doyun.uid, "absent")).status).toBe(200);
     setServerNow(now + HOUR + DAY + 2 * HOUR); // 잠금 뒤 2시간
-    expect((await mark(f, f.u.seojun, id, f.u.doyun.uid, "absent")).status).toBe(409); // 남은 못 바꿈
-    expect((await mark(f, f.u.doyun, id, f.u.doyun.uid, "present")).status).toBe(200); // 본인은 고침
+    expect((await mark(f, f.u.haeun, id, f.u.haeun.uid, "present")).status).toBe(409); // 다른 사람은 잠김
+    expect((await mark(f, f.u.doyun, id, f.u.doyun.uid, "present")).status).toBe(200); // 본인은 12시간 안에 표시
     expect((await readMeeting(f, id)).attendance[f.u.doyun.uid]).toBe("present");
-    expect((await mark(f, f.u.doyun, id, f.u.doyun.uid, "absent")).status).toBe(409); // 본인이 고친 뒤 잠김
+    setServerNow(now + HOUR + DAY + 13 * HOUR); // 확인 + 12시간이 지나면 본인도 잠김
+    expect((await mark(f, f.u.doyun, id, f.u.doyun.uid, "absent")).status).toBe(409);
   });
 
   it("시각 변경은 시작 전 · 미래로만 (잠금도 함께), 기록 from/to", async () => {

@@ -8,12 +8,14 @@ import type {
   CaseEvidence,
   ConfirmedSlot,
   Decision,
+  InboxItem,
   Invite,
   LinkAttachment,
   Log,
   LogType,
   Meeting,
   Member,
+  NoteVersion,
   PinnedNotice,
   Schedule,
   ScheduleResponse,
@@ -186,6 +188,7 @@ export const teamSchema: z.ZodType<Team> = z.object({
   removedEmailHashes: z.array(z.string()).optional(),
   dueAtPrev: ms.nullable().optional(),
   dueAtChangedAt: ms.nullable().optional(),
+  dueAtHistory: z.array(z.object({ dueAt: ms.nullable(), replacedAt: ms })).optional(),
   deleting: z.boolean().optional(),
 });
 
@@ -244,6 +247,20 @@ export const taskSchema: z.ZodType<Task> = z.object({
   completedBy: z.string().nullable().optional(),
   reopenedAt: ms.nullable().optional(),
   reopenedBy: z.string().nullable().optional(),
+  releasedFrom: z
+    .object({
+      uid: z.string(),
+      acceptance: z.enum(["none", "self", "pending", "accepted"]),
+      acceptedAt: ms.nullable(),
+      assignedBy: z.string().nullable(),
+      assignedAt: ms.nullable(),
+      at: ms,
+    })
+    .nullable()
+    .optional(),
+  completionNote: z.string().nullable().optional(),
+  dispute: z.object({ byUid: z.string(), reason: z.string(), at: ms }).nullable().optional(),
+  handover: z.object({ uid: z.string(), acceptedAt: ms.nullable(), dueAt: ms, at: ms }).nullable().optional(),
 });
 
 export const taskCommentSchema: z.ZodType<TaskComment> = z.object({
@@ -357,6 +374,7 @@ export const meetingSchema: z.ZodType<Meeting> = z.object({
   lastLogId: z.string(),
   backdated: z.boolean().optional(),
   attendanceMarks: z.record(z.string(), z.object({ by: z.string(), at: ms })).optional(),
+  absenceConfirms: z.record(z.string(), z.record(z.string(), ms)).optional(),
 });
 
 export const caseEvidenceSchema: z.ZodType<CaseEvidence> = z.object({
@@ -405,6 +423,7 @@ export const LOG_TYPES = [
   "case.resolved", "case.lapsed", "case.vote_open", "case.passed",
   "case.rejected", "case.target_left",
   "notice.clear", "member.rename",
+  "task.leader_act", "task.dispute", "task.dispute_agree", "task.dispute_withdraw",
 ] as const satisfies readonly LogType[];
 
 export const logSchema: z.ZodType<Log> = z.object({
@@ -416,6 +435,31 @@ export const logSchema: z.ZodType<Log> = z.object({
   targetLabel: z.string(),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
   createdAt: ms,
+});
+
+export const INBOX_TYPES = [
+  "task.assigned", "task.due_change", "task.leader_act", "task.dispute", "task.dispute_agree",
+  "meeting.absence_confirm", "case.proposed", "case.seconded", "case.vote_open",
+] as const satisfies readonly InboxItem["type"][];
+
+export const noteVersionSchema: z.ZodType<NoteVersion> = z.object({
+  id: z.string(),
+  notes: z.string(),
+  version: z.number().int(),
+  savedAt: ms,
+  replacedBy: z.string(),
+});
+
+export const inboxItemSchema: z.ZodType<InboxItem> = z.object({
+  id: z.string(),
+  type: z.enum(INBOX_TYPES),
+  actorUid: z.string(),
+  targetType: z.enum(["task", "meeting", "case", "vote"]),
+  targetId: z.string(),
+  targetLabel: z.string(),
+  data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  createdAt: ms,
+  read: z.boolean(),
 });
 
 /* ── 서버 응답의 data (apiClient가 검증) ─────────────── */
@@ -526,14 +570,14 @@ const orderField = z.number({ error: "순서 값이 필요해요." }).finite("�
 const taskStatusField = z.enum(["todo", "doing", "done"]);
 const taskDescription = z.string().trim().max(1000, "설명은 1000자까지예요.");
 
-/** POST /api/teams/{teamId}/tasks */
+/** POST /api/teams/{teamId}/tasks — 만들자마자 완료로는 둘 수 없다 (2차 검수 L4: 완료 수 부풀리기) */
 export const createTaskBody = z.object({
   id: docIdField.optional(),
   title: trimmed(1, 60, "제목"),
   description: taskDescription.default(""),
   assigneeUid: uid.nullable().default(null),
   dueAt: ms.nullable().default(null),
-  status: taskStatusField.default("todo"),
+  status: z.enum(["todo", "doing"], { error: "새 할 일은 '할 일'이나 '진행 중'으로만 만들 수 있어요." }).default("todo"),
   order: orderField,
 });
 export type CreateTaskBody = z.infer<typeof createTaskBody>;
@@ -544,11 +588,17 @@ export const editTaskBody = z
   .refine((b) => b.title !== undefined || b.description !== undefined, "바꿀 내용을 입력해 주세요.");
 export type EditTaskBody = z.infer<typeof editTaskBody>;
 
+/** 기한이 지난 수락한 일을 완료할 때의 결과 설명 (결과물 링크가 없으면 필수, 2차 검수 N3) */
+export const COMPLETION_NOTE_MIN = 20;
+export const COMPLETION_NOTE_MAX = 300;
+const completionNoteField = trimmed(COMPLETION_NOTE_MIN, COMPLETION_NOTE_MAX, "결과 설명");
+
 /** POST …/tasks/{taskId}/move — 완료에서 되돌릴 때는 reason 필수 */
 export const moveTaskBody = z.object({
   status: taskStatusField,
   order: orderField,
   reason: trimmed(1, 100, "되돌리는 이유").optional(),
+  note: completionNoteField.optional(),
 });
 export type MoveTaskBody = z.infer<typeof moveTaskBody>;
 
@@ -560,9 +610,26 @@ export type AssignTaskBody = z.infer<typeof assignTaskBody>;
 export const declineTaskBody = z.object({ reason: trimmed(1, 100, "거절 사유") });
 export type DeclineTaskBody = z.infer<typeof declineTaskBody>;
 
-/** PUT …/tasks/{taskId}/due */
-export const taskDueBody = z.object({ dueAt: ms.nullable() });
+/** PUT …/tasks/{taskId}/due — 이미 지난 마감을 바꾸는 팀장은 reason 필수 (2차 검수 N4) */
+export const taskDueBody = z.object({ dueAt: ms.nullable(), reason: trimmed(2, 100, "바꾸는 이유").optional() });
 export type TaskDueBody = z.infer<typeof taskDueBody>;
+
+/** POST …/tasks/{taskId}/leader-action — 팀장 대행 (2차 검수 U1 · N3) */
+export const leaderActionBody = z
+  .object({
+    action: z.enum(["reassign", "reopen", "complete"]),
+    reason: trimmed(5, 200, "사유"),
+    /** reassign일 때 새 담당 (팀장 본인이면 바로 맡음, 다른 팀원이면 수락 대기) */
+    assigneeUid: uid.optional(),
+    /** complete일 때 결과 설명 (결과물 링크가 없고 기한이 지났으면 필수) */
+    note: completionNoteField.optional(),
+  })
+  .refine((b) => b.action !== "reassign" || b.assigneeUid !== undefined, { message: "새 담당을 골라 주세요.", path: ["assigneeUid"] });
+export type LeaderActionBody = z.infer<typeof leaderActionBody>;
+
+/** POST …/tasks/{taskId}/dispute — 완료에 이의 제기 */
+export const disputeBody = z.object({ reason: trimmed(10, 200, "이의 사유") });
+export type DisputeBody = z.infer<typeof disputeBody>;
 
 /** POST …/tasks/{taskId}/links */
 export const addLinkBody = z.object({
@@ -661,7 +728,7 @@ export const confirmScheduleBody = z
 export type ConfirmScheduleBody = z.infer<typeof confirmScheduleBody>;
 
 /** PUT …/schedules/{scheduleId}/place-vote */
-export const placeVoteBody = z.object({ voteId: z.string().min(1) });
+export const placeVoteBody = z.object({ voteId: docIdField });
 export type PlaceVoteBody = z.infer<typeof placeVoteBody>;
 
 /** PUT /api/teams/{teamId}/notice */

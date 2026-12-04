@@ -1,19 +1,34 @@
 import "server-only";
 // 회의 서버 로직 (보안 리뷰 C1 · C3 · H1 반영 — 예전에는 브라우저가 Firestore에 직접 썼다).
 //  - 만들기: 시작 시각이 지금 - 1시간보다 앞이면 "기록용"(backdated)으로 저장 → 경고 근거에서 빠진다
-//  - 참석: 시작 ~ 회의 잠금(시작 + 24시간) 사이. 남이 바꾼 내 참석은 그 뒤 12시간 동안 나만 고칠 수 있다
-//    (personalLockAt). 누가 언제 바꿨는지 attendanceMarks에 남긴다
-//  - 메모: 내가 읽은 버전 + 1로만, 이전 내용은 noteVersions에 보관, meeting.edit 기록
+//  - 참석(2차 검수 N2): 참석은 각자 본인이 표시(시작 30분 전 ~ 내 잠금). 남은 "불참 확인"만 할 수 있고(시작 ~ 회의 잠금),
+//    확인하려면 내가 먼저 "참석"을 표시해야 한다. 남이 내 불참을 확인하면 그 뒤 12시간 동안 내가 참석을 표시할 수 있다
+//    (personalLockAt) + 알림함. 누가 언제 표시했는지 attendanceMarks · absenceConfirms에 남긴다
+//  - 지난 시각으로 만든 "기록용" 회의는 만든 뒤 24시간 동안 참석을 적을 수 있다(근거에는 안 쓰임, U2)
+//  - 메모: 내가 읽은 버전 + 1로만, 이전 내용은 noteVersions에 보관(최근 30개), meeting.edit 기록
 //  - 결정 사항 · 할 일로 만들기
 import { randomBytes } from "node:crypto";
-import { FieldPath, type DocumentReference, type Transaction } from "firebase-admin/firestore";
-import { DECISIONS_MAX, MEETING_LIMIT, attendanceLockAt, isBackdated, personalLockAt } from "@/domain/meeting";
+import { FieldPath, FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import {
+  ATTENDANCE_LOCK_MS,
+  DECISIONS_MAX,
+  MEETING_LIMIT,
+  SELF_CORRECTION_MS,
+  SELF_MARK_LEAD_MS,
+  attendanceLockAt,
+  canConfirmAbsence,
+  isBackdated,
+  personalLockAt,
+  selfMark,
+} from "@/domain/meeting";
+import { formatShortDateTime } from "@/domain/date";
 import { meetingSchema, type CreateMeetingBody, type DecisionBody, type EditMeetingBody } from "@/domain/schemas";
 import type { Decision, LogType, Meeting, Ms, Team, Uid } from "@/domain/types";
 import { adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
 import { readDoc, ts } from "./docs";
 import { ApiError, apiError, validationError } from "./http";
+import { notify } from "./inbox";
 import { appendLog } from "./logs";
 import { assertTaskCapacity, writeNewTask } from "./tasks";
 
@@ -74,7 +89,8 @@ export function writeNewMeeting(tx: Transaction, teamId: string, ref: DocumentRe
     endAt: ts(input.endAt),
     place: input.place,
     attendance: {},
-    attendanceLockAt: ts(attendanceLockAt(input.heldAt)),
+    // 기록용 회의는 만든 뒤 24시간 동안 참석을 적을 수 있다 (근거에는 쓰이지 않음, 2차 검수 U2)
+    attendanceLockAt: ts(backdated ? Math.max(attendanceLockAt(input.heldAt), now + ATTENDANCE_LOCK_MS) : attendanceLockAt(input.heldAt)),
     notes: "",
     notesVersion: 0,
     decisions: [],
@@ -85,6 +101,7 @@ export function writeNewMeeting(tx: Transaction, teamId: string, ref: DocumentRe
     lastLogId: logId,
     backdated,
     attendanceMarks: {},
+    absenceConfirms: {},
   });
 }
 
@@ -153,14 +170,44 @@ export async function editMeeting(uid: Uid, teamId: string, meetingId: string, b
   });
 }
 
-/* ── 참석 (E2, C1 방향 ③) ─────────────────────────────── */
+/* ── 참석 (E2, C1 방향 ③, 2차 검수 N2 · N5 · U4) ─────────── */
 
 export const ATTENDANCE_TEXT = {
-  notStarted: "회의가 시작된 뒤에 참석을 기록할 수 있어요.",
+  notStarted: "회의가 시작된 뒤에 불참을 확인할 수 있어요.",
+  tooEarly: "참석은 회의 시작 30분 전부터 표시할 수 있어요.",
   locked: "참석 기록이 잠겼어요. 회의 시작 24시간 뒤에는 바꿀 수 없어요.",
-  selfOnly: "다른 팀원이 바꾼 참석은 본인만 12시간 안에 고칠 수 있어요.",
+  selfOnly: "남의 참석은 본인이 표시해요. 다른 팀원에게는 '불참 확인'만 할 수 있어요.",
+  presentFirst: "내 참석을 먼저 표시해 주세요. 회의에 참석한 사람만 불참을 확인할 수 있어요.",
+  notConfirmed: "내가 확인한 불참이 없어요.",
 } as const;
 
+/** 본인 참석 표시: 시작 30분 전 ~ 내 잠금 시각 */
+async function markSelf(ctx: MeetingCtx, tx: Transaction, teamId: string, uid: Uid, value: "present" | "absent", now: Ms) {
+  const m = ctx.meeting;
+  if (now < m.heldAt - SELF_MARK_LEAD_MS) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.tooEarly);
+  if (now >= personalLockAt(m, uid)) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.locked);
+  const from = selfMark(m, uid);
+  if (from === value && m.attendanceMarks?.[uid]?.by === uid) return false;
+  const logId = log(tx, teamId, uid, "meeting.attendance", m.id, m.title, { uid, from: m.attendance[uid] ?? null, to: value, kind: "self" });
+  tx.update(
+    ctx.ref,
+    new FieldPath("attendance", uid),
+    value,
+    new FieldPath("attendanceMarks", uid),
+    { by: uid, at: ts(now) },
+    "updatedAt",
+    ts(now),
+    "lastLogId",
+    logId,
+  );
+  return true;
+}
+
+/**
+ * PUT …/attendance/{uid}
+ *  - 내 것: 참석 · 불참 표시
+ *  - 남의 것: value = "absent"만 = 불참 확인 (내가 "참석"을 표시했어야 함). 대상자에게 알림
+ */
 export async function setAttendance(
   uid: Uid,
   teamId: string,
@@ -173,28 +220,46 @@ export async function setAttendance(
     const ctx = await loadMeeting(tx, uid, teamId, meetingId);
     const m = ctx.meeting;
     if (!ctx.team.memberUids.includes(targetUid)) throw validationError({ uid: "지금 팀원만 기록할 수 있어요." });
-    if (now < m.heldAt) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.notStarted);
     if (targetUid === uid) {
-      if (now >= personalLockAt(m, uid)) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.locked);
-    } else {
-      if (now >= m.attendanceLockAt) {
-        throw apiError("CASE_WRONG_STATE", now < personalLockAt(m, targetUid) ? ATTENDANCE_TEXT.selfOnly : ATTENDANCE_TEXT.locked);
-      }
+      const changed = await markSelf(ctx, tx, teamId, uid, value, now);
+      return { meetingId, updatedAt: changed ? now : m.updatedAt };
     }
-    const from = m.attendance[targetUid] ?? null;
-    if (from === value) return { meetingId, updatedAt: m.updatedAt };
-    const logId = log(tx, teamId, uid, "meeting.attendance", meetingId, m.title, { uid: targetUid, from, to: value });
-    tx.update(
-      ctx.ref,
-      new FieldPath("attendance", targetUid),
-      value,
-      new FieldPath("attendanceMarks", targetUid),
-      { by: uid, at: ts(now) },
-      "updatedAt",
-      ts(now),
-      "lastLogId",
-      logId,
+    if (value !== "absent") throw apiError("FORBIDDEN", ATTENDANCE_TEXT.selfOnly);
+    if (now < m.heldAt) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.notStarted);
+    if (!canConfirmAbsence(m, now)) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.locked);
+    if (selfMark(m, uid) !== "present") throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.presentFirst);
+    if (m.absenceConfirms?.[targetUid]?.[uid] !== undefined) return { meetingId, updatedAt: m.updatedAt };
+    const logId = log(tx, teamId, uid, "meeting.attendance", meetingId, m.title, { uid: targetUid, to: "absent", kind: "confirm" });
+    tx.update(ctx.ref, new FieldPath("absenceConfirms", targetUid, uid), ts(now), "updatedAt", ts(now), "lastLogId", logId);
+    // 본인에게 알림: 12시간 안에 참석을 표시할 수 있다 (U4)
+    const until = Math.max(personalLockAt(m, targetUid), now + SELF_CORRECTION_MS);
+    notify(
+      tx,
+      teamId,
+      [targetUid],
+      {
+        type: "meeting.absence_confirm",
+        actorUid: uid,
+        targetType: "meeting",
+        targetId: meetingId,
+        targetLabel: m.title,
+        data: { until, untilText: formatShortDateTime(until) },
+      },
+      now,
     );
+    return { meetingId, updatedAt: now };
+  });
+}
+
+/** DELETE …/attendance/{uid} — 내가 한 불참 확인 거두기 (회의 잠금 전) */
+export async function withdrawAbsenceConfirm(uid: Uid, teamId: string, meetingId: string, targetUid: Uid, now: Ms): Promise<MeetingWriteResult> {
+  return adminDb().runTransaction(async (tx) => {
+    const ctx = await loadMeeting(tx, uid, teamId, meetingId);
+    const m = ctx.meeting;
+    if (m.absenceConfirms?.[targetUid]?.[uid] === undefined) throw apiError("NOT_FOUND", ATTENDANCE_TEXT.notConfirmed);
+    if (!canConfirmAbsence(m, now)) throw apiError("CASE_WRONG_STATE", ATTENDANCE_TEXT.locked);
+    const logId = log(tx, teamId, uid, "meeting.attendance", meetingId, m.title, { uid: targetUid, to: null, kind: "unconfirm" });
+    tx.update(ctx.ref, new FieldPath("absenceConfirms", targetUid, uid), FieldValue.delete(), "updatedAt", ts(now), "lastLogId", logId);
     return { meetingId, updatedAt: now };
   });
 }
@@ -210,6 +275,9 @@ export class NotesConflict extends ApiError {
   }
 }
 
+/** 회의 하나에 남기는 메모 이전 버전 수 (L3) */
+export const NOTE_VERSIONS_KEEP = 30;
+
 export async function saveNotes(uid: Uid, teamId: string, meetingId: string, notes: string, baseVersion: number, now: Ms): Promise<{ notesVersion: number }> {
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadMeeting(tx, uid, teamId, meetingId);
@@ -221,8 +289,10 @@ export async function saveNotes(uid: Uid, teamId: string, meetingId: string, not
       throw new NotesConflict(byUid, m.notesVersion);
     }
     if (notes === m.notes) return { notesVersion: m.notesVersion };
-    // 이전 내용 보관 — 누가 지워도 되살릴 수 있게 (C3)
+    // 이전 내용 보관 — 누가 지워도 되살릴 수 있게 (C3). 회의당 최근 30개만 (2차 검수 L3)
     if (m.notes) {
+      const old = await tx.get(ctx.ref.collection("noteVersions").orderBy("version", "desc"));
+      old.docs.slice(NOTE_VERSIONS_KEEP - 1).forEach((d) => tx.delete(d.ref));
       tx.create(ctx.ref.collection("noteVersions").doc(), { notes: m.notes, version: m.notesVersion, savedAt: ts(now), replacedBy: uid });
     }
     const logId = log(tx, teamId, uid, "meeting.edit", meetingId, m.title, { fields: "notes", fromLength: m.notes.length, toLength: notes.length });
@@ -250,7 +320,7 @@ export async function addDecision(uid: Uid, teamId: string, meetingId: string, b
     checkAssignee(ctx.team, body.assigneeUid);
     const id = `d${randomBytes(6).toString("base64url")}`;
     const decisions = [...m.decisions, { id, text: body.text, assigneeUid: body.assigneeUid, dueAt: body.dueAt, taskId: null }];
-    const logId = log(tx, teamId, uid, "meeting.edit", meetingId, m.title, { fields: "decisions", decisionId: id, action: "add" });
+    const logId = log(tx, teamId, uid, "meeting.edit", meetingId, m.title, { fields: "decisions", decisionId: id, action: "add", toText: body.text.slice(0, 200) });
     tx.update(ctx.ref, { decisions: decisions.map(decisionToFirestore), updatedAt: ts(now), lastLogId: logId });
     return { decisionId: id };
   });
@@ -275,7 +345,10 @@ export async function updateDecision(
       body === null
         ? m.decisions.filter((d) => d.id !== decisionId)
         : m.decisions.map((d) => (d.id === decisionId ? { ...d, text: body.text, assigneeUid: body.assigneeUid, dueAt: body.dueAt } : d));
-    const logId = log(tx, teamId, uid, "meeting.edit", meetingId, m.title, { fields: "decisions", decisionId, action: body === null ? "delete" : "edit" });
+    // 무엇에서 무엇으로 (2차 검수 N8, 각 200자)
+    const logData: Record<string, LogValue> = { fields: "decisions", decisionId, action: body === null ? "delete" : "edit", fromText: target.text.slice(0, 200) };
+    if (body) logData.toText = body.text.slice(0, 200);
+    const logId = log(tx, teamId, uid, "meeting.edit", meetingId, m.title, logData);
     tx.update(ctx.ref, { decisions: decisions.map(decisionToFirestore), updatedAt: ts(now), lastLogId: logId });
     return { decisionId };
   });

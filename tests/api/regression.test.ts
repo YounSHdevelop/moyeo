@@ -359,6 +359,7 @@ describe.skipIf(!EMULATOR)("API 회귀: 리뷰 치명 · 높음 (서버로 옮�
       });
       expect(m.status).toBe(201);
       expect((await db().doc(`teams/${f.teamId}/meetings/${m.data.meetingId}`).get()).get("backdated")).toBe(true);
+      await call(attendanceRoute, { method: "PUT", user: f.u.s, params: { teamId: f.teamId, meetingId: m.data.meetingId, uid: f.u.s.uid }, body: { value: "present" } });
       const a = await call(attendanceRoute, { method: "PUT", user: f.u.s, params: { teamId: f.teamId, meetingId: m.data.meetingId, uid: f.u.t.uid }, body: { value: "absent" } });
       expect(a.status).toBe(200);
     }

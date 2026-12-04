@@ -2539,7 +2539,7 @@ paths:
       tags: [ 할 일 · 회의 · 일정 ]
       summary: 할 일 상태 · 순서 바꾸기
       description: |-
-        담당이 확정된 카드(self · accepted)는 담당자만 옮긴다. 완료 취소는 완료한 담당자(completedBy)만, `reason` 필수. 경고 근거 카드는 결과물 링크가 있어야 완료. 완료하면 `completedBy`(그때의 담당)를 고정하고, 되돌리면 `reopenedAt` · `reopenedBy`를 남긴다. 같은 열 안 순서만 바꾸면 기록 없음.
+        담당이 확정된 카드(self · accepted)는 담당자만 옮긴다. 완료 취소는 완료한 사람(completedBy)만, `reason` 필수. 경고 근거 카드(재청 전 포함)는 결과물 링크가 있어야 완료(409). 기한이 지난 맡은 일은 결과물 링크 또는 `note`(결과 설명 20자 이상)가 있어야 완료(422 fields.note). 담당이 없거나 수락 대기인 카드를 완료하면 완료한 사람이 맡은 것으로 처리(2차 검수 N3 · N7). 완료하면 `completedBy`(그때의 담당)를 고정하고, 되돌리면 `reopenedAt` · `reopenedBy`를 남긴다. 같은 열 안 순서만 바꾸면 기록 없음.
 
         보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
       operationId: moveTask
@@ -2601,6 +2601,236 @@ paths:
                 VALIDATION_FAILED:
                   summary: VALIDATION_FAILED
                   value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/leader-action:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 팀장 대행 (넘겨받기 · 넘기기 · 완료 취소 · 대신 완료)
+      description: |-
+        팀장만. 사유(5~200자) 필수. `reassign`은 `assigneeUid`(팀장 본인 → 바로 맡음, 다른 팀원 → 수락 대기), `complete`는 기한이 지났고 결과물 링크가 없으면 `note`(결과 설명 20자 이상). 진행 중 경고의 근거 카드 · 대상자 카드는 안 되고, 팀장이 사건 당사자여도 안 된다. 이미 근거가 될 만큼 기한을 넘긴 일을 넘겨받거나 대신 완료하면 `handover`로 원래 담당자의 근거가 남는다. 기록(task.leader_act) + 원래 담당자 알림함.
+
+        2차 검수 뒤 추가. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: leaderAction
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"action": "reassign", "reason": "도윤님이 입원해서 제가 넘겨받아요", "assigneeUid": "u-minji"}
+      x-zod-request: leaderActionBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/dispute:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 완료에 이의 제기
+      description: |-
+        완료한 사람 말고 아무 팀원이나. 사유 10~200자. 한 카드에 열린 이의는 하나. 다른 팀원 1명이 동의하면(`/dispute/agree`) 완료가 취소된다. 기록(task.dispute) + 완료한 사람 알림함.
+
+        2차 검수 뒤 추가. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: raiseDispute
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"reason": "올린 링크가 빈 문서예요. 내용이 없어요."}
+      x-zod-request: disputeBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 이의 거두기
+      description: |-
+        이의를 올린 사람만. 기록(task.dispute_withdraw).
+
+        2차 검수 뒤 추가. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: withdrawDispute
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/dispute/agree:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 이의에 동의 (팀원 2명 합의 → 완료 취소)
+      description: |-
+        이의를 올린 사람 · 완료한 사람이 아닌 팀원. 카드가 진행 중으로 돌아가고 completedBy가 지워진다. 기록(task.dispute_agree) + 완료한 사람 · 이의를 올린 사람 알림함.
+
+        2차 검수 뒤 추가. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: agreeDispute
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/assignee:
     put:
@@ -2794,7 +3024,7 @@ paths:
       tags: [ 할 일 · 회의 · 일정 ]
       summary: 할 일 마감 바꾸기
       description: |-
-        경고 근거 카드(재청 전 포함)는 누구도 못 바꾼다. 담당자는 이미 지난 자기 마감을 미룰 수 없다. 남은 확정된 담당이 있는 카드의 마감을 늦추기만 할 수 있다.
+        경고 근거 카드(재청 전 포함)는 누구도 못 바꾼다. 담당이 있는 카드는 담당자 본인 또는 팀장만 바꾸고, 팀장도 남이 맡은 카드는 늦추기 · 없애기만 한다. 이미 지난 마감은 담당자 본인도 못 바꾸고 팀장만 `reason`(이유)을 적고 바꾼다(없으면 422). 남이 바꾸면 담당자 알림함에 알림(2차 검수 N4).
 
         보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
       operationId: setTaskDue
@@ -2808,7 +3038,7 @@ paths:
         content:
           application/json:
             schema: { type: object }
-            example: {"dueAt": 1765033200000}
+            example: {"dueAt": 1765033200000, "reason": "입원해서 이틀 연장해요"}
       x-zod-request: taskDueBody
       x-zod-response: taskWriteResponse
       responses:
@@ -3371,7 +3601,7 @@ paths:
       tags: [ 할 일 · 회의 · 일정 ]
       summary: 참석 기록
       description: |-
-        회의 시작 ~ 시작 + 24시간. 다른 팀원이 내 참석을 바꿨으면 그 뒤 12시간 동안은 나만 고칠 수 있다(그동안 그 기록은 경고 근거로 쓰이지 않는다). `attendanceMarks`에 누가 언제 바꿨는지 남긴다.
+        2차 검수 뒤: 참석은 각자 본인이 표시한다(`{uid}` = 나, 시작 30분 전 ~ 시작 + 24시간). 남의 것은 `value: absent` = "불참 확인"만 되고(시작 ~ 시작 + 24시간), 내가 먼저 "참석"을 표시해야 한다(아니면 409), 남을 참석으로 적으면 403. 불참이 경고 근거가 되려면 본인이 참석을 표시하지 않았고 본인 외 참석자 2명 이상이 확인해야 한다(본인은 참석인데 2명이 확인 → "다툼", 근거 제외). 남이 내 불참을 확인하면 그 뒤 12시간 동안 내가 참석을 표시할 수 있고 알림함에 알림이 간다. `attendanceMarks` · `absenceConfirms`에 누가 언제 표시했는지 남긴다.
 
         보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
       operationId: setAttendance
@@ -3388,6 +3618,67 @@ paths:
             schema: { type: object }
             example: {"value": "present"}
       x-zod-request: attendanceBody
+      x-zod-response: meetingWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"meetingId": "m1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 불참 확인 거두기
+      description: |-
+        내가 한 불참 확인을 회의 잠금(시작 + 24시간) 전에 거둔다. 기록(meeting.attendance, kind: unconfirm).
+
+        2차 검수 뒤 추가. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: withdrawAbsenceConfirm
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+        - { $ref: "#/components/parameters/MemberUid" }
       x-zod-response: meetingWriteResponse
       responses:
         "200":
@@ -3416,15 +3707,6 @@ paths:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
                   value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
-        "422":
-          description: 오류 — `VALIDATION_FAILED`
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              examples:
-                VALIDATION_FAILED:
-                  summary: VALIDATION_FAILED
-                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/meetings/{meetingId}/notes:
     put:

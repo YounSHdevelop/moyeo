@@ -4,15 +4,21 @@ import "server-only";
 // 기록(logs)의 종류 · from/to · 대상 이름은 서버가 실제 변경에서 만든다 (브라우저가 정하지 않는다).
 import { randomBytes } from "node:crypto";
 import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
-import { ACTIVE_CASE_STATUSES, evidenceTaskIds } from "@/domain/case";
+import { ACTIVE_CASE_STATUSES, OVERDUE_GRACE, evidenceTaskIds, overdueBase } from "@/domain/case";
 import {
   LINK_LIMIT,
+  OVERSIGHT_TEXT,
   PERMISSION_TEXT,
   TASK_LIMIT,
+  agreeError,
   archiveError,
   assignError,
+  completionAssignment,
+  completionProofError,
+  disputeError,
   dueError,
-  hasCommittedAssignee,
+  isCommittedPastDue,
+  leaderActionError,
   linkKindFromUrl,
   moveError,
 } from "@/domain/task";
@@ -23,6 +29,7 @@ import {
   type AddLinkBody,
   type CreateTaskBody,
   type EditTaskBody,
+  type LeaderActionBody,
   type MoveTaskBody,
 } from "@/domain/schemas";
 import type { LinkAttachment, LogType, Ms, Task, Team, Uid } from "@/domain/types";
@@ -31,6 +38,7 @@ import { adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
 import { readDoc, ts } from "./docs";
 import { apiError, validationError } from "./http";
+import { notify } from "./inbox";
 import { appendLog } from "./logs";
 
 type LogValue = string | number | boolean | null;
@@ -62,13 +70,29 @@ async function loadTask(tx: Transaction, uid: Uid, teamId: string, taskId: strin
  * 발의를 본 대상자 · 친구가 마감 미루기 · 담당 내려놓기 · 보관으로 근거를 없애지 못하게 여기서도 막는다 (H2).
  */
 async function evidenceLockedIds(tx: Transaction, teamRef: DocumentReference): Promise<Set<string>> {
+  return (await activeCaseInfo(tx, teamRef)).evidenceIds;
+}
+
+interface ActiveCaseInfo {
+  evidenceIds: Set<string>;
+  /** 진행 중 사건의 대상자 */
+  targets: Uid[];
+  /** 진행 중 사건의 대상자 · 발의자 · 재청자 (팀장 대행 금지 — 사건 당사자 보호) */
+  parties: Uid[];
+}
+
+async function activeCaseInfo(tx: Transaction, teamRef: DocumentReference): Promise<ActiveCaseInfo> {
   const snap = await tx.get(teamRef.collection("cases").where("status", "in", [...ACTIVE_CASE_STATUSES]));
-  const ids = new Set<string>();
+  const info: ActiveCaseInfo = { evidenceIds: new Set(), targets: [], parties: [] };
   for (const d of snap.docs) {
     const r = caseSchema.safeParse(normalizeTimestamps({ id: d.id, ...d.data() }));
-    if (r.success) for (const id of evidenceTaskIds(r.data)) ids.add(id);
+    if (!r.success) continue;
+    for (const id of evidenceTaskIds(r.data)) info.evidenceIds.add(id);
+    info.targets.push(r.data.targetUid);
+    info.parties.push(r.data.targetUid, r.data.proposerUid);
+    if (r.data.seconderUid) info.parties.push(r.data.seconderUid);
   }
-  return ids;
+  return info;
 }
 
 /** 카드 변경 + 기록을 같은 트랜잭션에 */
@@ -106,7 +130,7 @@ export interface NewTaskFields {
   description: string;
   assigneeUid: Uid | null;
   dueAt: Ms | null;
-  status: Task["status"];
+  status: "todo" | "doing";
   order: number;
   sourceMeetingId?: string | null;
 }
@@ -125,7 +149,7 @@ export function writeNewTask(tx: Transaction, teamId: string, ref: DocumentRefer
     data: { status: input.status, assigneeUid: input.assigneeUid, dueAt: input.dueAt },
   });
   const assign = assignmentFields(input.assigneeUid, uid, now);
-  const done = input.status === "done";
+  const done = false; // 만들자마자 완료는 받지 않는다 (2차 검수 L4)
   tx.create(ref, {
     title: input.title,
     description: input.description,
@@ -142,11 +166,14 @@ export function writeNewTask(tx: Transaction, teamId: string, ref: DocumentRefer
     createdAt: ts(now),
     updatedAt: ts(now),
     completedAt: done ? ts(now) : null,
-    completedBy: done && input.assigneeUid === uid ? uid : null,
+    completedBy: null,
     reopenedAt: null,
     reopenedBy: null,
     lastLogId: logId,
   });
+  if (input.assigneeUid !== null && input.assigneeUid !== uid) {
+    notify(tx, teamId, [input.assigneeUid], { type: "task.assigned", actorUid: uid, targetType: "task", targetId: ref.id, targetLabel: input.title, data: { dueAt: input.dueAt } }, now);
+  }
 }
 
 /** 카드 수 상한 (C1 "한 팀 200개", 보안 리뷰 M9) */
@@ -193,6 +220,9 @@ export async function editTask(uid: Uid, teamId: string, taskId: string, body: E
     if (body.description !== undefined && body.description !== task.description) {
       patch.description = body.description;
       fields.push("description");
+      // 무엇에서 무엇으로 (2차 검수 N8, 각 200자)
+      data.fromDescription = task.description.slice(0, 200);
+      data.toDescription = body.description.slice(0, 200);
     }
     if (fields.length === 0) return { taskId, updatedAt: task.updatedAt };
     writeWithLog(tx, teamId, ctx, uid, body.title ?? task.title, "task.edit", { fields: fields.join(","), ...data }, patch, now);
@@ -202,9 +232,30 @@ export async function editTask(uid: Uid, teamId: string, taskId: string, body: E
 
 /* ── 상태 · 순서 (C2) ─────────────────────────────────── */
 
+/** 완료로 바꿀 때의 카드 변경 (완료한 사람 고정 C2 · 수락 대기 / 담당 없음이면 완료한 사람이 맡음 N7 · 늦은 완료 설명 N3) */
+function completionPatch(task: Task, uid: Uid, now: Ms, note: string | null, data: Record<string, LogValue>, asLeader = false): Record<string, unknown> {
+  const late = isCommittedPastDue(task, now);
+  // 팀장 대행 완료: 완료 수는 원래 담당자가 아니라 실제로 끝낸 팀장에게 (담당 표시는 그대로)
+  const { completedBy, patch: assign } = asLeader ? { completedBy: uid, patch: null } : completionAssignment(task, uid, now);
+  const out: Record<string, unknown> = { completedAt: ts(now), completedBy, completionNote: note, dispute: null };
+  if (assign) {
+    for (const [k, v] of Object.entries(assign)) out[k] = typeof v === "number" && k !== "order" ? ts(v) : v;
+    data.autoAssign = completedBy;
+  }
+  if (late) data.late = true;
+  if (note) data.note = note.slice(0, 100);
+  return out;
+}
+
+/** 완료 취소 (완료한 사람 · 이의 합의 · 팀장 대행 공통) */
+function reopenPatch(uid: Uid, now: Ms): Record<string, unknown> {
+  return { completedAt: null, completedBy: null, completionNote: null, dispute: null, reopenedAt: ts(now), reopenedBy: uid };
+}
+
 export async function moveTask(uid: Uid, teamId: string, taskId: string, body: MoveTaskBody, now: Ms): Promise<TaskWriteResult> {
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadTask(tx, uid, teamId, taskId);
+    const locked = body.status === "done" ? await evidenceLockedIds(tx, ctx.teamRef) : new Set<string>();
     const { task } = ctx;
     if (task.archived) throw apiError("CASE_WRONG_STATE", PERMISSION_TEXT.archived);
     if (body.status === task.status) {
@@ -220,14 +271,13 @@ export async function moveTask(uid: Uid, teamId: string, taskId: string, body: M
     const patch: Record<string, unknown> = { status: body.status, order: body.order };
     const data: Record<string, LogValue> = { from: task.status, to: body.status };
     if (body.status === "done") {
-      patch.completedAt = ts(now);
-      // 완료 시점의 담당을 고정 — 리포트 완료 수의 기준 (C2)
-      patch.completedBy = hasCommittedAssignee(task) ? task.assigneeUid : null;
+      // 늦은 완료는 결과물 링크 또는 결과 설명, 근거 카드(재청 전 포함)는 링크 (2차 검수 N3)
+      const proof = completionProofError(task, now, body.note, locked.has(taskId));
+      if (proof === PERMISSION_TEXT.completeNeedsLink) throw apiError("CASE_WRONG_STATE", proof);
+      if (proof) throw validationError({ note: proof });
+      Object.assign(patch, completionPatch(task, uid, now, body.note ?? null, data));
     } else if (task.status === "done") {
-      patch.completedAt = null;
-      patch.completedBy = null;
-      patch.reopenedAt = ts(now);
-      patch.reopenedBy = uid;
+      Object.assign(patch, reopenPatch(uid, now));
       data.reason = (body.reason ?? "").slice(0, 100);
     }
     writeWithLog(tx, teamId, ctx, uid, task.title, "task.status", data, patch, now);
@@ -247,6 +297,7 @@ export async function assignTask(uid: Uid, teamId: string, taskId: string, assig
     if (why) throw apiError(why === PERMISSION_TEXT.assignCommitted ? "FORBIDDEN" : "CASE_WRONG_STATE", why);
     if (assigneeUid !== null && !team.memberUids.includes(assigneeUid)) throw validationError({ assigneeUid: "팀원만 담당으로 정할 수 있어요." });
     writeWithLog(tx, teamId, ctx, uid, task.title, "task.assign", { from: task.assigneeUid, to: assigneeUid }, assignmentFields(assigneeUid, uid, now), now);
+    notify(tx, teamId, [assigneeUid], { type: "task.assigned", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data: { dueAt: task.dueAt } }, now);
     return { taskId, updatedAt: now };
   });
 }
@@ -276,15 +327,122 @@ export async function declineTask(uid: Uid, teamId: string, taskId: string, reas
 
 /* ── 마감 (C4, H2) ────────────────────────────────────── */
 
-export async function setTaskDue(uid: Uid, teamId: string, taskId: string, dueAt: Ms | null, now: Ms): Promise<TaskWriteResult> {
+export async function setTaskDue(uid: Uid, teamId: string, taskId: string, dueAt: Ms | null, now: Ms, reason?: string): Promise<TaskWriteResult> {
   return adminDb().runTransaction(async (tx) => {
     const ctx = await loadTask(tx, uid, teamId, taskId);
     const locked = await evidenceLockedIds(tx, ctx.teamRef);
-    const { task } = ctx;
+    const { task, team } = ctx;
     if (dueAt === task.dueAt) return { taskId, updatedAt: task.updatedAt };
-    const why = dueError(task, uid, dueAt, now, locked.has(taskId));
+    const why = dueError(task, uid, dueAt, now, locked.has(taskId), team.leaderUid, reason ?? null);
+    if (why === PERMISSION_TEXT.dueReason) throw validationError({ reason: why });
     if (why) throw apiError(why === PERMISSION_TEXT.dueLocked || why === PERMISSION_TEXT.duePastOwn ? "CASE_WRONG_STATE" : "FORBIDDEN", why);
-    writeWithLog(tx, teamId, ctx, uid, task.title, "task.due", { from: task.dueAt, to: dueAt }, { dueAt: ts(dueAt) }, now);
+    const data: Record<string, LogValue> = { from: task.dueAt, to: dueAt };
+    if (reason) data.reason = reason.slice(0, 100);
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.due", data, { dueAt: ts(dueAt) }, now);
+    // 남이 내 카드 마감을 바꾸면 알림 (2차 검수 N4)
+    notify(tx, teamId, [task.assigneeUid], { type: "task.due_change", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
+    return { taskId, updatedAt: now };
+  });
+}
+
+/* ── 팀장 대행 (2차 검수 U1 · N3) ─────────────────────── */
+
+/**
+ * 팀장이 사유를 적고 남의 카드를 처리한다: 넘겨받기 · 다른 팀원에게 넘기기(수락 대기) · 완료 취소 · 대신 완료.
+ * 진행 중 사건의 근거 카드 · 대상자 카드는 안 되고, 팀장이 사건 당사자여도 안 된다. 기록 + 원래 담당자에게 알림.
+ */
+export async function leaderAction(uid: Uid, teamId: string, taskId: string, body: LeaderActionBody, now: Ms): Promise<TaskWriteResult> {
+  return adminDb().runTransaction(async (tx) => {
+    const ctx = await loadTask(tx, uid, teamId, taskId);
+    const info = await activeCaseInfo(tx, ctx.teamRef);
+    const { task, team } = ctx;
+    const why = leaderActionError(
+      task,
+      uid,
+      body.action,
+      { leaderUid: team.leaderUid, evidenceLocked: info.evidenceIds.has(taskId), caseTargets: info.targets, caseParties: info.parties },
+      body.assigneeUid,
+    );
+    if (why === OVERSIGHT_TEXT.leaderOnly) throw apiError("FORBIDDEN", why);
+    if (why) throw apiError("CASE_WRONG_STATE", why);
+    const owner = task.status === "done" ? (task.completedBy ?? task.assigneeUid) : task.assigneeUid;
+    const data: Record<string, LogValue> = { action: body.action, reason: body.reason.slice(0, 200), from: task.assigneeUid };
+    let patch: Record<string, unknown>;
+    switch (body.action) {
+      case "reassign": {
+        const next = body.assigneeUid as Uid;
+        if (!team.memberUids.includes(next)) throw validationError({ assigneeUid: "팀원만 담당으로 정할 수 있어요." });
+        patch = { ...assignmentFields(next, uid, now), releasedFrom: null };
+        data.to = next;
+        break;
+      }
+      case "reopen":
+        patch = { status: "doing", ...reopenPatch(uid, now) };
+        data.to = "doing";
+        break;
+      case "complete": {
+        const proof = completionProofError(task, now, body.note, false);
+        if (proof) throw validationError({ note: proof });
+        // 대신 완료한 일은 완료 수가 원래 담당자에게 가지 않는다 — 완료한 사람은 팀장
+        patch = { status: "done", ...completionPatch(task, uid, now, body.note ?? null, data, true) };
+        data.to = "done";
+        break;
+      }
+    }
+    // 이미 근거가 될 만큼 기한을 넘긴 일이면 원래 담당자의 근거로 남긴다 (대행으로 근거를 지우지 못하게)
+    if (body.action !== "reopen" && isCommittedPastDue(task, now) && task.dueAt !== null && now - overdueBase(task.dueAt, task.acceptedAt) >= OVERDUE_GRACE) {
+      patch.handover = { uid: task.assigneeUid, acceptedAt: ts(task.acceptedAt), dueAt: ts(task.dueAt), at: ts(now) };
+      data.handover = true;
+    }
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.leader_act", data, patch, now);
+    notify(
+      tx,
+      teamId,
+      [owner, body.action === "reassign" ? body.assigneeUid : null],
+      { type: "task.leader_act", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data },
+      now,
+    );
+    return { taskId, updatedAt: now };
+  });
+}
+
+/* ── 이의 제기 (2차 검수 N3 ②: 팀원 2명 합의로 완료 취소) ─── */
+
+export async function raiseDispute(uid: Uid, teamId: string, taskId: string, reason: string, now: Ms): Promise<TaskWriteResult> {
+  return adminDb().runTransaction(async (tx) => {
+    const ctx = await loadTask(tx, uid, teamId, taskId);
+    const { task } = ctx;
+    const why = disputeError(task, uid);
+    if (why) throw apiError("CASE_WRONG_STATE", why);
+    const data: Record<string, LogValue> = { reason: reason.slice(0, 200) };
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute", data, { dispute: { byUid: uid, reason, at: ts(now) } }, now);
+    notify(tx, teamId, [task.completedBy ?? task.assigneeUid], { type: "task.dispute", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
+    return { taskId, updatedAt: now };
+  });
+}
+
+export async function agreeDispute(uid: Uid, teamId: string, taskId: string, now: Ms): Promise<TaskWriteResult> {
+  return adminDb().runTransaction(async (tx) => {
+    const ctx = await loadTask(tx, uid, teamId, taskId);
+    const { task } = ctx;
+    const why = agreeError(task, uid);
+    if (why) throw apiError(why === OVERSIGHT_TEXT.disputeNone ? "CASE_WRONG_STATE" : "FORBIDDEN", why);
+    const dispute = task.dispute as NonNullable<Task["dispute"]>;
+    const owner = task.completedBy ?? task.assigneeUid;
+    const data: Record<string, LogValue> = { by: dispute.byUid, reason: dispute.reason.slice(0, 200), from: "done", to: "doing" };
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute_agree", data, { status: "doing", ...reopenPatch(uid, now) }, now);
+    notify(tx, teamId, [owner, dispute.byUid], { type: "task.dispute_agree", actorUid: uid, targetType: "task", targetId: taskId, targetLabel: task.title, data }, now);
+    return { taskId, updatedAt: now };
+  });
+}
+
+export async function withdrawDispute(uid: Uid, teamId: string, taskId: string, now: Ms): Promise<TaskWriteResult> {
+  return adminDb().runTransaction(async (tx) => {
+    const ctx = await loadTask(tx, uid, teamId, taskId);
+    const { task } = ctx;
+    if (!task.dispute) throw apiError("CASE_WRONG_STATE", OVERSIGHT_TEXT.disputeNone);
+    if (task.dispute.byUid !== uid) throw apiError("FORBIDDEN", OVERSIGHT_TEXT.withdrawOthers);
+    writeWithLog(tx, teamId, ctx, uid, task.title, "task.dispute_withdraw", {}, { dispute: null }, now);
     return { taskId, updatedAt: now };
   });
 }

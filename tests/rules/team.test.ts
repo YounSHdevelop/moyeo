@@ -137,6 +137,30 @@ describe.skipIf(!hasEmulator)("규칙: 팀 · 팀원 · 기록 · 사건 · 투�
     });
   });
 
+  describe("알림함 (2차 검수)", () => {
+    beforeAll(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        const item = { type: "task.due_change", actorUid: U.minji, targetType: "task", targetId: "kAccepted", targetLabel: "할 일", data: {}, createdAt: ts(Date.now()), read: false };
+        await setDoc(doc(db as never, `teams/${T}/members/${U.doyun}/inbox/i1`), item);
+      });
+    });
+    it("본인만 읽고, 읽음(read: true)만 바꾼다. 만들기 · 지우기 · 다른 필드 · 읽음 취소는 거부", async () => {
+      await assertSucceeds(getDoc(d(U.doyun, `members/${U.doyun}/inbox/i1`)));
+      await assertSucceeds(getDocs(collection(as(U.doyun), `teams/${T}/members/${U.doyun}/inbox`)));
+      await assertFails(getDoc(d(U.minji, `members/${U.doyun}/inbox/i1`)));
+      await assertFails(getDocs(collection(as(U.minji), `teams/${T}/members/${U.doyun}/inbox`)));
+      await assertFails(getDoc(d(U.outsider, `members/${U.doyun}/inbox/i1`)));
+      await assertFails(updateDoc(d(U.minji, `members/${U.doyun}/inbox/i1`), { read: true }));
+      await assertFails(updateDoc(d(U.doyun, `members/${U.doyun}/inbox/i1`), { read: true, targetLabel: "바꿈" }));
+      await assertSucceeds(updateDoc(d(U.doyun, `members/${U.doyun}/inbox/i1`), { read: true }));
+      await assertFails(updateDoc(d(U.doyun, `members/${U.doyun}/inbox/i1`), { read: false }));
+      await assertFails(setDoc(d(U.doyun, `members/${U.doyun}/inbox/fake`), { type: "case.proposed", read: false }));
+      await assertFails(setDoc(d(U.minji, `members/${U.doyun}/inbox/fake`), { type: "case.proposed", read: false }));
+      await assertFails(deleteDoc(d(U.doyun, `members/${U.doyun}/inbox/i1`)));
+    });
+  });
+
   describe("② 활동 기록은 서버만", () => {
     it("대상 문서 변경 없이 기록만 쓰기 거부", async () => {
       await assertFails(setDoc(d(U.me, "logs/lone"), logDoc("task.status", "task", "kOpen", U.me)));

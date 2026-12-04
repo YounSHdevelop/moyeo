@@ -503,11 +503,16 @@ describe("보안 리뷰 반영", () => {
     expect(vote.eligibleUids).not.toContain(U.me);
   });
 
-  it("H6 발표일을 바꾼 뒤 24시간은 이전 발표일로 '3일 전'을 본다", () => {
+  it("H6 · N6 발표일을 당겨도 최근 7일 안에 있던 가장 늦은 발표일로 '3일 전'을 본다", () => {
     const now = NOW;
     const t = { dueAt: now + 2 * DAY, dueAtPrev: now + 20 * DAY, dueAtChangedAt: now - HOUR };
     expect(effectiveDueForProposal(t, now)).toBe(now + 20 * DAY);
-    expect(effectiveDueForProposal({ ...t, dueAtChangedAt: now - 25 * HOUR }, now)).toBe(now + 2 * DAY);
+    expect(effectiveDueForProposal({ ...t, dueAtChangedAt: now - 25 * HOUR }, now)).toBe(now + 20 * DAY); // 24시간 뒤에도 (N6)
+    expect(effectiveDueForProposal({ ...t, dueAtChangedAt: now - 8 * DAY }, now)).toBe(now + 2 * DAY); // 7일이 지나면 지금 값
     expect(effectiveDueForProposal({ dueAt: now + 2 * DAY }, now)).toBe(now + 2 * DAY);
+    // 30일 → 없음 → 모레: 이력의 "없음"은 건너뛰고 30일 기준
+    const hist = { dueAt: now + 2 * DAY, dueAtHistory: [{ dueAt: now + 30 * DAY, replacedAt: now - 3 * DAY }, { dueAt: null, replacedAt: now - DAY }] };
+    expect(effectiveDueForProposal(hist, now)).toBe(now + 30 * DAY);
+    expect(effectiveDueForProposal({ ...hist, dueAt: null }, now)).toBeNull();
   });
 });

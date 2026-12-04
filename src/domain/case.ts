@@ -11,7 +11,7 @@ import {
   formatMonthDay,
   kstDayIndex,
 } from "./date";
-import { isBackdated, personalLockAt } from "./meeting";
+import { absenceConfirmers, absenceState, isBackdated, personalLockAt, selfPresentUids } from "./meeting";
 import { voteParticipation } from "./report";
 import { KICK_DURATION, KICK_MIN_TEAM_SIZE, KICK_NO, KICK_YES } from "./vote";
 import type {
@@ -84,14 +84,27 @@ export function voteAvailableAt(c: Pick<Case, "defenseDueAt">): Ms | null {
 export type EvidenceTask = Pick<
   Task,
   "id" | "title" | "status" | "assigneeUid" | "acceptance" | "acceptedAt" | "dueAt" | "archived" | "createdAt"
->;
-export type EvidenceMeeting = Pick<Meeting, "id" | "title" | "heldAt" | "attendance" | "attendanceLockAt"> &
-  Partial<Pick<Meeting, "createdAt" | "backdated" | "attendanceMarks">>;
+> &
+  Partial<Pick<Task, "handover">>;
 
-/** 근거로 쓸 수 있는 회의인가: 지난 시각으로 만든 "기록용" 회의는 뺀다 (보안 리뷰 C1) */
+/** 이 일이 근거가 되는 기준 시각: max(마감, 수락 시각) */
+export function overdueBase(dueAt: Ms, acceptedAt: Ms | null): Ms {
+  return Math.max(dueAt, acceptedAt ?? dueAt);
+}
+export type EvidenceMeeting = Pick<Meeting, "id" | "title" | "heldAt" | "attendance" | "attendanceLockAt"> &
+  Partial<Pick<Meeting, "createdAt" | "createdBy" | "backdated" | "attendanceMarks" | "absenceConfirms">>;
+
+/**
+ * 근거로 쓸 수 있는 회의인가.
+ *  - 지난 시각으로 만든 "기록용" 회의는 뺀다 (보안 리뷰 C1)
+ *  - 회의를 만든 사람 혼자(또는 아무도) "참석"을 표시한 회의는 뺀다 (2차 검수 N2: 혼자 회의를 만들어 남을 불참 처리)
+ */
 export function isEvidenceMeeting(m: EvidenceMeeting): boolean {
   if (m.backdated === true) return false;
   if (m.createdAt !== undefined && isBackdated(m.heldAt, m.createdAt)) return false;
+  const present = selfPresentUids(m);
+  if (present.length === 0) return false;
+  if (m.createdBy !== undefined && present.every((u) => u === m.createdBy)) return false;
   return true;
 }
 
@@ -110,10 +123,12 @@ export function meetingEvidenceKey(meetingId: string): string {
  *      - 기준 시각 = max(마감, 수락 시각): 기한이 지난 뒤에 수락한 일은 수락 시점부터 잰다
  *      - 수락 대기(pending) · 담당 없음 · 완료 · 보관된 일은 근거가 아니다
  *      - 만들 때 이미 지난 마감(기록 보정용, C1)은 근거에서 뺀다
- * (나) meeting_absence: 참석 기록이 잠긴 회의 중 대상자 기록이 있는 회의를 최근부터 보고,
+ * (나) meeting_absence: 참석 기록이 잠긴 회의 중 대상자 표시 · 확인이 있는 회의를 최근부터 보고,
  *      연속 불참이 2회 이상이면 그 회의 하나하나가 근거. 이미 쓴 회의를 빼고도 2회 이상이어야 한다.
- *      - 지난 시각으로 만든 "기록용" 회의(backdated)는 보지 않는다 (보안 리뷰 C1)
- *      - "잠김"은 대상자 기준 잠금 시각(personalLockAt): 남이 잠금 직전에 바꿨으면 본인이 고칠 12시간이 지나야 잠긴다
+ *      - 불참 = 대상자가 "참석"을 표시하지 않았고, 본인 외 "참석"을 직접 표시한 2명 이상이 불참을 확인 (2차 검수 N2)
+ *      - 본인은 참석, 2명 이상은 불참 확인 → "다툼": 근거가 아니고 연속도 끊는다 (참고 기록에 표시, N5)
+ *      - 지난 시각으로 만든 "기록용" 회의 · 만든 사람 혼자 참석한 회의는 보지 않는다 (보안 리뷰 C1, N2)
+ *      - "잠김"은 대상자 기준 잠금 시각(personalLockAt): 남이 잠금 직전에 확인했으면 본인이 표시할 12시간이 지나야 잠긴다
  *
  * usedKeys: 이전 사건에서 이미 쓴 근거 키 (규칙 12, 같은 근거 재사용 금지).
  * 결과는 (가) 마감 순 → (나) 회의 순.
@@ -133,29 +148,36 @@ export function computeEvidence(
       if (t.assigneeUid !== targetUid || t.archived || t.status === "done" || t.dueAt === null) return false;
       if (t.acceptance !== "accepted" && t.acceptance !== "self") return false;
       if (t.dueAt < t.createdAt) return false; // 만들 때 이미 지난 마감
-      const base = Math.max(t.dueAt, t.acceptedAt ?? t.dueAt);
+      const base = overdueBase(t.dueAt, t.acceptedAt);
       return now - base >= OVERDUE_GRACE && !used.has(taskEvidenceKey(t.id));
     })
-    .sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
-  for (const t of taskItems) {
-    const due = t.dueAt as Ms;
-    const accepted = t.acceptedAt === null ? "본인이 맡음" : `${formatMonthDay(t.acceptedAt)} 수락`;
+    .map((t) => ({ t, due: t.dueAt as Ms, acceptedAt: t.acceptedAt, handed: false }));
+  // 팀장이 넘겨받거나 대신 완료한 일: 그때 이미 근거였으면 원래 담당자의 근거로 남는다 (2차 검수 U1 — 대행으로 근거를 지우지 못하게)
+  for (const t of tasks) {
+    const h = t.handover;
+    if (!h || h.uid !== targetUid || t.archived || used.has(taskEvidenceKey(t.id))) continue;
+    if (taskItems.some((x) => x.t.id === t.id)) continue;
+    taskItems.push({ t, due: h.dueAt, acceptedAt: h.acceptedAt, handed: true });
+  }
+  taskItems.sort((a, b) => a.due - b.due);
+  for (const { t, due, acceptedAt, handed } of taskItems) {
+    const accepted = acceptedAt === null ? "본인이 맡음" : `${formatMonthDay(acceptedAt)} 수락`;
     out.push({
       kind: "task_overdue",
       key: taskEvidenceKey(t.id),
       refId: t.id,
       label: t.title,
-      detail: `${accepted} · 기한 ${formatShortDate(due)} · 미완료`,
+      detail: handed ? `${accepted} · 기한 ${formatShortDate(due)} · 기한을 넘겨 팀장이 넘겨받음` : `${accepted} · 기한 ${formatShortDate(due)} · 미완료`,
       at: due,
     });
   }
 
   const locked = meetings
-    .filter((m) => isEvidenceMeeting(m) && now >= personalLockAt(m, targetUid) && m.attendance[targetUid] !== undefined)
+    .filter((m) => isEvidenceMeeting(m) && now >= personalLockAt(m, targetUid) && absenceState(m, targetUid) !== "none")
     .sort((a, b) => b.heldAt - a.heldAt); // 최근 회의부터
   const streak: EvidenceMeeting[] = [];
   for (const m of locked) {
-    if (m.attendance[targetUid] !== "absent") break;
+    if (absenceState(m, targetUid) !== "absent") break;
     streak.push(m);
   }
   const fresh = streak.filter((m) => !used.has(meetingEvidenceKey(m.id)));
@@ -166,7 +188,7 @@ export function computeEvidence(
         key: meetingEvidenceKey(m.id),
         refId: m.id,
         label: m.title,
-        detail: `${formatShortDate(m.heldAt)} 불참 · 잠긴 기록`,
+        detail: `${formatShortDate(m.heldAt)} 불참 · 참석자 ${absenceConfirmers(m, targetUid).length || 2}명 확인 · 잠긴 기록`,
         at: m.heldAt,
       });
     }
@@ -221,8 +243,16 @@ export function referenceNotes(
   tasks: readonly Pick<Task, "title" | "assigneeUid" | "acceptance" | "assignedAt" | "archived" | "status">[],
   votes: readonly Pick<Vote, "id" | "status" | "round" | "eligibleUids" | "votedUids">[],
   now: Ms,
+  meetings: readonly EvidenceMeeting[] = [],
 ): string[] {
   const notes: string[] = [];
+  // 다툼이 있는 회의 (본인은 참석, 참석자 2명 이상은 불참 확인) — 근거가 아니지만 숨기지 않는다 (2차 검수 N5)
+  for (const m of [...meetings].sort((a, b) => a.heldAt - b.heldAt)) {
+    if (absenceState(m, targetUid) !== "disputed") continue;
+    notes.push(
+      `${m.title} · ${formatShortDate(m.heldAt)} · 본인은 참석으로 표시, 참석자 ${absenceConfirmers(m, targetUid).length}명은 불참 확인 — 다툼이 있어 근거에 포함되지 않아요.`,
+    );
+  }
   for (const t of tasks) {
     if (t.archived || t.assigneeUid !== targetUid || t.acceptance !== "pending" || t.status === "done") continue;
     const since = t.assignedAt;
@@ -256,7 +286,7 @@ export interface ProposalContext {
   now: Ms;
   proposerUid: Uid;
   targetUid: Uid;
-  team: Pick<Team, "memberUids" | "status" | "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt">>;
+  team: Pick<Team, "memberUids" | "status" | "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt" | "dueAtHistory">>;
   /** 이 팀의 모든 사건 */
   cases: readonly (Pick<Case, "targetUid" | "status" | "cooldownUntil"> & Partial<Pick<Case, "proposerUid" | "seconderUid" | "closedAt">>)[];
   /** computeEvidence 결과 */
@@ -293,12 +323,29 @@ export function checkProposal(ctx: ProposalContext): ProposalCheck {
 
 /** 발표일을 바꾼 뒤 이 시간 동안은 이전 발표일로 "3일 전" 판정 (보안 리뷰 H6: 팀장이 발표일을 당겨 경고를 막는 것 방지) */
 export const DUE_CHANGE_GRACE: Ms = 24 * HOUR;
+/** 2차 검수 N6: 최근 7일 동안 있었던 발표일 중 가장 늦은 값으로 판정 (24시간 뒤에 그대로 당겨지는 것 방지) */
+export const DUE_HISTORY_WINDOW: Ms = 7 * DAY;
+/** 팀 문서에 남기는 발표일 변경 이력 수 */
+export const DUE_HISTORY_MAX = 20;
 
-/** 새 경고의 "발표 3일 전" 판정에 쓰는 발표일: 바꾼 지 24시간 안이면 이전 값 */
-export function effectiveDueForProposal(team: Pick<Team, "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt">>, now: Ms): Ms | null {
+/**
+ * 새 경고의 "발표 3일 전" 판정에 쓰는 발표일: 지금 값과 최근 7일 안에 바뀌기 전이던 값들 중 가장 늦은 것.
+ * 지금 발표일이 없으면(null) 막지 않는다. 이력의 null(없던 때)은 건너뛴다 — 30일 → 없음 → 모레로 바꿔도 30일 기준.
+ * 진행 중 사건은 발의 시점 값(teamDueAtAtProposal)을 쓰므로 이 판정과 관계없다.
+ */
+export function effectiveDueForProposal(
+  team: Pick<Team, "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt" | "dueAtHistory">>,
+  now: Ms,
+): Ms | null {
+  if (team.dueAt === null) return null;
+  let latest = team.dueAt;
+  for (const h of team.dueAtHistory ?? []) {
+    if (h.dueAt !== null && now - h.replacedAt < DUE_HISTORY_WINDOW) latest = Math.max(latest, h.dueAt);
+  }
   const changedAt = team.dueAtChangedAt ?? null;
-  if (changedAt !== null && now - changedAt < DUE_CHANGE_GRACE && team.dueAtPrev !== undefined) return team.dueAtPrev;
-  return team.dueAt;
+  const prev = team.dueAtPrev ?? null;
+  if (changedAt !== null && prev !== null && now - changedAt < DUE_HISTORY_WINDOW) latest = Math.max(latest, prev);
+  return latest;
 }
 
 /** 발표일 3일 전(한국 날짜 기준)부터는 새 경고 불가. 예: 발표 12/10 → 12/7 00:00부터 막힘. 발표일이 지난 뒤도 막힘 */
@@ -437,7 +484,7 @@ export interface CaseContext {
   /** 지금 활동 중인 팀원 (대상자 탈퇴 판정 · 4명 이상 판정) */
   memberUids: readonly Uid[];
   /** 근거가 된 할 일들의 현재 상태 (해소 판정). 없는 카드는 미완료로 본다 */
-  tasks: readonly Pick<Task, "id" | "status" | "completedAt">[];
+  tasks: readonly (Pick<Task, "id" | "status" | "completedAt"> & Partial<Pick<Task, "handover">>)[];
   /** 추방 투표 결과 (voting일 때). 아직 확정 전이면 null */
   vote?: { outcome: VoteOutcome; closedAt: Ms } | null;
 }
@@ -481,6 +528,7 @@ function resolvedAt(c: Case, ctx: CaseContext): Ms | null {
   for (const id of ids) {
     const t = ctx.tasks.find((x) => x.id === id);
     if (!t || t.status !== "done") return null;
+    if (t.handover && t.handover.uid === c.targetUid) return null; // 팀장이 대신 끝낸 일은 대상자가 해소한 것이 아니다
     last = Math.max(last, t.completedAt ?? ctx.now);
   }
   return Math.min(last, ctx.now);

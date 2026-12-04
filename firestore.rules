@@ -6,9 +6,10 @@ rules_version = '2';
 // 보안 리뷰(docs/review/fable-review.md C1~C3 · H1 · H2 · M3 · M9) 뒤로 바뀐 원칙:
 //   경고 근거 · 기여도에 쓰이는 모든 쓰기(할 일 · 의견 · 회의 · 참석 · 메모 · 결정 사항 · 일정 · 가능한 시간 ·
 //   고정 공지 · 활동 기록)는 서버(API)만 한다. 서버가 권한을 판정하고 변경과 기록을 한 트랜잭션에 쓴다.
-//   브라우저가 직접 쓸 수 있는 것은 딱 두 가지:
+//   브라우저가 직접 쓸 수 있는 것은 딱 세 가지:
 //     - teams/{t}/members/{나}.lastSeenAt (서버 시각 이하)
 //     - teams/{t}.pinnedNotice.readBy 에 나를 추가 (공지 읽음)
+//     - teams/{t}/members/{나}/inbox/{id}.read 를 true로 (알림 읽음, 2차 검수 알림함)
 //
 // 보장하는 것
 //  ① 팀원만 읽는다 (teams.memberUids가 유일한 기준)
@@ -76,6 +77,15 @@ service cloud.firestore {
                       && incoming().lastSeenAt is timestamp
                       && incoming().lastSeenAt <= request.time;
         allow create, delete: if false;
+
+        /* 알림함 ─ 서버만 쓴다. 본인만 읽고, 읽음 표시(read: true)만 본인이 바꾼다 (2차 검수) */
+        match /inbox/{itemId} {
+          allow read: if isMember(teamId) && uid() == memberId;
+          allow update: if isMember(teamId) && uid() == memberId
+                        && changedOnly(['read'])
+                        && incoming().read == true;
+          allow create, delete: if false;
+        }
       }
 
       /* 할 일 · 의견 ─ 쓰기는 서버(API)만 */
