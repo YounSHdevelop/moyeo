@@ -21,7 +21,16 @@ export async function requireUser(req: Request): Promise<AuthedUser> {
   try {
     const decoded = await adminAuth().verifyIdToken(match[1]);
     return { uid: decoded.uid, email: decoded.email ?? null, authTimeMs: decoded.auth_time * 1000 };
-  } catch {
+  } catch (error) {
+    // 토큰 자체가 잘못된 경우(auth/…)만 401. 인증 서버에 닿지 못한 일시적 문제를 "로그인 만료"로 보여 주지 않는다.
+    const code = String((error as { code?: unknown } | null)?.code ?? "");
+    if (code.startsWith("auth/") && code !== "auth/internal-error" && code !== "auth/network-request-failed") {
+      throw apiError("UNAUTHENTICATED");
+    }
+    if (code === "auth/internal-error" || code === "auth/network-request-failed" || code === "app/network-error") {
+      console.error("[auth] 토큰 확인 중 인증 서버 오류", error);
+      throw apiError("UNAVAILABLE");
+    }
     throw apiError("UNAUTHENTICATED");
   }
 }

@@ -191,6 +191,29 @@ export async function joinTeam(
   const myHash = emailHash(email);
   const code = normalizeInviteCode(rawCode);
   if (!code) throw apiError("NOT_FOUND");
+  // 마지막 자리에 여러 명이 동시에 들어오면 트랜잭션 경합(ABORTED)이 날 수 있다.
+  // 다시 실행하면 이미 찬 팀을 읽고 TEAM_FULL(409)로 끝나므로, 경합일 때만 몇 번 더 시도한다.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await joinTx(code, uid, nickname, now, myHash);
+    } catch (error) {
+      const c = (error as { code?: unknown } | null)?.code;
+      if ((c === 10 || c === "aborted") && attempt < 4) {
+        await new Promise((r) => setTimeout(r, 50 * attempt + Math.floor(Math.random() * 50)));
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+function joinTx(
+  code: string,
+  uid: string,
+  nickname: string,
+  now: number,
+  myHash: ReturnType<typeof emailHash>,
+): Promise<{ teamId: string; joined: boolean }> {
   return adminDb().runTransaction(async (tx) => {
     // ① 초대
     const invite = await readDoc(invites().doc(code), inviteSchema, tx);

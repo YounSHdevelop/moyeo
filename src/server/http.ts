@@ -34,7 +34,8 @@ export function fail(error: unknown, context?: { method?: string; path?: string 
 
 function isUnavailable(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
-  return code === 14 || code === "unavailable"; // gRPC UNAVAILABLE
+  // gRPC UNAVAILABLE(14), ABORTED(10: 트랜잭션 경합이 재시도 한도를 넘음) — 잠시 뒤 다시 하면 되는 일시적 오류
+  return code === 14 || code === "unavailable" || code === 10 || code === "aborted";
 }
 
 export function apiError(code: ErrorCode, message?: string): ApiError {
