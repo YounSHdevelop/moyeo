@@ -13,8 +13,9 @@ import {
   inviteCodeFromIndexes,
   normalizeInviteCode,
 } from "@/domain/invite";
-import { ACTIVE_CASE_STATUSES } from "@/domain/case";
-import { inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
+import { ACTIVE_CASE_STATUSES, COOLDOWN, DUE_CHANGE_GRACE } from "@/domain/case";
+import { KICK_DURATION } from "@/domain/vote";
+import { caseSchema, inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
 import type { CreateTeamBody, UpdateMyProfileBody, UpdateTeamBody } from "@/domain/schemas";
 import type { Invite, Member, Team } from "@/domain/types";
 import { adminAuth, adminDb } from "./admin";
@@ -23,6 +24,7 @@ import { assertTeamActive, requireLeader, requireMember } from "./auth";
 import { memberToFirestore, readDoc, readMember, readTeam, snapToData, teamToFirestore, ts } from "./docs";
 import { normalizeTimestamps } from "@/lib/normalize";
 import { onMemberLeftCases, syncCases } from "./cases";
+import { emailHash } from "./hash";
 import { apiError, validationError } from "./http";
 import { appendLog } from "./logs";
 import { onMemberLeftVotes, syncVotes } from "./votes";
@@ -61,8 +63,16 @@ async function freshInviteCode(tx: Transaction): Promise<string> {
   throw new Error("초대 코드를 만들지 못했어요 (충돌 반복)");
 }
 
+/** 비교용 닉네임: 호환 문자 통일(NFKC · 전각 → 반각) + 공백 · 보이지 않는 문자 제거 + 소문자 (보안 리뷰 M6 사칭 방지) */
+export function nicknameKey(name: string): string {
+  return name
+    .normalize("NFKC")
+    .replace(/[\s\u200B-\u200D\u2060\uFEFF\u3164\u115F\u1160]/g, "")
+    .toLocaleLowerCase("ko");
+}
+
 function sameNickname(a: string, b: string): boolean {
-  return a.trim().toLocaleLowerCase("ko") === b.trim().toLocaleLowerCase("ko");
+  return nicknameKey(a) === nicknameKey(b);
 }
 
 function assertDueNotPast(dueAt: number | null | undefined, now: number) {
@@ -175,7 +185,9 @@ export async function joinTeam(
   rawCode: string,
   nickname: string,
   now = serverNow(),
+  email: string | null = null,
 ): Promise<{ teamId: string; joined: boolean }> {
+  const myHash = emailHash(email);
   const code = normalizeInviteCode(rawCode);
   if (!code) throw apiError("NOT_FOUND");
   return adminDb().runTransaction(async (tx) => {
@@ -188,8 +200,14 @@ export async function joinTeam(
     const team = await readTeam(teamRef, tx);
     if (!team) throw apiError("NOT_FOUND");
     if (team.removedUids.includes(uid)) throw apiError("REMOVED_MEMBER");
+    // 추방된 사람이 계정을 지우고 같은 이메일로 다시 가입한 경우 (보안 리뷰 H8)
+    if (myHash && (team.removedEmailHashes ?? []).includes(myHash)) throw apiError("REMOVED_MEMBER");
     if (team.memberUids.includes(uid)) return { teamId: team.id, joined: false }; // 중복 초대 (9.1 #11)
+    if (team.deleting) throw apiError("TEAM_PENDING_DELETE"); // 삭제 실행 중 (보안 리뷰 M7)
     assertTeamActive(team);
+    // 진행 중 경고의 대상자가 나간 뒤 바로 다시 들어오는 것 (보안 리뷰 H4)
+    const blockedUntil = team.rejoinBlockedUntil?.[uid];
+    if (blockedUntil !== undefined && now < blockedUntil) throw apiError("REJOIN_BLOCKED");
     // ③ 정원 (동시 가입은 트랜잭션이 다시 확인 — 9.1 #12)
     if (team.memberUids.length >= TEAM_CAPACITY) throw apiError("TEAM_FULL");
     if ((await countMyTeams(uid, tx)) >= TEAM_LIMIT_PER_USER) throw apiError("TEAM_LIMIT");
@@ -243,9 +261,16 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
       patch.course = body.course;
       changed.push("course");
     }
+    const logData: Record<string, string | number | null> = {};
     if (body.dueAt !== undefined && body.dueAt !== team.dueAt) {
       patch.dueAt = ts(body.dueAt);
       changed.push("dueAt");
+      // 바꾼 뒤 24시간은 이전 발표일로 "3일 전" 판정 (보안 리뷰 H6). 24시간 안에 또 바꾸면 처음 값을 유지
+      const withinGrace = team.dueAtChangedAt != null && now - team.dueAtChangedAt < DUE_CHANGE_GRACE && team.dueAtPrev !== undefined;
+      patch.dueAtPrev = ts(withinGrace ? (team.dueAtPrev ?? null) : team.dueAt);
+      patch.dueAtChangedAt = ts(now);
+      logData.from = team.dueAt;
+      logData.to = body.dueAt;
     }
     if (changed.length === 0) return { teamId }; // 바뀐 것이 없으면 그대로 (멱등)
     tx.update(teamRef, patch);
@@ -262,7 +287,7 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
       targetType: "team",
       targetId: teamId,
       targetLabel: body.name ?? team.name,
-      data: { fields: changed.join(",") },
+      data: { fields: changed.join(","), ...logData },
     });
     return { teamId };
   });
@@ -273,6 +298,7 @@ export async function updateTeam(uid: string, teamId: string, body: UpdateTeamBo
 export async function rotateInvite(uid: string, teamId: string, now = serverNow()): Promise<{ inviteCode: string; inviteExpiresAt: number }> {
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
+    assertTeamActive(team); // 삭제 유예 중에는 새 초대 불가 (보안 리뷰 L6)
     const code = await freshInviteCode(tx);
     const expiresAt = now + INVITE_TTL_MS;
     // 이전 코드는 즉시 무효 (9.1 #13)
@@ -295,16 +321,33 @@ export async function rotateInvite(uid: string, teamId: string, now = serverNow(
 
 export async function updateMyProfile(uid: string, teamId: string, body: UpdateMyProfileBody): Promise<{ uid: string }> {
   return adminDb().runTransaction(async (tx) => {
-    const { team } = await requireMember(teamId, uid, tx);
+    const { team, teamRef } = await requireMember(teamId, uid, tx);
     const members = await readMembers(teamId, tx);
-    if (body.nickname !== undefined) {
+    const me = members.find((m) => m.uid === uid);
+    const renaming = body.nickname !== undefined && body.nickname !== me?.nickname;
+    if (renaming) {
       const taken = members.some((m) => m.uid !== uid && team.memberUids.includes(m.uid) && sameNickname(m.nickname, body.nickname ?? ""));
       if (taken) throw apiError("NICKNAME_TAKEN");
+      // 진행 중 경고의 당사자(대상자 · 발의자 · 재청자)는 이름을 바꿀 수 없다 — 사칭 · 혼동 방지 (보안 리뷰 M6)
+      const active = await tx.get(teamRef.collection("cases").where("status", "in", [...ACTIVE_CASE_STATUSES]));
+      const party = active.docs.some((d) => [d.get("targetUid"), d.get("proposerUid"), d.get("seconderUid")].includes(uid));
+      if (party) throw apiError("CASE_WRONG_STATE", "경고 절차가 진행 중일 때는 당사자가 이름을 바꿀 수 없어요.");
     }
     const patch: Record<string, string> = {};
-    if (body.nickname !== undefined) patch.nickname = body.nickname;
+    if (renaming && body.nickname !== undefined) patch.nickname = body.nickname;
     if (body.roleLabel !== undefined) patch.roleLabel = body.roleLabel;
+    if (Object.keys(patch).length === 0) return { uid };
     tx.update(membersOf(teamId).doc(uid), patch);
+    if (renaming && body.nickname !== undefined) {
+      appendLog(tx, teamId, {
+        type: "member.rename",
+        actorUid: uid,
+        targetType: "member",
+        targetId: uid,
+        targetLabel: body.nickname,
+        data: { from: me?.nickname ?? "", to: body.nickname },
+      });
+    }
     return { uid };
   });
 }
@@ -314,6 +357,7 @@ export async function updateMyProfile(uid: string, teamId: string, body: UpdateM
 export async function transferLeader(uid: string, teamId: string, toUid: string): Promise<{ leaderUid: string }> {
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
+    assertTeamActive(team); // 삭제 유예 중에는 위임 불가 (보안 리뷰 L6)
     if (toUid === uid) return { leaderUid: uid };
     const target = await readMember(membersOf(teamId).doc(toUid), tx);
     if (!target) throw apiError("NOT_FOUND");
@@ -394,6 +438,13 @@ async function leaveInTx(
   const { team, teamRef } = await requireMember(teamId, uid, tx);
   const members = await readMembers(teamId, tx);
   const tasksSnap = await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", uid));
+  const myCasesSnap = await tx.get(teamRef.collection("cases").where("targetUid", "==", uid));
+  const myActiveCases = myCasesSnap.docs
+    .map((d) => caseSchema.safeParse(normalizeTimestamps({ id: d.id, ...d.data() })))
+    .flatMap((r) => (r.success && (ACTIVE_CASE_STATUSES as readonly string[]).includes(r.data.status) ? [r.data] : []));
+  const voteSnaps = await Promise.all(
+    myActiveCases.filter((c) => c.voteId).map((c) => tx.get(teamRef.collection("votes").doc(c.voteId as string))),
+  );
   const me = members.find((m) => m.uid === uid);
   const others = members
     .filter((m) => m.uid !== uid && team.memberUids.includes(m.uid))
@@ -425,6 +476,17 @@ async function leaveInTx(
 
   const teamPatch: Record<string, unknown> = { memberUids: team.memberUids.filter((u) => u !== uid) };
   if (newLeaderUid) teamPatch.leaderUid = newLeaderUid;
+  // 진행 중 경고의 대상자가 나가면 재가입을 막는다 (보안 리뷰 H4): 종료(지금) + 7일, 원래 추방 투표 마감이 더 늦으면 그때까지
+  if (myActiveCases.length > 0) {
+    let until = now + COOLDOWN;
+    for (const c of myActiveCases) {
+      const vote = voteSnaps.find((v) => v.id === c.voteId);
+      const closesAt = vote?.get("closesAt") as Timestamp | undefined;
+      const voteEnd = closesAt ? closesAt.toMillis() : (c.reviewDueAt ?? c.defenseDueAt ?? c.secondDueAt) + KICK_DURATION;
+      until = Math.max(until, voteEnd);
+    }
+    teamPatch[`rejoinBlockedUntil.${uid}`] = until;
+  }
   tx.update(teamRef, teamPatch);
   tx.update(membersOf(teamId).doc(uid), { status: "left", leftAt: ts(now), role: "member", nickname });
   if (newLeaderUid) {
@@ -492,7 +554,13 @@ export async function requestDeleteTeam(
   const outcome = await adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireLeader(teamId, uid, tx);
     if (confirmName.trim() !== team.name) throw validationError({ confirmName: "팀 이름이 맞지 않아요." });
-    if (team.memberUids.length <= 1) return { kind: "now" as const }; // 혼자인 팀은 즉시 삭제
+    // 진행 중 경고가 있으면 삭제로 절차를 없애지 못하게 막는다 (보안 리뷰 H6 · M7)
+    const active = await tx.get(teamRef.collection("cases").where("status", "in", [...ACTIVE_CASE_STATUSES]).limit(1));
+    if (!active.empty) throw apiError("CASE_ACTIVE_EXISTS", "진행 중인 경고가 끝난 뒤에 팀을 삭제할 수 있어요.");
+    if (team.memberUids.length <= 1) {
+      tx.update(teamRef, { deleting: true }); // 삭제 실행 중 표시 — 그사이 가입 · 복구 거부 (M7)
+      return { kind: "now" as const }; // 혼자인 팀은 즉시 삭제
+    }
     if (team.status === "pendingDelete" && team.deleteAfter !== null) {
       return { kind: "pending" as const, deleteAfter: team.deleteAfter }; // 이미 요청됨 (멱등)
     }
@@ -519,6 +587,7 @@ export async function requestDeleteTeam(
 export async function restoreTeam(uid: string, teamId: string): Promise<{ status: "active" }> {
   return adminDb().runTransaction(async (tx) => {
     const { team, teamRef } = await requireMember(teamId, uid, tx);
+    if (team.deleting) throw apiError("NOT_FOUND"); // 이미 삭제 실행 중 (M7)
     if (team.status !== "pendingDelete") throw apiError("CASE_WRONG_STATE");
     tx.update(teamRef, { status: "active", deleteAfter: null, deleteRequestedBy: null });
     appendLog(tx, teamId, {
@@ -542,8 +611,17 @@ export async function restoreTeam(uid: string, teamId: string): Promise<{ status
 export async function syncTeam(uid: string, teamId: string, now = serverNow()): Promise<{ status: "active" | "pendingDelete" | "deleted" }> {
   const { team } = await requireMember(teamId, uid);
   if (team.status === "pendingDelete" && team.deleteAfter !== null && now >= team.deleteAfter) {
-    await deleteTeamNow(teamId);
-    return { status: "deleted" };
+    // 복구(#11)와 겹치지 않게: 아직 유예 만료 상태인지 트랜잭션에서 다시 보고 deleting 표시 (보안 리뷰 M7)
+    const go = await adminDb().runTransaction(async (tx) => {
+      const fresh = await readTeam(teams().doc(teamId), tx);
+      if (!fresh || fresh.status !== "pendingDelete" || fresh.deleteAfter === null || now < fresh.deleteAfter) return false;
+      tx.update(teams().doc(teamId), { deleting: true });
+      return true;
+    });
+    if (go) {
+      await deleteTeamNow(teamId);
+      return { status: "deleted" };
+    }
   }
   await repairDepartedMembers(teamId, team.memberUids, now);
   await syncVotes(teamId, now);
@@ -558,6 +636,11 @@ export async function deleteAccount(uid: string, authTimeMs: number, now = serve
   if (Date.now() - authTimeMs > RECENT_LOGIN_MS) throw apiError("RECENT_LOGIN_REQUIRED");
   const db = adminDb();
 
+  // 0) 컬렉션 그룹 조회를 먼저 — 인덱스 문제 등으로 실패하면 아무것도 바꾸기 전에 멈춘다 (보안 리뷰 H7).
+  //    순서: 조회 → 모든 팀 나가기 → 이름 바꾸기 → Auth 삭제. 중간에 실패해도 Auth 계정이 남아 다시 시도할 수 있다
+  //    (이미 나간 팀은 memberUids 조회에 안 나오므로 다시 시도해도 결과가 같다).
+  const old = await db.collectionGroup("members").where("uid", "==", uid).get();
+
   // 1) 참여 중인 팀마다 나가기 (팀장이면 자동 위임). 혼자인 팀은 바로 삭제
   const mine = await teams().where("memberUids", "array-contains", uid).get();
   for (const doc of mine.docs) {
@@ -570,10 +653,10 @@ export async function deleteAccount(uid: string, authTimeMs: number, now = serve
     await afterMemberLeft(doc.id, uid, now);
   }
 
-  // 2) 예전에 나간 팀의 이름도 "탈퇴한 사용자"로 (9.3) — 컬렉션 그룹 조회
-  const old = await db.collectionGroup("members").where("uid", "==", uid).get();
+  // 2) 예전에 나간 팀의 이름도 "탈퇴한 사용자"로 (9.3). 그사이 지워진 팀의 문서는 건너뛴다
   const batch = db.batch();
-  old.docs.forEach((d) => batch.update(d.ref, { nickname: DELETED_USER_NAME }));
+  const stillThere = old.docs.length ? await db.getAll(...old.docs.map((d) => d.ref)) : [];
+  stillThere.filter((d) => d.exists).forEach((d) => batch.update(d.ref, { nickname: DELETED_USER_NAME }));
   batch.delete(db.collection("users").doc(uid));
   await batch.commit();
 

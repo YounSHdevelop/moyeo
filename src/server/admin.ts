@@ -5,13 +5,38 @@ import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/a
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
-/** 서버가 에뮬레이터에 붙어 있는가 (Firestore와 Auth 둘 다) */
-export function isEmulator(): boolean {
-  return Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST);
-}
-
 function projectId(): string {
   return process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? process.env.GCLOUD_PROJECT ?? "demo-moyeo";
+}
+
+function hasEmulatorHosts(): boolean {
+  return Boolean(process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST);
+}
+
+/**
+ * 서버가 에뮬레이터에 붙어 있는가 (보안 리뷰 M5 · L3).
+ * 세 가지가 모두 맞을 때만 참: NEXT_PUBLIC_USE_EMULATORS=true, 프로젝트 ID가 "demo-"로 시작(실제 프로젝트일 수 없음),
+ * Firestore · Auth 에뮬레이터 주소가 둘 다 있음. 시연 시계 · 예시 데이터 · 요청 수 제한 끄기도 이 함수 하나로 판단한다.
+ */
+export function isEmulator(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_USE_EMULATORS === "true" &&
+    projectId().startsWith("demo-") &&
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST)
+  );
+}
+
+/**
+ * 에뮬레이터 모드가 아닌데 에뮬레이터 주소가 하나라도 남아 있으면 시작하지 않는다.
+ * (FIREBASE_AUTH_EMULATOR_HOST만 남으면 admin SDK가 서명 없는 토큰을 받아들인다 — 보안 리뷰 M5)
+ */
+export function assertSafeEnvironment(): void {
+  if (!isEmulator() && hasEmulatorHosts()) {
+    throw new Error(
+      "에뮬레이터 주소(FIRESTORE_EMULATOR_HOST · FIREBASE_AUTH_EMULATOR_HOST)가 설정돼 있지만 에뮬레이터 모드가 아니에요. " +
+        "실제 환경이면 두 변수를 지우고, 에뮬레이터면 NEXT_PUBLIC_USE_EMULATORS=true와 demo- 프로젝트 ID를 함께 설정하세요.",
+    );
+  }
 }
 
 function serviceAccount(): Record<string, string> | null {
@@ -27,6 +52,7 @@ let db: Firestore | null = null;
 
 export function adminApp(): App {
   if (app) return app;
+  assertSafeEnvironment();
   if (getApps().length) {
     app = getApp();
     return app;

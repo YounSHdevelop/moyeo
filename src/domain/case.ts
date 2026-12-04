@@ -11,6 +11,7 @@ import {
   formatMonthDay,
   kstDayIndex,
 } from "./date";
+import { isBackdated, personalLockAt } from "./meeting";
 import { voteParticipation } from "./report";
 import { KICK_DURATION, KICK_MIN_TEAM_SIZE, KICK_NO, KICK_YES } from "./vote";
 import type {
@@ -84,7 +85,15 @@ export type EvidenceTask = Pick<
   Task,
   "id" | "title" | "status" | "assigneeUid" | "acceptance" | "acceptedAt" | "dueAt" | "archived" | "createdAt"
 >;
-export type EvidenceMeeting = Pick<Meeting, "id" | "title" | "heldAt" | "attendance" | "attendanceLockAt">;
+export type EvidenceMeeting = Pick<Meeting, "id" | "title" | "heldAt" | "attendance" | "attendanceLockAt"> &
+  Partial<Pick<Meeting, "createdAt" | "backdated" | "attendanceMarks">>;
+
+/** 근거로 쓸 수 있는 회의인가: 지난 시각으로 만든 "기록용" 회의는 뺀다 (보안 리뷰 C1) */
+export function isEvidenceMeeting(m: EvidenceMeeting): boolean {
+  if (m.backdated === true) return false;
+  if (m.createdAt !== undefined && isBackdated(m.heldAt, m.createdAt)) return false;
+  return true;
+}
 
 export function taskEvidenceKey(taskId: string): string {
   return `task:${taskId}`;
@@ -103,6 +112,8 @@ export function meetingEvidenceKey(meetingId: string): string {
  *      - 만들 때 이미 지난 마감(기록 보정용, C1)은 근거에서 뺀다
  * (나) meeting_absence: 참석 기록이 잠긴 회의 중 대상자 기록이 있는 회의를 최근부터 보고,
  *      연속 불참이 2회 이상이면 그 회의 하나하나가 근거. 이미 쓴 회의를 빼고도 2회 이상이어야 한다.
+ *      - 지난 시각으로 만든 "기록용" 회의(backdated)는 보지 않는다 (보안 리뷰 C1)
+ *      - "잠김"은 대상자 기준 잠금 시각(personalLockAt): 남이 잠금 직전에 바꿨으면 본인이 고칠 12시간이 지나야 잠긴다
  *
  * usedKeys: 이전 사건에서 이미 쓴 근거 키 (규칙 12, 같은 근거 재사용 금지).
  * 결과는 (가) 마감 순 → (나) 회의 순.
@@ -140,7 +151,7 @@ export function computeEvidence(
   }
 
   const locked = meetings
-    .filter((m) => now >= m.attendanceLockAt && m.attendance[targetUid] !== undefined)
+    .filter((m) => isEvidenceMeeting(m) && now >= personalLockAt(m, targetUid) && m.attendance[targetUid] !== undefined)
     .sort((a, b) => b.heldAt - a.heldAt); // 최근 회의부터
   const streak: EvidenceMeeting[] = [];
   for (const m of locked) {
@@ -182,11 +193,15 @@ export function groupEvidence(evidence: readonly CaseEvidence[]): EvidenceGroup[
     .filter((g) => g.items.length > 0);
 }
 
-/** 이 대상자에 대한 이전 사건들이 이미 쓴 근거 키 (진행 중 사건 포함) */
-export function usedEvidenceKeys(cases: readonly Pick<Case, "targetUid" | "evidence">[], targetUid: Uid): Set<string> {
+/**
+ * 이 대상자에 대한 이전 사건들이 이미 쓴 근거 키 (진행 중 사건 포함).
+ * 재청까지 가지 않은 사건(재청 전 철회 · 소멸)의 미리보기 근거는 "쓴 근거"가 아니다 (보안 리뷰 H3:
+ * 우호적인 발의 → 즉시 철회로 근거를 소각하는 것 방지).
+ */
+export function usedEvidenceKeys(cases: readonly Pick<Case, "targetUid" | "evidence" | "seconderUid">[], targetUid: Uid): Set<string> {
   const keys = new Set<string>();
   for (const c of cases) {
-    if (c.targetUid !== targetUid) continue;
+    if (c.targetUid !== targetUid || c.seconderUid === null) continue;
     for (const e of c.evidence) keys.add(e.key);
   }
   return keys;
@@ -241,9 +256,9 @@ export interface ProposalContext {
   now: Ms;
   proposerUid: Uid;
   targetUid: Uid;
-  team: Pick<Team, "memberUids" | "status" | "dueAt">;
+  team: Pick<Team, "memberUids" | "status" | "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt">>;
   /** 이 팀의 모든 사건 */
-  cases: readonly Pick<Case, "targetUid" | "status" | "cooldownUntil">[];
+  cases: readonly (Pick<Case, "targetUid" | "status" | "cooldownUntil"> & Partial<Pick<Case, "proposerUid" | "seconderUid" | "closedAt">>)[];
   /** computeEvidence 결과 */
   evidence: readonly CaseEvidence[];
 }
@@ -263,10 +278,27 @@ export function checkProposal(ctx: ProposalContext): ProposalCheck {
   const cooldowns = ctx.cases
     .filter((c) => c.targetUid === ctx.targetUid && c.cooldownUntil !== null && c.cooldownUntil > now)
     .map((c) => c.cooldownUntil as Ms);
+  // 재청 전에 끝난(철회 · 소멸) 사건은 대상자 쿨다운이 없는 대신, 그 발의자 본인만 7일 동안 같은 사람에게 다시 못 올린다 (H3)
+  for (const c of ctx.cases) {
+    if (c.targetUid !== ctx.targetUid || c.proposerUid !== ctx.proposerUid || c.seconderUid !== null || c.closedAt == null) continue;
+    if (c.status !== "withdrawn" && c.status !== "lapsed") continue;
+    const until = cooldownUntil(c.closedAt);
+    if (until > now) cooldowns.push(until);
+  }
   if (cooldowns.length > 0) return block("CASE_COOLDOWN", Math.max(...cooldowns));
-  if (isTooCloseToDue(team.dueAt, now)) return block("CASE_TOO_LATE");
+  if (isTooCloseToDue(effectiveDueForProposal(team, now), now)) return block("CASE_TOO_LATE");
   if (ctx.evidence.length === 0) return block("CASE_NO_EVIDENCE");
   return { allowed: true, reasonCode: null, availableAt: null };
+}
+
+/** 발표일을 바꾼 뒤 이 시간 동안은 이전 발표일로 "3일 전" 판정 (보안 리뷰 H6: 팀장이 발표일을 당겨 경고를 막는 것 방지) */
+export const DUE_CHANGE_GRACE: Ms = 24 * HOUR;
+
+/** 새 경고의 "발표 3일 전" 판정에 쓰는 발표일: 바꾼 지 24시간 안이면 이전 값 */
+export function effectiveDueForProposal(team: Pick<Team, "dueAt"> & Partial<Pick<Team, "dueAtPrev" | "dueAtChangedAt">>, now: Ms): Ms | null {
+  const changedAt = team.dueAtChangedAt ?? null;
+  if (changedAt !== null && now - changedAt < DUE_CHANGE_GRACE && team.dueAtPrev !== undefined) return team.dueAtPrev;
+  return team.dueAt;
 }
 
 /** 발표일 3일 전(한국 날짜 기준)부터는 새 경고 불가. 예: 발표 12/10 → 12/7 00:00부터 막힘. 발표일이 지난 뒤도 막힘 */
@@ -304,6 +336,10 @@ export function isValidReason(reason: string): boolean {
 
 export interface NewCaseInput {
   id: string;
+  /** 발의 시점의 팀원 (H5) */
+  memberUids?: readonly Uid[];
+  /** 발의 시점의 발표일 (H6, 기록용) */
+  teamDueAt?: Ms | null;
   targetUid: Uid;
   targetNickname: string;
   proposerUid: Uid;
@@ -333,12 +369,24 @@ export function createCase(input: NewCaseInput): Case {
     voteId: null,
     closedAt: null,
     cooldownUntil: null,
+    memberSnapshot: input.memberUids ? [...input.memberUids] : undefined,
+    teamDueAtAtProposal: input.teamDueAt === undefined ? undefined : input.teamDueAt,
   };
+}
+
+/**
+ * 이 사건에서 재청 · 추방 투표권 · "4명 이상"을 따질 때의 팀원: 발의 시점 팀원 ∩ 지금 팀원 (보안 리뷰 H5).
+ * 예전 사건(스냅샷 없음)은 지금 팀원.
+ */
+export function caseMembers(c: Pick<Case, "memberSnapshot">, memberUids: readonly Uid[]): Uid[] {
+  if (!c.memberSnapshot) return [...memberUids];
+  const snap = new Set(c.memberSnapshot);
+  return memberUids.filter((u) => snap.has(u));
 }
 
 /** 추방 투표 문서 (#25). 대상자를 뺀 전원, 익명, 48시간, 조기 마감 없음, 결과는 마감 뒤 가결/부결만 */
 export function makeKickVote(c: Case, memberUids: readonly Uid[], openedBy: Uid, now: Ms): Omit<Vote, "id"> {
-  const eligibleUids = memberUids.filter((u) => u !== c.targetUid);
+  const eligibleUids = caseMembers(c, memberUids).filter((u) => u !== c.targetUid);
   return {
     type: "kick",
     title: `${c.targetNickname}님 추방 투표`,
@@ -419,7 +467,9 @@ export interface CaseTransitionError {
 export type CaseTransition = CaseTransitionOk | CaseTransitionError;
 
 function closeCase(c: Case, status: CaseStatus, at: Ms): Case {
-  const coolsDown = status === "rejected" || status === "resolved" || status === "withdrawn" || status === "lapsed";
+  // 재청 전에 끝난 사건(철회 · 소멸)은 대상자 쿨다운이 없다 — 발의자 본인 쿨다운은 checkProposal이 따로 본다 (H3)
+  const coolsDown =
+    (status === "rejected" || status === "resolved" || status === "withdrawn" || status === "lapsed") && c.seconderUid !== null;
   return { ...c, status, closedAt: at, cooldownUntil: coolsDown ? cooldownUntil(at) : null };
 }
 
@@ -517,7 +567,9 @@ export function caseTransition(c: Case, action: CaseAction, ctx: CaseContext): C
   const done = (next: Case, logs: CaseLogType[], lock: string[] = []): CaseTransitionOk =>
     okResult(c, next, [...synced.logs, ...logs], lock);
   const { now } = ctx;
-  const isMember = (u: Uid) => ctx.memberUids.includes(u);
+  // 재청 자격 · 4명 판정은 발의 시점 팀원 ∩ 지금 팀원 (H5)
+  const eligibleMembers = caseMembers(base, ctx.memberUids);
+  const isMember = (u: Uid) => eligibleMembers.includes(u);
 
   switch (action.type) {
     case "tick":
@@ -571,7 +623,7 @@ export function caseTransition(c: Case, action: CaseAction, ctx: CaseContext): C
     case "openVote": {
       if (action.by !== base.proposerUid && action.by !== base.seconderUid) return fail("FORBIDDEN");
       if (base.status !== "review") return fail("CASE_WRONG_STATE");
-      if (ctx.memberUids.length < KICK_MIN_TEAM_SIZE) return fail("TEAM_TOO_SMALL");
+      if (eligibleMembers.length < KICK_MIN_TEAM_SIZE) return fail("TEAM_TOO_SMALL");
       return done({ ...base, status: "voting", voteId: action.voteId }, ["case.vote_open"]);
     }
   }
@@ -642,7 +694,8 @@ export interface CaseViewerActions {
 export function caseViewerActions(c: Case, viewerUid: Uid, ctx: CaseContext): CaseViewerActions {
   const s = sync(c, ctx).case;
   const isDriver = viewerUid === s.proposerUid || (s.seconderUid !== null && viewerUid === s.seconderUid);
-  const member = ctx.memberUids.includes(viewerUid);
+  const members = caseMembers(s, ctx.memberUids);
+  const member = members.includes(viewerUid);
   const available = voteAvailableAt(s);
   return {
     canSecond:
@@ -650,7 +703,7 @@ export function caseViewerActions(c: Case, viewerUid: Uid, ctx: CaseContext): Ca
     canWithdraw: viewerUid === s.proposerUid && (s.status === "proposed" || s.status === "defense" || s.status === "review"),
     canWriteDefense: viewerUid === s.targetUid && s.status === "defense",
     canClose: isDriver && s.status === "review",
-    canOpenVote: isDriver && s.status === "review" && ctx.memberUids.length >= KICK_MIN_TEAM_SIZE,
+    canOpenVote: isDriver && s.status === "review" && members.length >= KICK_MIN_TEAM_SIZE,
     openVoteAvailableAt: isDriver && s.status === "defense" ? available : null,
     isDriver,
   };

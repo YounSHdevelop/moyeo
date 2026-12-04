@@ -180,6 +180,12 @@ export const teamSchema: z.ZodType<Team> = z.object({
   deleteRequestedBy: z.string().nullable(),
   createdBy: z.string(),
   createdAt: ms,
+  activeCaseId: z.string().nullable().optional(),
+  rejoinBlockedUntil: z.record(z.string(), ms).optional(),
+  removedEmailHashes: z.array(z.string()).optional(),
+  dueAtPrev: ms.nullable().optional(),
+  dueAtChangedAt: ms.nullable().optional(),
+  deleting: z.boolean().optional(),
 });
 
 export const memberSchema: z.ZodType<Member> = z.object({
@@ -234,6 +240,9 @@ export const taskSchema: z.ZodType<Task> = z.object({
   updatedAt: ms,
   completedAt: ms.nullable(),
   lastLogId: z.string(),
+  completedBy: z.string().nullable().optional(),
+  reopenedAt: ms.nullable().optional(),
+  reopenedBy: z.string().nullable().optional(),
 });
 
 export const taskCommentSchema: z.ZodType<TaskComment> = z.object({
@@ -345,6 +354,8 @@ export const meetingSchema: z.ZodType<Meeting> = z.object({
   createdAt: ms,
   updatedAt: ms,
   lastLogId: z.string(),
+  backdated: z.boolean().optional(),
+  attendanceMarks: z.record(z.string(), z.object({ by: z.string(), at: ms })).optional(),
 });
 
 export const caseEvidenceSchema: z.ZodType<CaseEvidence> = z.object({
@@ -376,6 +387,8 @@ export const caseSchema: z.ZodType<Case> = z.object({
   voteId: z.string().nullable(),
   closedAt: ms.nullable(),
   cooldownUntil: ms.nullable(),
+  memberSnapshot: z.array(z.string()).optional(),
+  teamDueAtAtProposal: ms.nullable().optional(),
 });
 
 export const LOG_TYPES = [
@@ -390,6 +403,7 @@ export const LOG_TYPES = [
   "case.propose", "case.second", "case.defense", "case.withdraw",
   "case.resolved", "case.lapsed", "case.vote_open", "case.passed",
   "case.rejected", "case.target_left",
+  "notice.clear", "member.rename",
 ] as const satisfies readonly LogType[];
 
 export const logSchema: z.ZodType<Log> = z.object({
@@ -500,3 +514,165 @@ export const myCasesResponse = z.object({
     }),
   ),
 });
+
+/* ── 요청 본문 · 응답: 할 일 · 회의 · 일정 · 공지 ─────────────
+ * 보안 리뷰(docs/review/fable-review.md C1~C3) 뒤 근거 · 기여도에 쓰이는 쓰기를 서버로 옮겼다.
+ * 브라우저는 이 본문을 보내고, 서버가 권한 · 형식 · 기록(종류 · from/to · 대상 이름)을 만든다. */
+
+/** 브라우저가 미리 정한 문서 ID (패널을 먼저 열 수 있게). 영문 · 숫자 · _ · - 1~64자 */
+const docIdField = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "ID 형식이 맞지 않아요.");
+const orderField = z.number({ error: "순서 값이 필요해요." }).finite("순서 값이 올바르지 않아요.");
+const taskStatusField = z.enum(["todo", "doing", "done"]);
+const taskDescription = z.string().trim().max(1000, "설명은 1000자까지예요.");
+
+/** POST /api/teams/{teamId}/tasks */
+export const createTaskBody = z.object({
+  id: docIdField.optional(),
+  title: trimmed(1, 60, "제목"),
+  description: taskDescription.default(""),
+  assigneeUid: uid.nullable().default(null),
+  dueAt: ms.nullable().default(null),
+  status: taskStatusField.default("todo"),
+  order: orderField,
+});
+export type CreateTaskBody = z.infer<typeof createTaskBody>;
+
+/** PATCH /api/teams/{teamId}/tasks/{taskId} — 제목 · 설명 */
+export const editTaskBody = z
+  .object({ title: trimmed(1, 60, "제목").optional(), description: taskDescription.optional() })
+  .refine((b) => b.title !== undefined || b.description !== undefined, "바꿀 내용을 입력해 주세요.");
+export type EditTaskBody = z.infer<typeof editTaskBody>;
+
+/** POST …/tasks/{taskId}/move — 완료에서 되돌릴 때는 reason 필수 */
+export const moveTaskBody = z.object({
+  status: taskStatusField,
+  order: orderField,
+  reason: trimmed(1, 100, "되돌리는 이유").optional(),
+});
+export type MoveTaskBody = z.infer<typeof moveTaskBody>;
+
+/** PUT …/tasks/{taskId}/assignee */
+export const assignTaskBody = z.object({ assigneeUid: uid.nullable() });
+export type AssignTaskBody = z.infer<typeof assignTaskBody>;
+
+/** POST …/tasks/{taskId}/decline */
+export const declineTaskBody = z.object({ reason: trimmed(1, 100, "거절 사유") });
+export type DeclineTaskBody = z.infer<typeof declineTaskBody>;
+
+/** PUT …/tasks/{taskId}/due */
+export const taskDueBody = z.object({ dueAt: ms.nullable() });
+export type TaskDueBody = z.infer<typeof taskDueBody>;
+
+/** POST …/tasks/{taskId}/links */
+export const addLinkBody = z.object({
+  url: z.string().trim().min(1, "주소를 입력해 주세요.").pipe(httpsUrl),
+  title: trimmed(1, 60, "제목"),
+});
+export type AddLinkBody = z.infer<typeof addLinkBody>;
+
+/** POST …/tasks/{taskId}/comments */
+export const addCommentBody = z.object({ id: docIdField.optional(), body: trimmed(1, 1000, "의견") });
+export type AddCommentBody = z.infer<typeof addCommentBody>;
+
+/** PATCH …/comments/{commentId} */
+export const editCommentBody = z.object({ body: trimmed(1, 1000, "의견") });
+export type EditCommentBody = z.infer<typeof editCommentBody>;
+
+/** POST /api/teams/{teamId}/meetings */
+export const createMeetingBody = z
+  .object({
+    id: docIdField.optional(),
+    title: trimmed(1, 40, "제목"),
+    heldAt: ms,
+    endAt: ms.nullable().default(null),
+    place: trimmed(0, 40, "장소").default(""),
+  })
+  .refine((b) => b.endAt === null || b.endAt > b.heldAt, { message: "끝 시각은 시작 시각보다 뒤여야 해요.", path: ["endAt"] });
+export type CreateMeetingBody = z.infer<typeof createMeetingBody>;
+
+/** PATCH …/meetings/{meetingId} — 제목 · 장소 · 일시 */
+export const editMeetingBody = z
+  .object({
+    title: trimmed(1, 40, "제목").optional(),
+    place: trimmed(0, 40, "장소").optional(),
+    heldAt: ms.optional(),
+    endAt: ms.nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "바꿀 내용을 입력해 주세요.");
+export type EditMeetingBody = z.infer<typeof editMeetingBody>;
+
+/** PUT …/meetings/{meetingId}/attendance/{uid} */
+export const attendanceBody = z.object({ value: z.enum(["present", "absent"]) });
+export type AttendanceBody = z.infer<typeof attendanceBody>;
+
+/** PUT …/meetings/{meetingId}/notes — 내가 읽은 버전(baseVersion)에서 +1로만 저장 */
+export const saveNotesBody = z.object({
+  notes: z.string().max(5000, "메모는 5000자까지예요."),
+  baseVersion: z.number().int().min(0),
+});
+export type SaveNotesBody = z.infer<typeof saveNotesBody>;
+
+/** POST …/meetings/{meetingId}/decisions · PATCH …/decisions/{decisionId} */
+export const decisionBody = z.object({
+  text: trimmed(1, 100, "결정 사항"),
+  assigneeUid: uid.nullable().default(null),
+  dueAt: ms.nullable().default(null),
+});
+export type DecisionBody = z.infer<typeof decisionBody>;
+
+/** POST …/decisions/{decisionId}/task */
+export const decisionToTaskBody = z.object({ order: orderField });
+export type DecisionToTaskBody = z.infer<typeof decisionToTaskBody>;
+
+const dateKeyField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "날짜 형식이 맞지 않아요.");
+const hourField = z.number().int().min(0).max(24);
+
+/** POST /api/teams/{teamId}/schedules */
+export const createScheduleBody = z
+  .object({
+    title: trimmed(1, 40, "제목"),
+    days: z.array(dateKeyField).length(7, "날짜는 7일이에요."),
+    startHour: hourField,
+    endHour: hourField,
+    closesAt: ms,
+  })
+  .refine((b) => b.startHour < b.endHour, { message: "끝 시각은 시작 시각보다 뒤여야 해요.", path: ["endHour"] });
+export type CreateScheduleBody = z.infer<typeof createScheduleBody>;
+
+/** PUT …/schedules/{scheduleId}/responses/me — 칸은 "YYYY-MM-DDTHH" */
+export const scheduleResponseBody = z.object({
+  slots: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/, "칸 형식이 맞지 않아요.")).max(200, "칸이 너무 많아요."),
+  none: z.boolean().default(false),
+});
+export type ScheduleResponseBody = z.infer<typeof scheduleResponseBody>;
+
+/** POST …/schedules/{scheduleId}/confirm */
+export const confirmScheduleBody = z
+  .object({
+    date: dateKeyField,
+    startHour: hourField,
+    endHour: hourField,
+    meetingTitle: trimmed(1, 40, "회의 제목"),
+    place: trimmed(0, 40, "장소").default(""),
+  })
+  .refine((b) => b.startHour < b.endHour, { message: "끝 시각은 시작 시각보다 뒤여야 해요.", path: ["endHour"] });
+export type ConfirmScheduleBody = z.infer<typeof confirmScheduleBody>;
+
+/** PUT …/schedules/{scheduleId}/place-vote */
+export const placeVoteBody = z.object({ voteId: z.string().min(1) });
+export type PlaceVoteBody = z.infer<typeof placeVoteBody>;
+
+/** PUT /api/teams/{teamId}/notice */
+export const noticeBody = z.object({ text: trimmed(1, 200, "공지") });
+export type NoticeBody = z.infer<typeof noticeBody>;
+
+export const taskWriteResponse = z.object({ taskId: z.string(), updatedAt: ms });
+export const commentWriteResponse = z.object({ commentId: z.string() });
+export const meetingWriteResponse = z.object({ meetingId: z.string(), updatedAt: ms });
+export const notesSaveResponse = z.object({ notesVersion: z.number().int() });
+export const decisionWriteResponse = z.object({ decisionId: z.string() });
+export const decisionTaskResponse = z.object({ taskId: z.string() });
+export const scheduleWriteResponse = z.object({ scheduleId: z.string() });
+export const scheduleConfirmResponse = z.object({ scheduleId: z.string(), meetingId: z.string() });
+export const scheduleSlotsResponse = z.object({ updatedAt: ms });
+export const noticeResponse = z.object({ pinned: z.boolean() });

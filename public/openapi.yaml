@@ -22,6 +22,8 @@ tags:
     description: "8.4 #14~#18 — 장소 · 안건 · 역할 투표 (추방 투표는 사건 절차로만)"
   - name: 경고 사건
     description: "8.4 #19~#27 — 발의 → 재청 → 소명 → 검토 → (추방 투표)"
+  - name: 할 일 · 회의 · 일정
+    description: "보안 리뷰 뒤 추가 — 경고 근거 · 기여도에 쓰이는 쓰기(할 일 · 회의 · 일정 · 공지)를 서버로 옮김. 브라우저가 직접 쓰는 것은 내 lastSeenAt과 공지 읽음뿐"
   - { name: 계정, description: "8.4 #13 · 내 사건 기록" }
   - { name: 개발용, description: "8.4 #28 — 에뮬레이터 전용" }
 components:
@@ -50,6 +52,49 @@ components:
       required: true
       schema: { type: string }
       example: c1
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: { type: string }
+      example: k1
+    CommentId:
+      name: commentId
+      in: path
+      required: true
+      schema: { type: string }
+      example: c1
+    LinkId:
+      name: linkId
+      in: path
+      required: true
+      schema: { type: string }
+      example: l1
+    MeetingId:
+      name: meetingId
+      in: path
+      required: true
+      schema: { type: string }
+      example: m1
+    MemberUid:
+      name: uid
+      in: path
+      required: true
+      schema: { type: string }
+      example: u_doyun
+      description: 참석을 기록할 팀원의 uid
+    DecisionId:
+      name: decisionId
+      in: path
+      required: true
+      schema: { type: string }
+      example: d1
+    ScheduleId:
+      name: scheduleId
+      in: path
+      required: true
+      schema: { type: string }
+      example: s1
     InviteCode:
       name: code
       in: path
@@ -119,6 +164,7 @@ components:
                 - RECENT_LOGIN_REQUIRED
                 - FORBIDDEN
                 - REMOVED_MEMBER
+                - REJOIN_BLOCKED
                 - NOT_ELIGIBLE
                 - NOT_FOUND
                 - TEAM_FULL
@@ -134,6 +180,8 @@ components:
                 - CASE_COOLDOWN
                 - CASE_TOO_LATE
                 - CASE_WRONG_STATE
+                - NOTES_CONFLICT
+                - DECISION_LINKED
                 - TEAM_TOO_SMALL
                 - INVITE_EXPIRED
                 - VALIDATION_FAILED
@@ -147,7 +195,7 @@ components:
             fields:
               type: object
               additionalProperties: { type: string }
-              description: 422 VALIDATION_FAILED일 때만. 필드 경로 → 문구
+              description: 422 VALIDATION_FAILED일 때 필드 경로 → 문구. 409 NOTES_CONFLICT(byUid · latestVersion) · DECISION_LINKED(taskId)는 부가 정보
               example: { title: 제목을 입력해 주세요. }
       description: 공통 오류 형식 (8.1). 500은 내부 내용을 숨기고 고정 문구만 보낸다.
     JoinInviteBody:
@@ -2368,6 +2416,1628 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
       x-zod-response: eligibilityResponse
+  /teams/{teamId}/tasks:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 만들기
+      description: |-
+        카드 + `task.create` 기록. 브라우저가 정한 id를 보내면 그 ID로 만든다(같은 요청 재시도는 그대로 성공). 한 팀 200개까지.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: createTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"id": "k1", "title": "자료 조사 정리", "description": "", "assigneeUid": null, "dueAt": 1764946800000, "status": "todo", "order": 1}
+      x-zod-request: createTaskBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}:
+    patch:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 제목 · 설명 고치기
+      description: |-
+        `task.edit` 기록(바뀐 필드 · 이전/새 제목).
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: editTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"title": "자료 조사 정리 (최종)"}
+      x-zod-request: editTaskBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/move:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 상태 · 순서 바꾸기
+      description: |-
+        담당이 확정된 카드(self · accepted)는 담당자만 옮긴다. 완료 취소는 완료한 담당자(completedBy)만, `reason` 필수. 경고 근거 카드는 결과물 링크가 있어야 완료. 완료하면 `completedBy`(그때의 담당)를 고정하고, 되돌리면 `reopenedAt` · `reopenedBy`를 남긴다. 같은 열 안 순서만 바꾸면 기록 없음.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: moveTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"status": "done", "order": 3}
+      x-zod-request: moveTaskBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/assignee:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 담당 바꾸기
+      description: |-
+        나 → 바로 확정(self), 남 → 수락 대기(pending). 완료된 카드 · 경고 근거 카드(재청 전 포함)는 못 바꾼다. 확정된 담당은 본인만 바꾼다. 기한이 지난 내 일은 내려놓을 수 없다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: assignTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"assigneeUid": "u_seojun"}
+      x-zod-request: assignTaskBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/accept:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 배정 수락
+      description: |-
+        배정받은 사람만.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: acceptTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/decline:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 배정 거절
+      description: |-
+        배정받은 사람만, 사유 필수. 담당 없음으로 돌아간다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: declineTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"reason": "이번 주는 다른 과제 마감이 겹쳐요."}
+      x-zod-request: declineTaskBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/due:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 마감 바꾸기
+      description: |-
+        경고 근거 카드(재청 전 포함)는 누구도 못 바꾼다. 담당자는 이미 지난 자기 마감을 미룰 수 없다. 남은 확정된 담당이 있는 카드의 마감을 늦추기만 할 수 있다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: setTaskDue
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"dueAt": 1765033200000}
+      x-zod-request: taskDueBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/archive:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 할 일 보관
+      description: |-
+        만든 사람 · 담당자만. 경고 근거 카드 · 기한 지난 담당 일은 보관 불가.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: archiveTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/restore:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 보관한 할 일 꺼내기
+      description: |-
+        만든 사람 · 담당자만.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: restoreTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/links:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결과물 링크 올리기
+      description: |-
+        https 주소만. 올린 사람(addedBy)은 서버가 정한다. 카드당 10개.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: addTaskLink
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"url": "https://docs.google.com/document/d/abc", "title": "조사 정리 문서"}
+      x-zod-request: addLinkBody
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/links/{linkId}:
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결과물 링크 지우기
+      description: |-
+        내가 올린 링크만. 완료된 경고 근거 카드의 마지막 링크는 못 지운다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: removeTaskLink
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/LinkId" }
+      x-zod-response: taskWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k1", "updatedAt": 1764730800000}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/comments:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 의견 달기
+      description: |-
+        `comment.add` 기록, 의견 수 +1.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: addComment
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"id": "c1", "body": "표 2번은 제가 다시 확인해 볼게요."}
+      x-zod-request: addCommentBody
+      x-zod-response: commentWriteResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"commentId": "c1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/tasks/{taskId}/comments/{commentId}:
+    patch:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 내 의견 고치기
+      description: |-
+        내 의견만. 기록 없이 "수정됨" 표시.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: editComment
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/CommentId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"body": "표 2번은 확인했어요."}
+      x-zod-request: editCommentBody
+      x-zod-response: commentWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"commentId": "c1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 내 의견 지우기
+      description: |-
+        내 의견만. "삭제된 의견이에요" 자리 표시 + `comment.delete` 기록.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: deleteComment
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/CommentId" }
+      x-zod-response: commentWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"commentId": "c1"}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: 오류 — `FORBIDDEN`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value: {"error": {"code": "FORBIDDEN", "message": "이 작업을 할 권한이 없어요."}}
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 회의 만들기
+      description: |-
+        시작 시각이 지금보다 1시간 넘게 지났으면 `backdated: true`(기록용)로 저장 — 경고 근거에서 빠진다. 한 팀 200개까지.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: createMeeting
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"id": "m1", "title": "2차 회의", "heldAt": 1764730800000, "endAt": 1764738000000, "place": "도서관 3층"}
+      x-zod-request: createMeetingBody
+      x-zod-response: meetingWriteResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"meetingId": "m1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}:
+    patch:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 회의 제목 · 장소 · 일시 고치기
+      description: |-
+        시각은 회의 시작 전에만, 미래 시각으로만. `meeting.edit` 기록(from/to).
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: editMeeting
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"place": "학생회관 2층"}
+      x-zod-request: editMeetingBody
+      x-zod-response: meetingWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"meetingId": "m1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}/attendance/{uid}:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 참석 기록
+      description: |-
+        회의 시작 ~ 시작 + 24시간. 다른 팀원이 내 참석을 바꿨으면 그 뒤 12시간 동안은 나만 고칠 수 있다(그동안 그 기록은 경고 근거로 쓰이지 않는다). `attendanceMarks`에 누가 언제 바꿨는지 남긴다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: setAttendance
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+        - { $ref: "#/components/parameters/MemberUid" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"value": "present"}
+      x-zod-request: attendanceBody
+      x-zod-response: meetingWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"meetingId": "m1", "updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}/notes:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 회의 메모 저장
+      description: |-
+        내가 읽은 버전(baseVersion)이 최신일 때만 +1로 저장. 아니면 409 `NOTES_CONFLICT`(fields.byUid · fields.latestVersion). 이전 내용은 `noteVersions`에 보관하고 `meeting.edit` 기록.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: saveMeetingNotes
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"notes": "발표 순서: 민지 → 서준 → 도윤", "baseVersion": 2}
+      x-zod-request: saveNotesBody
+      x-zod-response: notesSaveResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"notesVersion": 3}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `NOTES_CONFLICT`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOTES_CONFLICT:
+                  summary: NOTES_CONFLICT
+                  value: {"error": {"code": "NOTES_CONFLICT", "message": "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}/decisions:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결정 사항 추가
+      description: |-
+        회의당 20개까지.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: addDecision
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"text": "발표 자료는 금요일까지 각자 올리기", "assigneeUid": null, "dueAt": null}
+      x-zod-request: decisionBody
+      x-zod-response: decisionWriteResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"decisionId": "d1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}/decisions/{decisionId}:
+    patch:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결정 사항 고치기
+      description: |-
+        할 일로 만든 줄은 못 고친다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: updateDecision
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+        - { $ref: "#/components/parameters/DecisionId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"text": "발표 자료는 목요일까지", "assigneeUid": "u_seojun", "dueAt": 1764946800000}
+      x-zod-request: decisionBody
+      x-zod-response: decisionWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"decisionId": "d1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `DECISION_LINKED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                DECISION_LINKED:
+                  summary: DECISION_LINKED
+                  value: {"error": {"code": "DECISION_LINKED", "message": "이미 할 일로 만든 결정 사항이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결정 사항 지우기
+      description: |-
+        할 일로 만든 줄은 못 지운다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: deleteDecision
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+        - { $ref: "#/components/parameters/DecisionId" }
+      x-zod-response: decisionWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"decisionId": "d1"}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `DECISION_LINKED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                DECISION_LINKED:
+                  summary: DECISION_LINKED
+                  value: {"error": {"code": "DECISION_LINKED", "message": "이미 할 일로 만든 결정 사항이에요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/meetings/{meetingId}/decisions/{decisionId}/task:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 결정 사항을 할 일로
+      description: |-
+        한 트랜잭션에서 카드 + `task.create` 기록 + 결정 사항에 taskId. 두 사람이 동시에 눌러도 카드는 하나.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: decisionToTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/MeetingId" }
+        - { $ref: "#/components/parameters/DecisionId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"order": 4}
+      x-zod-request: decisionToTaskBody
+      x-zod-response: decisionTaskResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"taskId": "k9"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `DECISION_LINKED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                DECISION_LINKED:
+                  summary: DECISION_LINKED
+                  value: {"error": {"code": "DECISION_LINKED", "message": "이미 할 일로 만든 결정 사항이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/schedules:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 일정 조율 만들기
+      description: |-
+        `schedule.create` 기록.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: createSchedule
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"title": "3차 회의 시간", "days": ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"], "startHour": 9, "endHour": 22, "closesAt": 1765033200000}
+      x-zod-request: createScheduleBody
+      x-zod-response: scheduleWriteResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"scheduleId": "s1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/schedules/{scheduleId}/responses/me:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 내 가능한 시간 저장
+      description: |-
+        그 일정의 격자 안 칸만. 확정된 일정은 못 바꾼다.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: saveMySlots
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ScheduleId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"slots": ["2026-12-08T15", "2026-12-08T16"], "none": false}
+      x-zod-request: scheduleResponseBody
+      x-zod-response: scheduleSlotsResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"updatedAt": 1764730800000}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/schedules/{scheduleId}/confirm:
+    post:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 일정 확정 → 회의 만들기
+      description: |-
+        한 트랜잭션에서 일정 확정 + `schedule.confirm` + 회의 + `meeting.create`.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: confirmSchedule
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ScheduleId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"date": "2026-12-08", "startHour": 15, "endHour": 17, "meetingTitle": "3차 회의", "place": ""}
+      x-zod-request: confirmScheduleBody
+      x-zod-response: scheduleConfirmResponse
+      responses:
+        "201":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"scheduleId": "s1", "meetingId": "m3"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/schedules/{scheduleId}/place-vote:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 장소 투표 연결
+      description: |-
+        일정마다 한 번만, 그 팀의 투표만.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: linkPlaceVote
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ScheduleId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"voteId": "v6"}
+      x-zod-request: placeVoteBody
+      x-zod-response: scheduleWriteResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"scheduleId": "s1"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `CASE_WRONG_STATE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                CASE_WRONG_STATE:
+                  summary: CASE_WRONG_STATE
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /teams/{teamId}/notice:
+    put:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 고정 공지 걸기 · 바꾸기
+      description: |-
+        팀원 누구나. 읽음은 나만 남는다. `notice.set` 기록.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: setNotice
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: {"text": "금요일 6시까지 발표 자료 올려 주세요."}
+      x-zod-request: noticeBody
+      x-zod-response: noticeResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"pinned": true}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "422":
+          description: 오류 — `VALIDATION_FAILED`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                VALIDATION_FAILED:
+                  summary: VALIDATION_FAILED
+                  value: {"error": {"code": "VALIDATION_FAILED", "message": "입력을 확인해 주세요.", "fields": {"_": "입력을 확인해 주세요."}}}
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [ 할 일 · 회의 · 일정 ]
+      summary: 고정 공지 내리기
+      description: |-
+        `notice.clear` 기록.
+
+        보안 리뷰 뒤 추가: 예전에는 브라우저가 Firestore에 직접 썼다. 서버가 권한을 판정하고 변경과 기록(종류 · from/to · 대상 이름)을 한 트랜잭션에 쓴다. 요청 수 제한: 쓰기 60회/분 (사용자당).
+      operationId: clearNotice
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+      x-zod-response: noticeResponse
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object }
+              example: {"data": {"pinned": false}}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 오류 — `NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value: {"error": {"code": "NOT_FOUND", "message": "찾을 수 없어요."}}
+        "409":
+          description: 오류 — `TEAM_PENDING_DELETE`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                TEAM_PENDING_DELETE:
+                  summary: TEAM_PENDING_DELETE
+                  value: {"error": {"code": "TEAM_PENDING_DELETE", "message": "삭제 예정인 팀이에요. 삭제를 취소한 뒤 다시 시도해 주세요."}}
+        "429": { $ref: "#/components/responses/RateLimited" }
   /me:
     delete:
       tags: [ 계정 ]

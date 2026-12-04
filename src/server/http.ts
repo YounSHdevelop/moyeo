@@ -3,7 +3,7 @@ import "server-only";
 //   ① 요청 수 제한 → ② 토큰 검증 → ③ 본문 검증 → ④ 팀원 · 역할 확인 → ⑤ 규칙 + 트랜잭션 → ⑥ 기록 → ⑦ { data }
 // ①~④는 핸들러 안에서 rateLimit() · requireUser() · parseBody() · requireMember() 순서로 부른다.
 import type { z } from "zod";
-import { ApiError, ERROR_CODES, type ErrorBody, type ErrorCode } from "@/domain/errors";
+import { ApiError, ERROR_CODES, ERRORS_WITH_FIELDS, type ErrorBody, type ErrorCode } from "@/domain/errors";
 
 export { ApiError };
 export type { ErrorCode };
@@ -25,7 +25,7 @@ export function fail(error: unknown, context?: { method?: string; path?: string 
     apiError = new ApiError("INTERNAL");
   }
   const body: ErrorBody = { error: { code: apiError.code, message: apiError.message } };
-  if (apiError.fields && apiError.status === 422) body.error.fields = apiError.fields;
+  if (apiError.fields && (apiError.status === 422 || ERRORS_WITH_FIELDS.includes(apiError.code))) body.error.fields = apiError.fields;
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (apiError.status === 429) headers["Retry-After"] = String(apiError.retryAfterSec ?? 60);
   if (apiError.status === 503) headers["Retry-After"] = "30";
@@ -98,4 +98,10 @@ export function withApi<P extends Record<string, string> = Record<string, never>
       return fail(error, { method: req.method, path: new URL(req.url).pathname });
     }
   };
+}
+
+/** 경로 변수로 받은 문서 ID 확인 (영문 · 숫자 · _ · - 1~128자). 아니면 404 — "/"로 다른 경로를 가리키는 것 방지 */
+export function pathId(value: string | undefined): string {
+  if (!value || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw apiError("NOT_FOUND");
+  return value;
 }

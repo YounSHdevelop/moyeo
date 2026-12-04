@@ -7,7 +7,8 @@ import type { Meeting, Member, MemberStatus, Ms, Task, Uid, Vote } from "./types
 type TaskLike = Pick<
   Task,
   "id" | "title" | "status" | "assigneeUid" | "acceptance" | "dueAt" | "archived" | "completedAt"
->;
+> &
+  Partial<Pick<Task, "completedBy">>;
 type MeetingLike = Pick<Meeting, "id" | "heldAt" | "attendance">;
 type VoteLike = Pick<Vote, "id" | "status" | "round" | "eligibleUids" | "votedUids">;
 type MemberLike = Pick<
@@ -37,6 +38,16 @@ export function teamProgress(tasks: readonly Pick<Task, "status" | "archived">[]
 /** 본인이 맡은 일 = 스스로 맡았거나(self) 배정을 수락한(accepted) 일. 수락 대기는 아님 */
 export function isCommitted(task: Pick<Task, "acceptance">): boolean {
   return task.acceptance === "self" || task.acceptance === "accepted";
+}
+
+/**
+ * 이 완료가 누구의 완료인가 (리포트 완료 수의 기준, 보안 리뷰 C2).
+ * 서버가 완료 처리 때 고정한 completedBy(완료 시점의 담당)를 쓴다. 그 필드가 없는 예전 문서는 본인이 맡은 담당자.
+ */
+export function completedByOf(task: Pick<Task, "status" | "assigneeUid" | "acceptance"> & Partial<Pick<Task, "completedBy">>): Uid | null {
+  if (task.status !== "done") return null;
+  if (task.completedBy !== undefined) return task.completedBy;
+  return isCommitted(task) ? task.assigneeUid : null;
 }
 
 export interface MemberTaskCounts {
@@ -148,9 +159,11 @@ export function buildContributionReport(input: ReportInput): ContributionRow[] {
     .sort((a, b) => (a.leftAt ?? 0) - (b.leftAt ?? 0) || a.joinedAt - b.joinedAt);
 
   return [...active, ...gone].map((m) => {
-    const mine = tasks.filter((t) => !t.archived && t.assigneeUid === m.uid);
-    const committed = mine.filter(isCommitted);
-    const done = committed.filter((t) => t.status === "done");
+    const live = tasks.filter((t) => !t.archived);
+    const mine = live.filter((t) => t.assigneeUid === m.uid);
+    // 완료는 완료 처리 시점의 담당(completedBy) 기준 — 나중에 담당을 바꿔도 완료한 사람이 그대로 (C2)
+    const done = live.filter((t) => completedByOf(t) === m.uid);
+    const committed = [...mine.filter((t) => isCommitted(t) && t.status !== "done"), ...done];
     return {
       uid: m.uid,
       nickname: m.nickname,

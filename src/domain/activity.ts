@@ -175,6 +175,13 @@ function describeTeamLog(log: LogLike, who: string, nameOf: NameOf): string {
       return `${who} 초대 링크를 새로 만들었어요`;
     case "notice.set":
       return `${who} 고정 공지를 바꿨어요`;
+    case "notice.clear":
+      return `${who} 고정 공지를 내렸어요`;
+    case "member.rename": {
+      const from = str(d.from);
+      const to = str(d.to);
+      return from && to ? `${from}님이 이름을 ${to}${josa(to, "으로/로")} 바꿨어요` : `${who} 이름을 바꿨어요`;
+    }
     default:
       return `${who} 팀 정보를 바꿨어요`;
   }

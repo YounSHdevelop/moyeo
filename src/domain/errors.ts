@@ -8,6 +8,8 @@ export const ERROR_CODES = {
   RECENT_LOGIN_REQUIRED: { status: 401, message: "안전을 위해 다시 로그인한 뒤 시도해 주세요." },
   FORBIDDEN: { status: 403, message: "이 작업을 할 권한이 없어요." },
   REMOVED_MEMBER: { status: 403, message: "이 팀에는 다시 들어올 수 없어요." },
+  /** 추가(보안 리뷰 H4): 진행 중 경고의 대상자가 나간 뒤 바로 다시 들어옴 */
+  REJOIN_BLOCKED: { status: 403, message: "지금은 이 팀에 다시 들어올 수 없어요. 경고 절차가 끝나고 7일이 지난 뒤 다시 시도해 주세요." },
   NOT_ELIGIBLE: { status: 403, message: "이번 투표의 투표권이 없어요." },
   NOT_FOUND: { status: 404, message: "찾을 수 없어요." },
   TEAM_FULL: { status: 409, message: "팀이 가득 찼어요." },
@@ -24,6 +26,10 @@ export const ERROR_CODES = {
   CASE_COOLDOWN: { status: 409, message: "아직 새 경고를 올릴 수 없어요." },
   CASE_TOO_LATE: { status: 409, message: "발표 3일 전부터는 새 경고를 올릴 수 없어요." },
   CASE_WRONG_STATE: { status: 409, message: "지금 단계에서는 할 수 없는 작업이에요." },
+  /** 추가(보안 리뷰): 회의 메모를 다른 사람이 먼저 저장함 (내가 읽은 버전이 최신이 아님) */
+  NOTES_CONFLICT: { status: 409, message: "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요." },
+  /** 추가(보안 리뷰): 결정 사항을 다른 사람이 먼저 할 일로 만듦 (fields.taskId) */
+  DECISION_LINKED: { status: 409, message: "이미 할 일로 만든 결정 사항이에요." },
   TEAM_TOO_SMALL: { status: 409, message: "추방 투표는 팀원이 4명 이상일 때만 열 수 있어요." },
   INVITE_EXPIRED: { status: 410, message: "만료된 초대예요. 팀장에게 새 링크를 받아 주세요." },
   VALIDATION_FAILED: { status: 422, message: "입력을 확인해 주세요." },
@@ -63,6 +69,9 @@ export class ApiError extends Error {
     this.retryAfterSec = options.retryAfterSec;
   }
 }
+
+/** 422 말고도 fields(부가 정보)를 응답에 싣는 오류 — 메모 충돌(byUid · latestVersion), 결정 사항 연결(taskId) */
+export const ERRORS_WITH_FIELDS: readonly ErrorCode[] = ["NOTES_CONFLICT", "DECISION_LINKED"];
 
 /** 응답 본문의 오류 형식 (8.1) */
 export interface ErrorBody {

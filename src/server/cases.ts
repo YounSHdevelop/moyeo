@@ -8,6 +8,7 @@ import type { DocumentReference, QuerySnapshot, Transaction } from "firebase-adm
 import type { z } from "zod";
 import {
   ACTIVE_CASE_STATUSES,
+  COOLDOWN,
   caseTransition,
   checkProposal,
   computeEvidence,
@@ -28,8 +29,9 @@ import { caseSchema, meetingSchema, memberSchema, taskSchema, voteSchema } from 
 import type { Case, CaseEvidence, CaseStatus, Member, Ms, Task, Team, Uid, Vote, VoteOutcome } from "@/domain/types";
 import type { Decision } from "@/domain/vote";
 import { normalizeTimestamps } from "@/lib/normalize";
-import { adminDb } from "./admin";
+import { adminAuth, adminDb } from "./admin";
 import { assertTeamActive, requireMember } from "./auth";
+import { emailHash } from "./hash";
 import { readDoc, readTeam, snapToData, toFirestore, ts } from "./docs";
 import { apiError, validationError, type ErrorCode } from "./http";
 import { appendLog } from "./logs";
@@ -49,6 +51,37 @@ function parseDocs<T>(snap: QuerySnapshot, schema: z.ZodType<T>): T[] {
   }
   return out;
 }
+
+/**
+ * 근거 판정용 관대한 읽기 (보안 리뷰 H1). 엄격한 형식 검사에 실패한 할 일 · 회의를 그냥 건너뛰면,
+ * 대상자가 자기 카드를 일부러 망가뜨려 근거에서 숨을 수 있었다. 근거 판정에 쓰지 않는 필드만 기본값으로
+ * 바꿔 다시 읽고, 그래도 안 되면(근거 필드 자체가 깨짐) 건너뛰되 경고를 남긴다.
+ * (보안 리뷰 뒤로는 할 일 · 회의를 서버만 쓰므로, 이 경로는 예전 문서를 위한 안전장치다)
+ */
+const TASK_REPAIR = { description: "", order: 0, links: [], commentCount: 0, sourceMeetingId: null, lastLogId: "repaired" };
+const MEETING_REPAIR = { notes: "", notesVersion: 0, decisions: [], place: "", endAt: null, scheduleId: null, lastLogId: "repaired", attendanceMarks: {} };
+
+function parseLenient<T>(snap: QuerySnapshot, schema: z.ZodType<T>, repair: Record<string, unknown>): T[] {
+  const out: T[] = [];
+  for (const d of snap.docs) {
+    const raw = normalizeTimestamps({ id: d.id, ...d.data() }) as Record<string, unknown>;
+    const r = schema.safeParse(raw);
+    if (r.success) {
+      out.push(r.data);
+      continue;
+    }
+    const fixed = schema.safeParse({ ...raw, ...repair });
+    if (fixed.success) {
+      console.warn(`[cases] ${d.ref.path} 형식이 맞지 않는 필드를 기본값으로 바꿔 근거 판정에 넣었어요.`);
+      out.push(fixed.data);
+    } else {
+      console.warn(`[cases] ${d.ref.path} 근거 필드가 깨져 건너뛰었어요.`, fixed.error.issues[0]);
+    }
+  }
+  return out;
+}
+export const parseTasksLenient = (snap: QuerySnapshot) => parseLenient(snap, taskSchema, TASK_REPAIR);
+export const parseMeetingsLenient = (snap: QuerySnapshot) => parseLenient(snap, meetingSchema, MEETING_REPAIR);
 
 /** Case → Firestore 문서 (ms → Timestamp, 중첩 포함) */
 export function caseToFirestore(c: Case): Record<string, unknown> {
@@ -85,6 +118,17 @@ interface CaseWorld {
   targetTasks: Task[];
   /** 추방 투표 문서 (voteId가 있고 readVote일 때) */
   vote: Vote | null;
+  /** 투표 중인 사건 대상자의 이메일 해시 (가결 시 removedEmailHashes에 넣는다 — 보안 리뷰 H8) */
+  targetEmailHash: string | null;
+}
+
+async function targetEmailHashOf(uid: Uid): Promise<string | null> {
+  try {
+    const user = await adminAuth().getUser(uid);
+    return emailHash(user.email);
+  } catch {
+    return null;
+  }
 }
 
 async function readCaseWorld(
@@ -104,15 +148,18 @@ async function readCaseWorld(
   const evidenceTasks: Task[] = [];
   for (const s of evidenceSnaps) {
     if (!s.exists) continue;
-    const r = taskSchema.safeParse(normalizeTimestamps({ id: s.id, ...s.data() }));
-    if (r.success) evidenceTasks.push(r.data);
+    const raw = normalizeTimestamps({ id: s.id, ...s.data() }) as Record<string, unknown>;
+    const r = taskSchema.safeParse(raw);
+    const fixed = r.success ? r : taskSchema.safeParse({ ...raw, ...TASK_REPAIR });
+    if (fixed.success) evidenceTasks.push(fixed.data);
   }
-  const targetTasks = parseDocs(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", c.targetUid)), taskSchema);
+  const targetTasks = parseTasksLenient(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", c.targetUid)));
   let vote: Vote | null = null;
   if (opts.readVote !== false && c.voteId) {
     vote = await readDoc(teamRef.collection("votes").doc(c.voteId), voteSchema, tx);
   }
-  return { teamId, teamRef, team, members, c, evidenceTasks, targetTasks, vote };
+  const targetEmailHash = c.status === "voting" ? await targetEmailHashOf(c.targetUid) : null;
+  return { teamId, teamRef, team, members, c, evidenceTasks, targetTasks, vote, targetEmailHash };
 }
 
 /** 확정된 투표 → 사건 상태 기계에 넣을 결과. 아직 확정 전이면 null. 취소된 추방 투표는 무효로 본다 */
@@ -161,6 +208,9 @@ function writeTransition(
 
   // 2) 사건 문서
   tx.set(caseRef, caseToFirestore(next));
+  const teamPatch: Record<string, unknown> = {};
+  // 사건이 끝나면 팀의 "진행 중 사건" 표시를 지운다 (보안 리뷰 L2)
+  if (!isCaseActive(next.status) && (w.team.activeCaseId ?? null) === next.id) teamPatch.activeCaseId = null;
 
   // 3) 할 일 수정 (같은 문서는 한 번에)
   const patches = new Map<string, Record<string, unknown>>();
@@ -189,12 +239,11 @@ function writeTransition(
           .filter((m) => remaining.includes(m.uid))
           .sort((a, b) => a.joinedAt - b.joinedAt)[0]?.uid ?? null;
     }
-    const teamPatch: Record<string, unknown> = {
-      memberUids: remaining,
-      removedUids: [...new Set([...w.team.removedUids, target])],
-    };
+    teamPatch.memberUids = remaining;
+    teamPatch.removedUids = [...new Set([...w.team.removedUids, target])];
+    // 계정을 지우고 같은 이메일로 다시 가입해도 막는다 — 원문 이메일은 저장하지 않는다 (보안 리뷰 H8)
+    if (w.targetEmailHash) teamPatch.removedEmailHashes = [...new Set([...(w.team.removedEmailHashes ?? []), w.targetEmailHash])];
     if (newLeader) teamPatch.leaderUid = newLeader;
-    tx.update(w.teamRef, teamPatch);
     tx.update(w.teamRef.collection("members").doc(target), { status: "removed", leftAt: ts(now), role: "member" });
     if (newLeader) {
       tx.update(w.teamRef.collection("members").doc(newLeader), { role: "leader" });
@@ -223,6 +272,7 @@ function writeTransition(
   }
 
   for (const [id, p] of patches) tx.update(w.teamRef.collection("tasks").doc(id), p);
+  if (Object.keys(teamPatch).length > 0) tx.update(w.teamRef, teamPatch);
 }
 
 /* ── #26 · syncCases: 시간 경과 · 근거 해소 · 투표 결과 반영 ─ */
@@ -390,10 +440,10 @@ export async function checkEligibility(uid: string, teamId: string, targetUid: s
     teamRef.collection("meetings").get(),
     teamRef.collection("votes").get(),
   ]);
-  const tasks = parseDocs(tasksSnap, taskSchema);
+  const tasks = parseTasksLenient(tasksSnap);
   const votes = parseDocs(votesSnap, voteSchema);
   const cases = syncedView(parseDocs(casesSnap, caseSchema), team, tasks, votes, now);
-  const meetings = parseDocs(meetingsSnap, meetingSchema);
+  const meetings = parseMeetingsLenient(meetingsSnap);
   const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, targetUid), now, targetUid);
   const check = checkProposal({ now, proposerUid: uid, targetUid, team, cases, evidence });
   if (check.reasonCode === "NOT_FOUND") throw apiError("NOT_FOUND");
@@ -431,8 +481,11 @@ export async function proposeCase(
     const cases = parseDocs(await tx.get(casesOf(teamRef)), caseSchema);
     const targetSnap = await tx.get(teamRef.collection("members").doc(body.targetUid));
     const target = targetSnap.exists ? snapToData(targetSnap, memberSchema) : null;
-    const tasks = parseDocs(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", body.targetUid)), taskSchema);
-    const meetings = parseDocs(await tx.get(teamRef.collection("meetings")), meetingSchema);
+    const tasks = parseTasksLenient(await tx.get(teamRef.collection("tasks").where("assigneeUid", "==", body.targetUid)));
+    const meetings = parseMeetingsLenient(await tx.get(teamRef.collection("meetings")));
+    // 한 팀 1건: 팀 문서의 activeCaseId로 동시 발의를 트랜잭션 충돌로 막는다 (보안 리뷰 L2)
+    const activeId = team.activeCaseId ?? null;
+    if (activeId && cases.some((x) => x.id === activeId && isCaseActive(x.status))) throw apiError("CASE_ACTIVE_EXISTS");
 
     const evidence = computeEvidence(tasks, meetings, usedEvidenceKeys(cases, body.targetUid), now, body.targetUid);
     const check = checkProposal({ now, proposerUid: uid, targetUid: body.targetUid, team, cases, evidence });
@@ -450,6 +503,8 @@ export async function proposeCase(
       reason: body.reason,
       evidence,
       now,
+      memberUids: team.memberUids, // 재청 · 투표권 · 4명 판정의 기준 (보안 리뷰 H5)
+      teamDueAt: team.dueAt, // 기록용 (H6: 진행 중 사건은 발표일 변경의 영향을 받지 않는다)
     });
     appendLog(tx, teamId, {
       type: "case.propose",
@@ -460,6 +515,7 @@ export async function proposeCase(
       data: { status: c.status, targetUid: c.targetUid, evidence: evidence.length },
     });
     tx.set(ref, caseToFirestore(c));
+    tx.update(teamRef, { activeCaseId: c.id });
     return { caseId: c.id, status: "proposed" as const, secondDueAt: c.secondDueAt };
   });
 }
@@ -470,7 +526,7 @@ export async function secondCase(uid: string, teamId: string, caseId: string, no
   const r = await runCaseAction(uid, teamId, caseId, now, async (w, tx) => {
     // 근거를 다시 계산해 고정한다 (#21 ②③). 이 사건의 미리보기 근거는 "이미 쓴 근거"에서 뺀다
     const others = parseDocs(await tx.get(casesOf(w.teamRef)), caseSchema).filter((c) => c.id !== w.c.id);
-    const meetings = parseDocs(await tx.get(w.teamRef.collection("meetings")), meetingSchema);
+    const meetings = parseMeetingsLenient(await tx.get(w.teamRef.collection("meetings")));
     const evidence = computeEvidence(w.targetTasks, meetings, usedEvidenceKeys(others, w.c.targetUid), now, w.c.targetUid);
     // 재청으로 잠글 근거 카드도 읽어 둔다 (새로 생긴 근거 카드 포함)
     const fresh = evidence.filter((e) => e.kind === "task_overdue" && !w.evidenceTasks.some((t) => t.id === e.refId));
@@ -497,7 +553,8 @@ export async function saveDefense(uid: string, teamId: string, caseId: string, b
 
 export async function withdrawCase(uid: string, teamId: string, caseId: string, now: Ms): Promise<{ status: "withdrawn"; cooldownUntil: Ms }> {
   const r = await runCaseAction(uid, teamId, caseId, now, async () => ({ type: "withdraw", by: uid }));
-  return { status: "withdrawn", cooldownUntil: r.case.cooldownUntil ?? now };
+  // 재청 전 철회는 대상자 쿨다운이 없고 발의자 본인만 7일 동안 같은 사람에게 다시 못 올린다 (보안 리뷰 H3)
+  return { status: "withdrawn", cooldownUntil: r.case.cooldownUntil ?? (r.case.closedAt ?? now) + COOLDOWN };
 }
 
 /* ── #24 종결 (검토 기간) ─────────────────────────────────── */
@@ -541,7 +598,8 @@ export async function openKickVote(uid: string, teamId: string, caseId: string, 
 
 /**
  * 나가기(#9) · 계정 삭제(#13)가 **커밋된 뒤** 부른다 (그 사람은 이미 memberUids에서 빠져 있어야 한다).
- * - 대상자가 나감 → 어느 단계든 "대상자 탈퇴로 종료", 열려 있던 추방 투표는 취소 (재가입 제한 없음)
+ * - 대상자가 나감 → 어느 단계든 "대상자 탈퇴로 종료", 열려 있던 추방 투표는 취소
+ *   (재가입 제한은 나가기 트랜잭션이 팀 문서 rejoinBlockedUntil에 미리 적는다 — 보안 리뷰 H4)
  * - 발의자가 재청 전에 나감 → 철회로 처리 (쿨다운 7일 — 발의하고 나가는 식의 악용 방지)
  *   재청 뒤에는 재청자가 이어서 진행할 수 있으므로 그대로 둔다
  */

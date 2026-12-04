@@ -29,6 +29,18 @@ export interface Team {
   deleteRequestedBy: Uid | null;
   createdBy: Uid;
   createdAt: Ms;
+  // ── 보안 리뷰 반영으로 추가 (서버만 씀, 예전 문서에는 없을 수 있음) ──
+  /** 진행 중 사건 ID (한 팀 1건을 트랜잭션으로 보장 — 리뷰 L2) */
+  activeCaseId?: string | null;
+  /** 진행 중 사건의 대상자가 나간 뒤 재가입을 막는 시각 (uid → ms, 리뷰 H4) */
+  rejoinBlockedUntil?: Record<Uid, Ms>;
+  /** 추방된 사람 이메일(소문자)의 HMAC-SHA256 — 원문은 저장하지 않는다 (리뷰 H8) */
+  removedEmailHashes?: string[];
+  /** 발표일을 바꾸기 전 값과 바꾼 시각 (바꾼 뒤 24시간은 이전 값으로 "3일 전" 판정, 리뷰 H6) */
+  dueAtPrev?: Ms | null;
+  dueAtChangedAt?: Ms | null;
+  /** 삭제를 실행 중 (가입 · 복구가 이 표시를 보고 거부, 리뷰 M7) */
+  deleting?: boolean;
 }
 
 export type MemberStatus = "active" | "left" | "removed";
@@ -93,6 +105,12 @@ export interface Task {
   updatedAt: Ms;
   completedAt: Ms | null;
   lastLogId: string;       // 이 변경과 함께 저장된 기록의 ID (7.4절)
+  // ── 보안 리뷰 반영으로 추가 (서버만 씀, 예전 문서에는 없을 수 있음) ──
+  /** 완료 처리 시점의 담당자(본인이 맡은 일일 때만). 리포트 완료 수는 이 값으로 센다 (리뷰 C2) */
+  completedBy?: Uid | null;
+  /** 마지막으로 완료를 취소한 시각 · 사람 */
+  reopenedAt?: Ms | null;
+  reopenedBy?: Uid | null;
 }
 
 export interface TaskComment {
@@ -219,6 +237,16 @@ export interface Meeting {
   createdAt: Ms;
   updatedAt: Ms;
   lastLogId: string;       // 만들기 · 참석 · 시각 변경과 함께 저장된 기록의 ID (7.4절)
+  // ── 보안 리뷰 반영으로 추가 (서버만 씀, 예전 문서에는 없을 수 있음) ──
+  /** 만든 시각보다 1시간 넘게 지난 시각으로 만든 "기록용" 회의 — 경고 근거에서 뺀다 (리뷰 C1) */
+  backdated?: boolean;
+  /** 참석 표시를 마지막으로 누가 언제 했는지 (uid → { by, at }) */
+  attendanceMarks?: Record<Uid, AttendanceMark>;
+}
+
+export interface AttendanceMark {
+  by: Uid;
+  at: Ms;
 }
 
 /* ── 경고 사건 ───────────────────────────────────── */
@@ -267,7 +295,12 @@ export interface Case {
   defense: CaseDefense | null;
   voteId: string | null;
   closedAt: Ms | null;
-  cooldownUntil: Ms | null; // closedAt + 7일 (passed 제외)
+  cooldownUntil: Ms | null; // closedAt + 7일 (passed 제외, 재청 전에 끝난 사건 제외)
+  // ── 보안 리뷰 반영으로 추가 (예전 문서에는 없을 수 있음) ──
+  /** 발의 시점의 팀원 — 재청 자격 · 추방 투표권 · 4명 판정은 이 목록 ∩ 지금 팀원 (리뷰 H5) */
+  memberSnapshot?: Uid[];
+  /** 발의 시점의 팀 발표일 (리뷰 H6, 기록용) */
+  teamDueAtAtProposal?: Ms | null;
 }
 
 /* ── 활동 기록 ───────────────────────────────────── */
@@ -278,7 +311,8 @@ export type LogType =
   | "task.archive" | "task.restore" | "comment.add" | "comment.delete"
   | "schedule.create" | "schedule.confirm"
   | "meeting.create" | "meeting.attendance" | "meeting.edit" | "notice.set"
-  // 서버만 쓰는 것
+  // 서버만 쓰는 것 (보안 리뷰 이후에는 위 종류도 전부 서버가 쓴다)
+  | "notice.clear" | "member.rename"
   | "team.create" | "team.edit" | "team.delete_request" | "team.delete_cancel"
   | "member.join" | "member.leave" | "member.removed" | "leader.transfer"
   | "invite.rotate" | "vote.create" | "vote.option_add" | "vote.close" | "vote.cancel"

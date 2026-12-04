@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { ApiError } from "@/domain/errors";
-import { adminDb } from "./admin";
+import { adminDb, isEmulator } from "./admin";
 
 export interface RateRule {
   limit: number;
@@ -25,10 +25,10 @@ export const RATE = {
 
 /**
  * key(예: "join:uid123")의 요청 수를 하나 늘리고, 넘치면 429 RATE_LIMITED(Retry-After)를 던진다.
- * MOYEO_DISABLE_RATE_LIMIT=1이면 건너뛴다 (부하 테스트용).
+ * MOYEO_DISABLE_RATE_LIMIT=1이면 건너뛴다 — 에뮬레이터에서만 (실제 환경에서는 무시, 보안 리뷰 L3).
  */
 export async function rateLimit(key: string, rule: RateRule): Promise<void> {
-  if (process.env.MOYEO_DISABLE_RATE_LIMIT === "1") return;
+  if (process.env.MOYEO_DISABLE_RATE_LIMIT === "1" && isEmulator()) return;
   const id = createHash("sha256").update(key).digest("hex").slice(0, 40);
   const ref = adminDb().collection("rateLimits").doc(id);
   const now = Date.now();
@@ -48,9 +48,18 @@ export async function rateLimit(key: string, rule: RateRule): Promise<void> {
   if (retryAfterSec > 0) throw new ApiError("RATE_LIMITED", { retryAfterSec });
 }
 
-/** 요청한 쪽 IP (프록시 뒤면 x-forwarded-for의 첫 값) */
+/**
+ * 요청한 쪽 IP (보안 리뷰 L5). 사용자가 마음대로 넣을 수 있는 x-forwarded-for의 첫 값은 믿지 않는다.
+ * ① 호스팅이 덮어쓰는 헤더(x-vercel-forwarded-for · x-real-ip) ② 없으면 x-forwarded-for의 마지막 값
+ *    (가장 가까운 프록시가 붙인 값 — 앞쪽 값은 요청자가 꾸밀 수 있다)
+ */
 export function clientIp(req: Request): string {
+  const trusted = req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-real-ip");
+  if (trusted) return trusted.split(",")[0].trim();
   const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
+  if (fwd) {
+    const parts = fwd.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return "unknown";
 }

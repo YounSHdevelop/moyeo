@@ -8,6 +8,7 @@ import type { Log, Meeting, Ms, Uid } from "./types";
 export const ATTENDANCE_LOCK_MS: Ms = 24 * HOUR; // 시작 뒤 24시간 동안만 수정 (E2)
 export const NOTES_MAX = 5000;
 export const DECISIONS_MAX = 20;
+export const MEETING_LIMIT = 200; // 한 팀 회의 최대 (보안 리뷰 M9: 문서 수 폭주 방지)
 export const DECISION_TEXT_MAX = 100;
 export const MEETING_TITLE_MAX = 40;
 export const PLACE_MAX = 40;
@@ -27,6 +28,26 @@ export function meetingPhase(m: Pick<Meeting, "heldAt" | "attendanceLockAt">, no
 
 export function attendanceLockAt(heldAt: Ms): Ms {
   return heldAt + ATTENDANCE_LOCK_MS;
+}
+
+/** 만든 시각보다 이만큼 넘게 지난 시각으로 만든 회의는 "기록용"(backdated) — 경고 근거에서 뺀다 (보안 리뷰 C1) */
+export const BACKDATE_TOLERANCE_MS: Ms = HOUR;
+/** 남이 내 참석을 바꾼 뒤 내가 고칠 수 있게 보장하는 시간 (보안 리뷰 C1 방향 ③) */
+export const SELF_CORRECTION_MS: Ms = 12 * HOUR;
+
+export function isBackdated(heldAt: Ms, createdAt: Ms): boolean {
+  return heldAt < createdAt - BACKDATE_TOLERANCE_MS;
+}
+
+/**
+ * 이 사람의 참석 기록이 잠기는 시각.
+ * 기본은 회의 잠금(시작 + 24시간). 다른 팀원이 이 사람의 참석을 바꿨으면, 본인이 고칠 수 있게
+ * 그 시각 + 12시간까지는 본인만 고칠 수 있고 그때 잠긴다 (잠금 직전에 몰래 "불참"으로 뒤집는 것 방지).
+ */
+export function personalLockAt(m: Pick<Meeting, "attendanceLockAt" | "attendanceMarks">, uid: Uid): Ms {
+  const mark = m.attendanceMarks?.[uid];
+  if (!mark || mark.by === uid) return m.attendanceLockAt;
+  return Math.max(m.attendanceLockAt, mark.at + SELF_CORRECTION_MS);
 }
 
 /** 예정(가까운 순) · 지난(최근 순) */

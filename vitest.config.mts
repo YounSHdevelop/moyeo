@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // 서버의 에뮬레이터 판정(src/server/admin.ts isEmulator)은 이 값 + demo- 프로젝트 + 에뮬레이터 주소가 모두 있어야 참
+    env: { NEXT_PUBLIC_USE_EMULATORS: "true" },
     include: ["tests/**/*.test.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,

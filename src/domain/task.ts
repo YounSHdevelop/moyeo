@@ -278,6 +278,118 @@ export function completeBlockReason(task: Pick<Task, "caseLock" | "links">): str
   return null;
 }
 
+/* ── 서버 권한 판정 (보안 리뷰 C2 · H2 — 서버가 강제, 화면은 같은 문구를 보여 준다) ── */
+
+/** 담당이 확정된 카드인가 (본인이 맡음 · 수락함) */
+export function hasCommittedAssignee(task: Pick<Task, "assigneeUid" | "acceptance">): boolean {
+  return task.assigneeUid !== null && (task.acceptance === "self" || task.acceptance === "accepted");
+}
+
+/** 담당자가 맡은 일이 이미 마감을 지났고 아직 끝나지 않았는가 */
+export function isCommittedPastDue(task: Pick<Task, "assigneeUid" | "acceptance" | "dueAt" | "status">, now: Ms): boolean {
+  return hasCommittedAssignee(task) && task.status !== "done" && task.dueAt !== null && now > task.dueAt;
+}
+
+/** 완료를 취소할 수 있는 사람: 완료 처리 시점의 담당(completedBy). 담당 없이 완료된 카드면 null(누구나) */
+export function reopenOwner(task: Pick<Task, "status" | "assigneeUid" | "acceptance"> & Partial<Pick<Task, "completedBy">>): Uid | null {
+  if (task.status !== "done") return null;
+  if (task.completedBy !== undefined) return task.completedBy;
+  return hasCommittedAssignee(task) ? task.assigneeUid : null;
+}
+
+export const PERMISSION_TEXT = {
+  moveCommitted: "담당자가 정해진 할 일은 담당자만 옮길 수 있어요.",
+  reopenOwner: "완료를 취소하는 것은 완료한 담당자만 할 수 있어요.",
+  reopenReason: "완료에서 되돌리는 이유를 적어 주세요.",
+  completeNeedsLink: "경고 근거 카드는 결과물 링크를 하나 이상 올려야 완료할 수 있어요.",
+  archived: "보관된 할 일은 먼저 보드로 꺼내 주세요.",
+  assignDone: "완료된 할 일은 담당을 바꿀 수 없어요.",
+  assignLocked: "경고 근거로 잡힌 카드는 사건이 끝날 때까지 담당을 바꿀 수 없어요.",
+  assignCommitted: "담당자가 정해진 할 일은 담당자만 바꿀 수 있어요.",
+  assignPastDue: "기한이 지난 내 일은 담당을 내려놓을 수 없어요. 먼저 끝내거나 팀원과 이야기해 주세요.",
+  dueLocked: "경고 근거로 잡힌 카드의 마감은 사건이 끝날 때까지 바꿀 수 없어요.",
+  duePastOwn: "이미 지난 마감은 미룰 수 없어요. 팀원에게 사정을 알려 주세요.",
+  archivePastDue: "기한이 지난 담당 할 일은 보관할 수 없어요. 먼저 끝내 주세요.",
+  linkOwner: "내가 올린 링크만 지울 수 있어요.",
+  linkLastLocked: "경고 근거 카드의 마지막 결과물 링크는 지울 수 없어요.",
+} as const;
+
+/**
+ * 상태를 바꿀 수 없는 이유 (없으면 null). 서버(server/tasks.ts)와 화면이 같은 판정을 쓴다.
+ *  - 담당이 확정된 카드(self · accepted)는 담당자 본인만 옮긴다
+ *  - 완료 취소는 완료한 담당자(completedBy)만, 사유 필수. 사건 근거 카드도 같다(담당 = 대상자)
+ *  - 사건 근거 카드를 완료하려면 결과물 링크 1개 이상
+ */
+export function moveError(
+  task: Pick<Task, "status" | "assigneeUid" | "acceptance" | "caseLock" | "links" | "archived"> & Partial<Pick<Task, "completedBy">>,
+  uid: Uid,
+  to: TaskStatus,
+  reason: string | undefined,
+): string | null {
+  if (task.archived) return PERMISSION_TEXT.archived;
+  if (to === task.status) return null;
+  if (task.status === "done") {
+    const owner = reopenOwner(task);
+    if (owner !== null && owner !== uid) return PERMISSION_TEXT.reopenOwner;
+    if (!reason || !reason.trim()) return PERMISSION_TEXT.reopenReason;
+    return null;
+  }
+  if (hasCommittedAssignee(task) && task.assigneeUid !== uid) return PERMISSION_TEXT.moveCommitted;
+  if (to === "done" && task.caseLock !== null && task.links.length === 0) return PERMISSION_TEXT.completeNeedsLink;
+  return null;
+}
+
+/** 담당을 바꿀 수 없는 이유 (없으면 null). evidenceLocked = 진행 중 사건의 근거 카드(재청 전 포함) */
+export function assignError(
+  task: Pick<Task, "status" | "assigneeUid" | "acceptance" | "caseLock" | "dueAt" | "archived">,
+  uid: Uid,
+  next: Uid | null,
+  now: Ms,
+  evidenceLocked = false,
+): string | null {
+  if (next === task.assigneeUid) return null;
+  if (task.archived) return PERMISSION_TEXT.archived;
+  if (task.status === "done") return PERMISSION_TEXT.assignDone;
+  if (task.caseLock !== null || evidenceLocked) return PERMISSION_TEXT.assignLocked;
+  if (hasCommittedAssignee(task) && task.assigneeUid !== uid) return PERMISSION_TEXT.assignCommitted;
+  if (isCommittedPastDue(task, now)) return PERMISSION_TEXT.assignPastDue;
+  return null;
+}
+
+/**
+ * 마감을 이 값으로 바꿀 수 없는 이유 (C4 + 보안 리뷰 H2).
+ *  - 사건 근거 카드(재청 전 포함)는 누구도 못 바꾼다
+ *  - 담당자 본인: 이미 지난 자기 마감(미완료)은 미룰 수 없다
+ *  - 남: 확정된 담당이 있는 카드는 늦추기(또는 없애기)만
+ */
+export function dueError(
+  task: Pick<Task, "assigneeUid" | "acceptance" | "dueAt" | "status" | "caseLock">,
+  uid: Uid,
+  nextDue: Ms | null,
+  now: Ms,
+  evidenceLocked = false,
+): string | null {
+  if (nextDue === task.dueAt) return null;
+  if (task.caseLock !== null || evidenceLocked) return PERMISSION_TEXT.dueLocked;
+  if (task.assigneeUid === uid && isCommittedPastDue(task, now)) return PERMISSION_TEXT.duePastOwn;
+  if (!hasCommittedAssignee(task) || task.assigneeUid === uid) return null;
+  return dueChangeError(task, nextDue, uid);
+}
+
+/** 보관할 수 없는 이유 (C9 + 보안 리뷰 H2: 기한 지난 담당 일은 보관으로 숨기지 못한다) */
+export function archiveError(
+  task: Pick<Task, "createdBy" | "assigneeUid" | "acceptance" | "caseLock" | "dueAt" | "status">,
+  uid: Uid,
+  now: Ms,
+  evidenceLocked = false,
+): string | null {
+  if (evidenceLocked) return archiveBlockReason({ ...task, caseLock: task.caseLock ?? "case" }, uid);
+  const base = archiveBlockReason(task, uid);
+  if (base) return base;
+  if (isCommittedPastDue(task, now)) return PERMISSION_TEXT.archivePastDue;
+  return null;
+}
+
 /** 새로 배정할 때의 수락 상태: 없음 → none, 나 → self, 남 → pending */
 export function acceptanceFor(assigneeUid: Uid | null, myUid: Uid): Acceptance {
   if (assigneeUid === null) return "none";
@@ -313,7 +425,10 @@ export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "t
     }
     case "task.status":
       if (d.to === "done") return `${who} ${obj}완료했어요`;
-      if (d.from === "done") return `${who} ${obj}완료에서 ${statusName(d.to)}(으)로 되돌렸어요`;
+      if (d.from === "done") {
+        const why = typeof d.reason === "string" && d.reason ? ` (${d.reason})` : "";
+        return `${who} ${obj}완료에서 ${statusName(d.to)}(으)로 되돌렸어요${why}`;
+      }
       return `${who} ${obj}${statusName(d.to)}(으)로 옮겼어요`;
     case "task.assign": {
       const to = typeof d.to === "string" ? d.to : null;
