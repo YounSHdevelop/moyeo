@@ -1,0 +1,208 @@
+.ballot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.options {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.selected {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.winner {
+  border-color: var(--color-border-strong);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  flex-wrap: wrap;
+}
+
+.input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.fieldset:disabled .input {
+  cursor: not-allowed;
+}
+
+.label {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.label:not([for]) {
+  cursor: default;
+}
+
+/* 라디오 · 체크박스를 누르기 쉽게: 줄 전체가 클릭 영역 (최소 40px) */
+.option:has(.input) {
+  position: relative;
+  min-height: 40px;
+}
+.option:has(.input) .label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.option:has(.input) .link {
+  position: relative;
+  z-index: 1;
+}
+
+.count {
+  font: var(--text-body-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  margin-left: auto;
+}
+
+.tagMine,
+.tagWinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.tagMine {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.tagWinner {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bar {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--color-primary);
+  border-radius: var(--radius-full);
+  transform-origin: left center;
+  transition: transform var(--motion-panel);
+}
+
+.names {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.note {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-sm);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.hint {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+}
+
+.addBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.addActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.compact .option {
+  padding: var(--space-2) var(--space-3);
+}
+
+.compact .label {
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.compact .count {
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.addCompact {
+  padding: var(--space-3);
+}
