@@ -1,0 +1,75 @@
+"use client";
+
+// 회의 만들기 (E1): 제목 · 일시 · 장소. 미래 회의는 "예정"이 되고, 참석 체크는 시작 시각부터 가능해요.
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
+import { kstDateKey } from "@/domain/date";
+import { MEETING_TITLE_MAX, PLACE_MAX, parseMeetingForm, type MeetingFormInput } from "@/domain/meeting";
+import { useAuth } from "@/hooks/useAuth";
+import { useTeam } from "@/hooks/useTeam";
+import { getClientDb } from "@/lib/firebase/client";
+import { createMeeting } from "@/services/meetingService";
+import { writeErrorHint } from "@/services/taskService";
+import styles from "./Meetings.module.css";
+
+type Errors = Partial<Record<keyof MeetingFormInput, string>>;
+
+export function MeetingCreateDialog({ open, onClose, nextTitle }: { open: boolean; onClose: () => void; nextTitle: string }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="회의 추가" description="일정 화면에서 시간을 확정하면 회의가 자동으로 만들어져요. 이미 정한 회의라면 여기서 바로 추가하세요.">
+      {/* 열 때마다 새 양식 (Dialog는 열렸을 때만 내용을 그린다) */}
+      <MeetingCreateForm onClose={onClose} nextTitle={nextTitle} />
+    </Dialog>
+  );
+}
+
+function MeetingCreateForm({ onClose, nextTitle }: { onClose: () => void; nextTitle: string }) {
+  const { teamId } = useTeam();
+  const { user } = useAuth();
+  const router = useRouter();
+  const toast = useToast();
+  const [form, setForm] = useState<MeetingFormInput>(() => ({ title: nextTitle, date: kstDateKey(Date.now()), startTime: "16:00", endTime: "17:00", place: "" }));
+  const [errors, setErrors] = useState<Errors>({});
+
+  const set = (k: keyof MeetingFormInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const r = parseMeetingForm(form);
+    if (!r.ok) {
+      setErrors(r.errors);
+      const first = (["title", "date", "startTime", "endTime", "place"] as const).find((k) => r.errors[k]);
+      if (first) document.getElementById(`new-meeting-${first}`)?.focus();
+      return;
+    }
+    const { id, committed } = createMeeting(getClientDb(), { teamId, uid: user.uid }, r.value);
+    committed.catch((err: unknown) => toast.error(`저장하지 못했어요. ${writeErrorHint(err)}`));
+    onClose();
+    toast.success("회의를 만들었어요.");
+    router.push(`/teams/${teamId}/meetings/${id}`, { scroll: false });
+  };
+
+  return (
+      <form className={styles.form} onSubmit={submit} noValidate>
+        <TextField id="new-meeting-title" label="제목" value={form.title} maxLength={MEETING_TITLE_MAX} showCount error={errors.title} onChange={set("title")} />
+        <div className={styles.formRow3}>
+          <TextField id="new-meeting-date" label="날짜" type="date" value={form.date} error={errors.date} onChange={set("date")} />
+          <TextField id="new-meeting-startTime" label="시작" type="time" value={form.startTime} error={errors.startTime} onChange={set("startTime")} />
+          <TextField id="new-meeting-endTime" label="끝" optional type="time" value={form.endTime} error={errors.endTime} onChange={set("endTime")} />
+        </div>
+        <TextField id="new-meeting-place" label="장소" optional value={form.place} maxLength={PLACE_MAX} error={errors.place} onChange={set("place")} placeholder="예: 중앙도서관 스터디룸 3" />
+        <p className={styles.hint}>참석 체크는 회의 시작부터 24시간 동안만 할 수 있어요. 그 뒤에는 기록이 잠겨요.</p>
+        <div className={styles.formFooter}>
+          <Button variant="secondary" onClick={onClose}>
+            취소
+          </Button>
+          <Button type="submit">만들기</Button>
+        </div>
+      </form>
+  );
+}

@@ -1,0 +1,508 @@
+/* 회의록 (4.4 화면 6): 사이드바 + 회의 목록(280px) + 상세(나머지) */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-7) var(--space-6) var(--space-8);
+  max-width: 1200px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.headTitles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.eyebrow {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* ── 목록 ────────────────────────────────────────────── */
+
+.listPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-lg);
+  position: sticky;
+  top: var(--space-4);
+}
+
+.listSkeleton {
+  padding: var(--space-2) 0;
+}
+
+.listHeading {
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-2);
+}
+
+.list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.listItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast);
+}
+.listItem:hover {
+  background: var(--color-surface-muted);
+}
+.listItemOn,
+.listItemOn:hover {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+.listItemOn .listTitle {
+  color: var(--color-primary);
+}
+.listItemPending {
+  border: 1px dashed var(--color-border-strong);
+  gap: var(--space-1);
+}
+
+.listTitle {
+  font: var(--text-body-strong);
+}
+
+.listMeta {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.summary {
+  padding-top: var(--space-4);
+  border-top: var(--border-1);
+}
+
+.summaryTable {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--text-small);
+}
+.summaryTable th,
+.summaryTable td {
+  padding: 6px var(--space-2);
+  text-align: left;
+  border-bottom: var(--border-1);
+  vertical-align: top;
+}
+.summaryTable thead th {
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+.summaryTable tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.summaryTable tr:last-child th,
+.summaryTable tr:last-child td {
+  border-bottom: 0;
+}
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* ── 상세 ────────────────────────────────────────────── */
+
+.detailPane {
+  min-width: 0;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-lg);
+}
+
+.detailEmpty {
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.detailHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.detailTitles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.detailTitle {
+  font: var(--text-h1);
+  margin-bottom: var(--space-1);
+}
+.detailTitle:focus {
+  outline: none;
+}
+.detailTitle:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+
+.detailMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: var(--border-1);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sectionHead h3 {
+  font: var(--text-h2);
+}
+
+.countLabel {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.attendanceList {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.attendanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-md);
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.presentText {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-success-text);
+  font: var(--text-small);
+  font-weight: 600;
+}
+.presentText::before {
+  content: "✓";
+}
+
+.absentText {
+  color: var(--color-warning-text);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: 4px;
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.segmentOn {
+  background: var(--color-surface);
+  color: var(--color-success-text);
+  box-shadow: 0 0 0 1px var(--color-success-text);
+}
+.segmentAbsent {
+  background: var(--color-surface);
+  color: var(--color-warning-text);
+  box-shadow: 0 0 0 1px var(--color-warning-strong);
+}
+.segmentInput {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segment:has(.segmentInput:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.notes {
+  width: 100%;
+  min-height: 160px;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: var(--text-body);
+  line-height: 1.7;
+  resize: vertical;
+}
+.notesOver {
+  border-color: var(--color-danger-text);
+}
+
+.notesFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.inlineActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.decisionList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.decision {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-md);
+}
+
+.decisionNo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.decisionText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.decisionActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.decisionForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.emptyLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+}
+
+/* ── 공통 ────────────────────────────────────────────── */
+
+.strong {
+  font: var(--text-body-strong);
+}
+
+.muted {
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+}
+
+.errorText {
+  color: var(--color-danger-text);
+  font: var(--text-small);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.formRow2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.formRow3 {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.fieldBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  font: var(--text-body-strong);
+}
+
+.select {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font: var(--text-body);
+}
+
+.formFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 1023px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .listPane {
+    position: static;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: var(--space-5) var(--content-gutter) var(--space-8);
+  }
+  .detail {
+    padding: var(--space-4);
+  }
+  .decision {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .decisionActions {
+    grid-column: 2;
+  }
+  .formRow2,
+  .formRow3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
