@@ -5,7 +5,7 @@ import "server-only";
 import { randomBytes, randomInt } from "node:crypto";
 import { type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { z } from "zod";
-import { ballotSchema, voteSchema, type AddOptionBody, type CreateVoteBody } from "@/domain/schemas";
+import { ballotSchema, caseSchema, voteSchema, type AddOptionBody, type CreateVoteBody } from "@/domain/schemas";
 import type { Uid, Vote, VoteOption, VoteResult, VoteStatus } from "@/domain/types";
 import {
   KICK_MIN_ELIGIBLE,
@@ -26,7 +26,7 @@ import {
 import { adminDb } from "./admin";
 import { serverNow } from "./clock";
 import { assertTeamActive, requireMember } from "./auth";
-import { applyKickVoteResult } from "./cases";
+import { applyKickVoteResult, onMemberLeftCases, prepareKickVoteResult } from "./cases";
 import { readDoc, ts } from "./docs";
 import { apiError, validationError } from "./http";
 import { appendLog } from "./logs";
@@ -104,7 +104,8 @@ const serverPick = (n: number) => randomInt(n);
 
 /**
  * 결과를 판정하고 저장한다. 호출자는 읽기를 모두 끝낸 뒤 부른다.
- * - kick이면 applyKickVoteResult(사건 쪽 계약)를 **가장 먼저** 부른다 (그 함수가 읽기를 하므로 쓰기보다 앞에)
+ * - kick이면 호출자가 읽기 단계에서 prepareKickVoteResult를 불러 두고, 여기서 판정 뒤 applyKickVoteResult(사건 쪽 계약)를
+ *   같은 트랜잭션에서 부른다 (미리 읽어 두지 않았으면 그 함수가 읽으므로, 그래도 쓰기보다 앞에 둔다)
  * - `next`는 이번 요청에서 바뀐 값(투표권자 · 참여자)을 반영한 투표, `extra`는 같은 update에 함께 쓸 필드
  */
 async function finalizeInTx(
@@ -181,6 +182,8 @@ export async function closeVoteTx(tx: Transaction, teamId: string, voteId: strin
   const { vote } = loaded;
   if (vote.status !== "open") return storedResult(vote);
   if (now < vote.closesAt && !shouldAutoClose(vote)) throw apiError("VOTE_NOT_ENDED");
+  // 추방 투표: 사건 쪽 문서(사건 · 팀 · 팀원 · 할 일)도 읽기 단계에서 읽어 둔다 → applyKickVoteResult는 쓰기만
+  await prepareKickVoteResult(tx, teamId, vote);
   return finalizeInTx(tx, teamId, loaded, vote, loaded.tally, now);
 }
 
@@ -335,10 +338,31 @@ export async function addOption(uid: Uid, teamId: string, voteId: string, body: 
 /* ── #17 마감 (API) ────────────────────────────────── */
 
 export async function closeVote(uid: Uid, teamId: string, voteId: string, now = serverNow()): Promise<CloseResult> {
-  return adminDb().runTransaction(async (tx) => {
+  const result = await adminDb().runTransaction(async (tx) => {
     await requireMember(teamId, uid, tx);
     return closeVoteTx(tx, teamId, voteId, now);
   });
+  await afterVoteClosed(teamId, voteId, result, now);
+  return result;
+}
+
+/**
+ * 추방이 가결돼 팀원이 빠졌으면(트랜잭션 커밋 뒤) 나가기와 같은 후속 처리를 한다:
+ * 진행 중인 다른 투표의 투표권자에서 빼고 정족수 재계산(onMemberLeftVotes), 그 사람이 발의한 재청 전 사건 정리.
+ * 여러 번 불러도 결과가 같다. 실패해도 마감 자체는 끝났으므로 기록만 남기고, 다음 팀 동기화가 다시 맞춘다.
+ */
+async function afterVoteClosed(teamId: string, voteId: string, closed: CloseResult, now: number): Promise<void> {
+  if (closed.result?.outcome !== "passed") return;
+  try {
+    const vote = await readDoc(votesOf(teamId).doc(voteId), voteSchema);
+    if (!vote || vote.type !== "kick" || !vote.caseId) return;
+    const c = await readDoc(adminDb().collection("teams").doc(teamId).collection("cases").doc(vote.caseId), caseSchema);
+    if (!c || c.status !== "passed") return;
+    await onMemberLeftCases(teamId, c.targetUid, now);
+    await onMemberLeftVotes(teamId, c.targetUid, now);
+  } catch (e) {
+    console.error(`[votes] ${teamId}/${voteId} 추방 가결 뒤 처리 실패 — 다음 동기화에서 다시 맞춤`, e);
+  }
 }
 
 /* ── #18 취소 ──────────────────────────────────────── */
@@ -390,8 +414,9 @@ export async function syncVotes(teamId: string, now = serverNow()): Promise<Sync
   const result: SyncVotesResult = { closed: [], failed: [] };
   for (const doc of due) {
     try {
-      await adminDb().runTransaction((tx) => closeVoteTx(tx, teamId, doc.id, now));
+      const closed = await adminDb().runTransaction((tx) => closeVoteTx(tx, teamId, doc.id, now));
       result.closed.push(doc.id);
+      await afterVoteClosed(teamId, doc.id, closed, now);
     } catch (e) {
       console.error(`[votes] ${teamId}/${doc.id} 마감 처리 실패`, e);
       result.failed.push(doc.id);
@@ -416,19 +441,19 @@ export async function onMemberLeftVotes(teamId: string, uid: Uid, now = serverNo
   const out: MemberLeftVotesResult = { updated: [], closed: [] };
   for (const doc of snap.docs) {
     if (doc.get("status") !== "open") continue;
-    const closed = await adminDb().runTransaction(async (tx) => {
+    const closed = await adminDb().runTransaction(async (tx): Promise<CloseResult | false | null> => {
       // 읽기 ──
       const loaded = await loadVote(tx, teamId, doc.id);
       const { vote } = loaded;
       if (vote.status !== "open" || !vote.eligibleUids.includes(uid)) return null;
+      await prepareKickVoteResult(tx, teamId, vote); // 추방 투표가 여기서 마감될 수 있으므로 사건 쪽도 미리 읽기
       const eligibleUids = vote.eligibleUids.filter((u) => u !== uid);
       const quorum = quorumFor(vote.type, eligibleUids.length);
       const next: Vote = { ...vote, eligibleUids, quorum };
       const fields = { eligibleUids, quorum };
       const kickTooSmall = vote.type === "kick" && eligibleUids.length < KICK_MIN_ELIGIBLE;
       if (kickTooSmall || shouldAutoClose(next) || now >= vote.closesAt) {
-        await finalizeInTx(tx, teamId, loaded, next, loaded.tally, now, fields);
-        return true;
+        return finalizeInTx(tx, teamId, loaded, next, loaded.tally, now, fields);
       }
       // 쓰기 ──
       tx.update(loaded.ref, fields);
@@ -436,7 +461,10 @@ export async function onMemberLeftVotes(teamId: string, uid: Uid, now = serverNo
     });
     if (closed === null) continue;
     out.updated.push(doc.id);
-    if (closed) out.closed.push(doc.id);
+    if (closed) {
+      out.closed.push(doc.id);
+      await afterVoteClosed(teamId, doc.id, closed, now);
+    }
   }
   return out;
 }

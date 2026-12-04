@@ -449,7 +449,7 @@ describe.skipIf(!EMULATOR)("투표 API (에뮬레이터)", () => {
     });
   });
 
-  describe("syncVotes · onMemberLeftVotes (병합 때 teams.ts에 연결)", () => {
+  describe("syncVotes · onMemberLeftVotes (teams.ts 동기화 · 나가기에 연결됨)", () => {
     it("syncVotes: 마감 지난 open 투표만 확정, 여러 번 불러도 같은 결과", async () => {
       const t2 = await makeTeam(3);
       const past = await createVote(t2);
@@ -477,10 +477,7 @@ describe.skipIf(!EMULATOR)("투표 API (에뮬레이터)", () => {
       for (const u of t2.users.slice(0, 4)) await ballot(t2, auto, u, [va.options[1].id]);
 
       const left = await call(leaveRoute, { user: t2.users[4], params: { teamId: t2.teamId }, body: {} });
-      expect(left.status).toBe(200);
-      const res = await onMemberLeftVotes(t2.teamId, t2.users[4].uid);
-      expect(res.updated.sort()).toEqual([keep, auto].sort());
-      expect(res.closed).toEqual([auto]);
+      expect(left.status).toBe(200); // 나가기(#9)가 커밋 뒤 onMemberLeftVotes를 부른다 (teams.ts afterMemberLeft)
 
       const k = await readVote(t2.teamId, keep);
       expect(k.eligibleUids).not.toContain(t2.users[4].uid);
@@ -493,7 +490,7 @@ describe.skipIf(!EMULATOR)("투표 API (에뮬레이터)", () => {
       const a = await readVote(t2.teamId, auto);
       expect(a.status).toBe("closed");
       expect(a.result).toMatchObject({ outcome: "decided", winnerOptionIds: [va.options[1].id] });
-      // 다시 불러도 바뀌는 것이 없다
+      // 다시 불러도 바뀌는 것이 없다 (나가기 뒤 처리가 이미 끝남)
       expect(await onMemberLeftVotes(t2.teamId, t2.users[4].uid)).toEqual({ updated: [], closed: [] });
     });
   });

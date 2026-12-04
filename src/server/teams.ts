@@ -13,6 +13,7 @@ import {
   inviteCodeFromIndexes,
   normalizeInviteCode,
 } from "@/domain/invite";
+import { ACTIVE_CASE_STATUSES } from "@/domain/case";
 import { inviteSchema, memberSchema, taskSchema } from "@/domain/schemas";
 import type { CreateTeamBody, UpdateMyProfileBody, UpdateTeamBody } from "@/domain/schemas";
 import type { Invite, Member, Team } from "@/domain/types";
@@ -21,8 +22,10 @@ import { serverNow } from "./clock";
 import { assertTeamActive, requireLeader, requireMember } from "./auth";
 import { memberToFirestore, readDoc, readMember, readTeam, snapToData, teamToFirestore, ts } from "./docs";
 import { normalizeTimestamps } from "@/lib/normalize";
+import { onMemberLeftCases, syncCases } from "./cases";
 import { apiError, validationError } from "./http";
 import { appendLog } from "./logs";
+import { onMemberLeftVotes, syncVotes } from "./votes";
 
 /** 탈퇴한 사용자의 닉네임 (9.3) */
 export const DELETED_USER_NAME = "탈퇴한 사용자";
@@ -331,6 +334,47 @@ export async function transferLeader(uid: string, teamId: string, toUid: string)
   });
 }
 
+/* ── 팀원이 빠진 뒤 후속 처리 (나가기 · 계정 삭제 · 추방 가결 공통) ── */
+
+/**
+ * 나간 사람이 이미 memberUids에서 빠진 뒤(트랜잭션 커밋 후) 부른다. 두 함수 모두 여러 번 불러도 결과가 같다.
+ * ① 사건 먼저: 대상자가 나갔으면 "대상자 탈퇴로 종료" + 열린 추방 투표 취소(9.1 #8), 재청 전 발의자면 철회
+ * ② 그다음 투표: 진행 중 투표의 투표권자에서 빼고 정족수 재계산 · 남은 전원 투표했으면 자동 마감(9.1 #6 · #7)
+ *    (①에서 취소된 추방 투표는 open이 아니므로 ②가 다시 건드리지 않는다)
+ * 나가기 자체는 이미 끝났으므로 여기서 실패해도 요청은 성공으로 두고, 다음 팀 동기화(#12)가 다시 맞춘다.
+ */
+async function afterMemberLeft(teamId: string, uid: string, now: number): Promise<void> {
+  try {
+    await onMemberLeftCases(teamId, uid, now);
+    await onMemberLeftVotes(teamId, uid, now);
+  } catch (e) {
+    console.error(`[teams] ${teamId} 팀원 ${uid} 나간 뒤 처리 실패 — 다음 동기화에서 다시 맞춤`, e);
+  }
+}
+
+/**
+ * 동기화 때 확인: 팀에 없는 사람이 아직 진행 중 투표의 투표권자이거나 진행 중 사건의 대상자 · 발의자면
+ * (나간 뒤 처리가 중간에 실패한 경우) 후속 처리를 다시 한다.
+ */
+async function repairDepartedMembers(teamId: string, memberUids: readonly string[], now: number): Promise<void> {
+  const teamRef = teams().doc(teamId);
+  const [votesSnap, casesSnap] = await Promise.all([
+    teamRef.collection("votes").where("status", "==", "open").get(),
+    teamRef.collection("cases").where("status", "in", [...ACTIVE_CASE_STATUSES]).get(),
+  ]);
+  const gone = new Set<string>();
+  for (const d of votesSnap.docs) {
+    for (const u of (d.get("eligibleUids") as string[] | undefined) ?? []) if (!memberUids.includes(u)) gone.add(u);
+  }
+  for (const d of casesSnap.docs) {
+    const target = d.get("targetUid") as string | undefined;
+    if (target && !memberUids.includes(target)) gone.add(target);
+    const proposer = d.get("proposerUid") as string | undefined;
+    if (proposer && !memberUids.includes(proposer) && d.get("status") === "proposed") gone.add(proposer);
+  }
+  for (const u of gone) await afterMemberLeft(teamId, u, now);
+}
+
 /* ── #9 나가기 (계정 삭제에서도 쓴다) ─────────────── */
 
 interface LeaveOptions {
@@ -422,8 +466,7 @@ export async function leaveTeam(
   now = serverNow(),
 ): Promise<{ left: true; newLeaderUid: string | null }> {
   const result = await adminDb().runTransaction((tx) => leaveInTx(tx, uid, teamId, now, { successorUid }));
-  // TODO(votes/cases): 탈퇴 후속 처리 호출 — 진행 중 투표의 투표권자에서 빼기 · 정족수 재계산 · 자동 마감(9.1 #6~8),
-  //   경고 대상자가 나가면 사건 "target_left"(3.2 A7). 각 담당 모듈의 함수를 여기서 부른다.
+  await afterMemberLeft(teamId, uid, now);
   return { left: true, newLeaderUid: result.newLeaderUid };
 }
 
@@ -492,7 +535,9 @@ export async function restoreTeam(uid: string, teamId: string): Promise<{ status
 
 /**
  * 시간이 지나서 생기는 일을 처리한다 (팀 화면에 들어올 때 호출, 여러 번 불러도 결과가 같다).
- * 지금은 팀 삭제 유예 만료만 처리한다.
+ * ① 팀 삭제 유예 만료 → 삭제 ② 나간 사람 후속 처리가 빠진 것 보충 ③ 마감 지난 투표 확정(#17과 같은 함수,
+ * 추방 투표면 사건 결과까지 같은 트랜잭션) ④ 사건 기한 경과(#26과 같은 함수). ③이 ④보다 먼저여야
+ * 마감된 추방 투표의 결과가 사건에 바로 반영된다.
  */
 export async function syncTeam(uid: string, teamId: string, now = serverNow()): Promise<{ status: "active" | "pendingDelete" | "deleted" }> {
   const { team } = await requireMember(teamId, uid);
@@ -500,7 +545,9 @@ export async function syncTeam(uid: string, teamId: string, now = serverNow()): 
     await deleteTeamNow(teamId);
     return { status: "deleted" };
   }
-  // TODO(votes/cases): 시간 전이 호출 — 마감 지난 투표 확정(#17과 같은 함수), 사건 기한 경과(#26과 같은 함수)
+  await repairDepartedMembers(teamId, team.memberUids, now);
+  await syncVotes(teamId, now);
+  await syncCases(teamId, now);
   return { status: team.status };
 }
 
@@ -520,7 +567,7 @@ export async function deleteAccount(uid: string, authTimeMs: number, now = serve
       continue;
     }
     await db.runTransaction((tx) => leaveInTx(tx, uid, doc.id, now, { reason: "account_deleted" }));
-    // TODO(votes/cases): 탈퇴 후속 처리 호출 (leaveTeam과 같은 함수)
+    await afterMemberLeft(doc.id, uid, now);
   }
 
   // 2) 예전에 나간 팀의 이름도 "탈퇴한 사용자"로 (9.3) — 컬렉션 그룹 조회
