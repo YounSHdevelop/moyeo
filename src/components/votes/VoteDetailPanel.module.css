@@ -12,12 +12,10 @@
   padding-top: 4px;
 }
 
-.title:focus {
-  outline: none;
-}
+/* 패널이 열릴 때 프로그램으로 옮기는 포커스(읽기 시작점)라 테두리는 그리지 않는다 */
+.title:focus,
 .title:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .headActions {

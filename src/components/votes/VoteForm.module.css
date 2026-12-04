@@ -7,12 +7,10 @@
 .heading {
   font: var(--text-h2);
 }
-.heading:focus {
-  outline: none;
-}
+/* 열릴 때 프로그램으로 옮기는 포커스(읽기 시작점)라 테두리는 그리지 않는다 */
+.heading:focus,
 .heading:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .label {
@@ -71,7 +69,7 @@
   cursor: pointer;
 }
 
-.segmentItem span {
+.segmentItem > span {
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -95,6 +93,7 @@
 }
 
 .ext {
+  margin-left: 2px;
   font: var(--text-caption);
   color: var(--color-text-tertiary);
 }

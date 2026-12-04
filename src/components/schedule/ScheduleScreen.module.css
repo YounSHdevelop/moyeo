@@ -153,10 +153,14 @@
   color: var(--color-text);
 }
 
+.missingDone {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
 .allIn {
+  flex: none;
   color: var(--color-success-text);
-  vertical-align: -3px;
-  margin-right: var(--space-1);
 }
 
 .confirmed {

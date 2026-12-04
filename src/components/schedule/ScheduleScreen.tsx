@@ -337,9 +337,9 @@ function MissingRow({ names }: { names: string[] }) {
   const toast = useToast();
   if (names.length === 0) {
     return (
-      <p className={styles.missing}>
+      <p className={[styles.missing, styles.missingDone].join(" ")}>
         <CircleCheck size={16} strokeWidth={1.75} aria-hidden="true" className={styles.allIn} />
-        모두 입력했어요
+        <span>모두 입력했어요</span>
       </p>
     );
   }
