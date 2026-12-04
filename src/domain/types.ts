@@ -184,6 +184,7 @@ export interface Schedule {
   placeVoteId: string | null;
   createdBy: Uid;
   createdAt: Ms;
+  lastLogId: string;       // 만들기 · 확정과 함께 저장된 기록의 ID (7.4절, Task.lastLogId와 같은 방식)
 }
 
 export interface ScheduleResponse {
@@ -217,6 +218,7 @@ export interface Meeting {
   createdBy: Uid;
   createdAt: Ms;
   updatedAt: Ms;
+  lastLogId: string;       // 만들기 · 참석 · 시각 변경과 함께 저장된 기록의 ID (7.4절)
 }
 
 /* ── 경고 사건 ───────────────────────────────────── */
