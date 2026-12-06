@@ -2,7 +2,7 @@
 
 // 일정과 장소 (S8, 4.4 화면 4): 왼쪽 시간 격자(내 시간 칠하기 / 모두 겹쳐 보기), 오른쪽 추천 시간 · 장소 투표 카드.
 import { CalendarPlus, Check, CircleAlert, Copy, RotateCw, List, Grid3x3, CircleCheck } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
@@ -31,10 +31,23 @@ export function ScheduleScreen() {
   const { schedules, status, retry } = useSchedules(teamId);
   const schedule = useMemo(() => pickCurrentSchedule(schedules), [schedules]);
   const searchParams = useSearchParams();
-  // 대시보드 시작하기 카드에서 "?new=1"로 오면 일정 만들기 창을 바로 연다
-  const [creating, setCreating] = useState(() => searchParams.get("new") === "1");
+  const router = useRouter();
+  const pathname = usePathname();
+  const [createOpen, setCreateOpen] = useState(false);
   const canCreate = team.status === "active";
   const canOpenNew = canCreate && status === "ready" && (!schedule || schedule.status !== "open");
+  // 대시보드 시작하기 카드에서 "?new=1"로 오면 일정 만들기 창을 바로 연다 (주소에서 파생, 닫으면 주소에서 뺀다)
+  const wantsNew = searchParams.get("new") === "1";
+  const creating = createOpen || (wantsNew && canOpenNew);
+  const clearNew = useCallback(() => router.replace(pathname, { scroll: false }), [pathname, router]);
+  const setCreating = (next: boolean) => {
+    setCreateOpen(next);
+    if (!next && wantsNew) clearNew();
+  };
+  // 열 수 없는 상황(진행 중 일정 · 끝난 팀)이면 무시하고 주소만 정리한다
+  useEffect(() => {
+    if (wantsNew && status !== "loading" && !canOpenNew) clearNew();
+  }, [wantsNew, status, canOpenNew, clearNew]);
 
   // 진행 중인 일정이 없을 때만 새 일정을 만든다 (주 버튼은 제목 줄)
   const newButton =
