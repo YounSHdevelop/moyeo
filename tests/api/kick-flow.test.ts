@@ -29,7 +29,7 @@ import { call, db, EMULATOR, newUser, ts, type TestUser } from "./helpers";
 
 const REASON = "맡은 자료 조사가 기한을 넘겼고, 단톡 연락에도 이틀째 답이 없어요.";
 type Key = "minji" | "seojun" | "haeun" | "doyun" | "me";
-const NAMES: Record<Key, string> = { minji: "민지", seojun: "서준", haeun: "하은", doyun: "도윤", me: "나" };
+const NAMES: Record<Key, string> = { minji: "민지", seojun: "서준", haeun: "하은", doyun: "도윤", me: "윤서" };
 
 /* ── 서버 시계 조작 ─────────────────────────────────────── */
 

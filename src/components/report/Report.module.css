@@ -133,7 +133,7 @@
 }
 .detailTitle {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: var(--space-1);
 }
 .doneList {
@@ -154,6 +154,12 @@
 }
 .strong {
   font-weight: 500;
+}
+.cardLead {
+  margin-top: calc(-1 * var(--space-1));
+  margin-bottom: var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
 }
 .footnote {
   margin-top: var(--space-3);
@@ -322,7 +328,14 @@
 }
 .caseTable td,
 .caseTable tbody th {
-  vertical-align: top; /* 대상 이름도 발의 · 재청 이름과 같은 줄에 */
+  vertical-align: top; /* 대상 이름도 올린 사람 · 동의한 사람 이름과 같은 줄에 */
+}
+/* 짧은 칸(번호 · 이름 · 해명 있음/없음 · 링크)은 한 글자씩 접히지 않게. 상태 칸만 줄바꿈 */
+.caseTable td:not(.strong) {
+  white-space: nowrap;
+}
+.printTable.caseTable td:nth-child(6) {
+  white-space: normal; /* 인쇄본은 해명 본문이 들어간다 */
 }
 .printTable.caseTable .dateLine {
   display: inline;

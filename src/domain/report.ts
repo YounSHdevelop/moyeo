@@ -1,7 +1,7 @@
 // src/domain/report.ts
 // 기여도 집계 (기획서 3.2 F2, 4.4 화면 7) · 대시보드 진행률(B1) · 팀원 현황(B5).
 // 점수 · 순위를 만들지 않는다. 기록을 그대로 센다. 순수 함수만 둔다.
-import { displayAttendance } from "./meeting";
+import { attendanceSummary, displayAttendance } from "./meeting";
 import { isOverdue } from "./date";
 import type { Meeting, Member, MemberStatus, Ms, Task, Uid, Vote } from "./types";
 
@@ -90,6 +90,28 @@ export function meetingAttendance(uid: Uid, meetings: readonly MeetingLike[], no
     if (mark === "present") count += 1;
   }
   return { count, total };
+}
+
+/** 인쇄 리포트 회의 표 한 줄 (참석 · 불참 · 표시 안 함) */
+export interface MeetingAttendanceLine {
+  presentUids: Uid[];
+  /** 회의록 참석 요약의 "불참"과 같은 사람들: 본인이 불참이라 했거나, 표시하지 않았어도 참석한 2명 이상이 불참을 확인한 사람 */
+  absentUids: Uid[];
+  /** 아무도 확정하지 않은 사람 (본인 표시 없음 · 불참 확인 부족) */
+  unmarkedUids: Uid[];
+  present: number;
+  total: number;
+}
+
+/**
+ * 회의 한 건의 참석 줄. 회의록 화면의 참석 요약(attendanceSummary)과 같은 규칙 · 같은 사람 범위를 쓴다.
+ * 예전처럼 attendance 값만 보면, 본인이 표시하지 않고 팀원 2명이 불참을 확인한 사람이 빠진다(UX 리뷰 3).
+ */
+export function meetingAttendanceLine(m: MeetingLike, memberUids: readonly Uid[]): MeetingAttendanceLine {
+  const s = attendanceSummary(m, memberUids);
+  const uids = Array.from(new Set([...memberUids, ...Object.keys(m.attendance), ...Object.keys(m.absenceConfirms ?? {})]));
+  const presentUids = uids.filter((u) => displayAttendance(m, u) === "present");
+  return { presentUids, absentUids: s.absentUids, unmarkedUids: s.unmarkedUids, present: s.present, total: s.total };
 }
 
 /** 마감된 투표인가 (결과 확정 · 무효). 진행 중 · 취소는 아님 */
@@ -187,12 +209,12 @@ export function buildContributionReport(input: ReportInput): ContributionRow[] {
   });
 }
 
-/** 마감된 투표 수 ("투표 참여는 마감된 투표 5건 기준입니다") */
+/** 마감된 투표 수 ("투표 참여는 마감된 투표 5개 기준이에요") */
 export function finishedVoteCount(votes: readonly Pick<Vote, "status" | "round">[]): number {
   return votes.filter((v) => v.round === 1 && isFinishedVote(v)).length;
 }
 
-/** "2 / 3", 분모가 0이면 "—" */
-export function formatRatio(count: number, total: number): string {
-  return total === 0 ? "—" : `${count} / ${total}`;
+/** "2/3개" (단위는 붙여 쓴다), 분모가 0이면 "없음" */
+export function formatRatio(count: number, total: number, unit = ""): string {
+  return total === 0 ? "없음" : `${count}/${total}${unit}`;
 }

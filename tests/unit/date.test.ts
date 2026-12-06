@@ -69,11 +69,11 @@ describe("D-day (4.4 예시: 11/26 14:30 기준)", () => {
     expect(dDayLabel(endOfKstDay(NOW) - DAY, NOW)).toBe("D+1");
   });
 
-  it("카드 배지: D-1 · D-9 · 기한 1일 지남 · 기한 3일 지남", () => {
+  it("카드 배지: D-1 · D-9 · 마감 1일 지남 · 마감 3일 지남", () => {
     expect(dueBadgeLabel(dueAtFromDateKey("2026-11-27"), NOW)).toBe("D-1");
     expect(dueBadgeLabel(dueAtFromDateKey("2026-12-05"), NOW)).toBe("D-9");
-    expect(dueBadgeLabel(dueAtFromDateKey("2026-11-25"), NOW)).toBe("기한 1일 지남");
-    expect(dueBadgeLabel(dueAtFromDateKey("2026-11-23"), NOW)).toBe("기한 3일 지남");
+    expect(dueBadgeLabel(dueAtFromDateKey("2026-11-25"), NOW)).toBe("마감 1일 지남");
+    expect(dueBadgeLabel(dueAtFromDateKey("2026-11-23"), NOW)).toBe("마감 3일 지남");
     expect(dueBadgeLabel(null, NOW)).toBeNull();
   });
 

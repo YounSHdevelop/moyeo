@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import { PrintView } from "@/components/report/PrintView";
 
-export const metadata: Metadata = { title: "인쇄용 리포트" };
+export const metadata: Metadata = { title: "기여도 리포트 인쇄" };
 
 export default function Page() {
   return <PrintView />;

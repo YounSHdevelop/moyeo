@@ -137,7 +137,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     setServerNow(T0 + 48 * HOUR + MINUTE);
     const el = await elig(f, f.u.p);
     expect(el.allowed).toBe(true);
-    expect(el.evidence.map((e) => e.detail).join("|")).toContain(`이의 합의로 완료 취소(서준·하은, ${formatMonthDay(T0)})`);
+    expect(el.evidence.map((e) => e.detail).join("|")).toContain(`이의 합의로 완료 취소 · 서준, 하은 · ${formatMonthDay(T0)}`);
     // 유예가 끝난 뒤의 완료는 늦은 완료 규칙 그대로
     expect((await complete(f, f.u.t, "k1")).status).toBe(422);
   });
@@ -194,7 +194,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect(ep.reasonCode).toBe("CASE_CONFLICT");
     const es = await elig(f, f.u.s);
     expect(es.allowed).toBe(true);
-    expect(es.evidence.map((e) => e.detail).join("|")).toContain(`팀장이 완료 취소(민지, ${formatMonthDay(T0)})`);
+    expect(es.evidence.map((e) => e.detail).join("|")).toContain(`팀장이 완료 취소 · 민지 · ${formatMonthDay(T0)}`);
     expect((await propose(f, f.u.p)).status).toBe(403);
     // 같은 카드 팀장 완료 취소는 7일에 1회
     setServerNow(T0 + 48 * HOUR + 10 * MINUTE);
@@ -246,7 +246,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect((await call(archiveRoute, { user: f.u.p, params: P(f, "k7"), body: {} })).status).toBe(200);
     const el = await elig(f, f.u.s);
     expect(el.evidence.map((e) => e.refId)).toEqual(["k7"]);
-    expect(el.notes.join("|")).toContain("팀장이 마감 연장");
+    expect(el.notes.join("|")).toContain("팀장이 바꿨어요");
     expect(el.notes.join("|")).toContain(`원래 기한 ${formatMonthDay(endOfKstDay(T0 - 3 * DAY))}`);
   });
 

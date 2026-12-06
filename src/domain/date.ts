@@ -133,18 +133,18 @@ export function isOverdue(dueAt: Ms | null, now: Ms): boolean {
 
 /**
  * 기한이 며칠 지났는지(한국 시간 날짜 기준). 지나지 않았으면 0.
- * 예: 마감 11/23 23:59:59, 지금 11/26 14:30 → 3 ("기한 3일 지남")
+ * 예: 마감 11/23 23:59:59, 지금 11/26 14:30 → 3 ("마감 3일 지남")
  */
 export function overdueDays(dueAt: Ms | null, now: Ms): number {
   if (dueAt === null || now <= dueAt) return 0;
   return Math.max(1, kstDayIndex(now) - kstDayIndex(dueAt));
 }
 
-/** 카드 마감 배지 문구: "D-9" / "D-DAY" / "기한 3일 지남" / 마감 없음이면 null */
+/** 카드 마감 배지 문구: "D-9" / "D-DAY" / "마감 3일 지남" / 마감 없음이면 null */
 export function dueBadgeLabel(dueAt: Ms | null, now: Ms): string | null {
   if (dueAt === null) return null;
   const late = overdueDays(dueAt, now);
-  if (late > 0) return `기한 ${late}일 지남`;
+  if (late > 0) return `마감 ${late}일 지남`;
   return dDayLabel(dueAt, now);
 }
 

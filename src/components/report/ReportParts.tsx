@@ -1,4 +1,4 @@
-// 리포트 · 인쇄 화면이 함께 쓰는 조각: 사건 처리 내역 표, 나간 사람 표시
+// 리포트 · 인쇄 화면이 함께 쓰는 조각: 경고 처리 내역 표, 나간 사람 표시
 import Link from "next/link";
 import { caseStatusLabel, currentDeadline, isCaseActive } from "@/domain/case";
 import { formatMonthDay, formatShortDateTime } from "@/domain/date";
@@ -6,20 +6,20 @@ import type { ContributionRow } from "@/domain/report";
 import type { Case, Vote } from "@/domain/types";
 import styles from "./Report.module.css";
 
-/** "나감(11/30)" / "제외됨(12/1)" */
+/** "나감 11/30 (월)" / "내보내짐 12/1 (화)" */
 export function memberStatusText(r: Pick<ContributionRow, "status" | "leftAt">): string {
-  const day = r.leftAt !== null ? `(${formatMonthDay(r.leftAt)})` : "";
-  return r.status === "removed" ? `제외됨${day}` : r.status === "left" ? `나감${day}` : "";
+  const day = r.leftAt !== null ? ` ${formatMonthDay(r.leftAt)}` : "";
+  return r.status === "removed" ? `내보내짐${day}` : r.status === "left" ? `나감${day}` : "";
 }
 
-/** "소명 기간(기한 11/28 23:59)" / "부결(12/1 09:00)" */
+/** "해명 기간 · 11/28 (토) 23:59까지" / "통과 안 됨 · 12/1 (화) 09:00" */
 export function caseStateText(c: Case): string {
   const label = caseStatusLabel(c.status);
   if (isCaseActive(c.status)) {
     const due = currentDeadline(c);
-    return due !== null ? `${label}(기한 ${formatShortDateTime(due)})` : label;
+    return due !== null ? `${label} · ${formatShortDateTime(due)}까지` : label;
   }
-  return c.closedAt !== null ? `${label}(${formatShortDateTime(c.closedAt)})` : label;
+  return c.closedAt !== null ? `${label} · ${formatShortDateTime(c.closedAt)}` : label;
 }
 
 function voteText(c: Case, vote: Vote | null): string {
@@ -29,7 +29,7 @@ function voteText(c: Case, vote: Vote | null): string {
   if (vote.status === "open") return `진행 중 · ${n}`;
   if (vote.status === "cancelled") return "취소됨";
   const r = vote.result?.outcome;
-  return `${r === "passed" ? "가결" : r === "rejected" ? "부결" : "무효"} · ${n}`;
+  return `${r === "passed" ? "통과" : r === "rejected" ? "통과 안 됨" : "무효"} · ${n}`;
 }
 
 export function CaseHistoryTable({
@@ -52,14 +52,14 @@ export function CaseHistoryTable({
           <tr>
             <th scope="col">번호</th>
             <th scope="col">대상</th>
-            <th scope="col">발의</th>
-            <th scope="col">재청</th>
+            <th scope="col">올린 사람</th>
+            <th scope="col">동의한 사람</th>
             <th scope="col">상태</th>
-            <th scope="col">소명</th>
-            <th scope="col">추방 투표</th>
+            <th scope="col">해명</th>
+            <th scope="col">내보내기 투표</th>
             {!print ? (
               <th scope="col">
-                <span className="sr-only">사건 화면</span>
+                <span className="sr-only">경고 화면</span>
               </th>
             ) : null}
           </tr>
@@ -98,7 +98,7 @@ export function CaseHistoryTable({
               <td>{voteText(c, voteById(c.voteId))}</td>
               {!print && teamId ? (
                 <td>
-                  <Link href={`/teams/${teamId}/cases/${c.id}`}>사건 보기</Link>
+                  <Link href={`/teams/${teamId}/cases/${c.id}`}>경고 보기</Link>
                 </td>
               ) : null}
             </tr>

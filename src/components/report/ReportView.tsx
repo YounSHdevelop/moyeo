@@ -1,7 +1,7 @@
 "use client";
 
-// 기여도 리포트 (4.4 화면 7 · 3.2 F2). 점수 · 순위를 만들지 않고 기록을 그대로 센다. 정렬은 합류 순.
-import { ChevronDown, ChevronRight, CircleAlert, FileText, Printer, RotateCw } from "lucide-react";
+// 기여도 리포트 (4.4 화면 7 · 3.2 F2). 점수 · 순위를 만들지 않고 기록을 그대로 센다. 정렬은 들어온 순.
+import { ChevronDown, ChevronRight, CircleAlert, Printer, RotateCw } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -19,7 +19,7 @@ import { useReportData } from "./useReportData";
 import styles from "./Report.module.css";
 
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
-export const REPORT_FOOTNOTE = "맡은 일은 본인이 수락한 일만 셉니다. 수락 대기 중인 배정은 따로 표시합니다.";
+export const REPORT_FOOTNOTE = "맡은 일은 본인이 수락한 일만 세요. 수락 대기는 따로 표시해요.";
 
 export function ReportView() {
   const { teamId, team } = useTeam();
@@ -29,7 +29,7 @@ export function ReportView() {
     <PageHeader
       eyebrow={team.name}
       title="기여도 리포트"
-      description={`점수로 매기지 않고 앱에 남은 기록을 그대로 모아요 · ${formatDate(data.since)} ~ 오늘`}
+      description={`점수 없이 앱에 남은 기록을 그대로 모아요 · ${formatDate(data.since)}부터 오늘까지`}
       actions={
         <ButtonLink href={`/teams/${teamId}/report/print`} icon={<Printer {...ICON} aria-hidden="true" />}>
           교수님 제출용 PDF
@@ -67,19 +67,20 @@ export function ReportView() {
             {data.status === "loading" ? (
               <Skeleton variant="table" count={5} />
             ) : data.empty ? (
-              <EmptyState compact title="아직 기록이 없어요" description="할 일을 완료하거나 회의를 기록하면 여기에 쌓여요." />
+              <EmptyState compact title="아직 기록이 없어요" />
             ) : (
               <>
                 <MemberTable rows={data.rows} />
                 <p className={styles.footnote}>
-                  {REPORT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}건 기준입니다.
+                  {REPORT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}개 기준이에요.
                 </p>
               </>
             )}
           </Card>
 
           <Card aria-labelledby="report-cases">
-            <CardHeader id="report-cases" title="경고 · 소명 · 투표 처리 내역" />
+            <CardHeader id="report-cases" title="경고 처리 내역" />
+            <p className={styles.cardLead}>경고는 위 표에서 팀원 이름을 눌러 올릴 수 있어요.</p>
             {data.status === "loading" ? (
               <Skeleton variant="table" count={2} />
             ) : data.cases.length === 0 ? (
@@ -97,16 +98,16 @@ export function ReportView() {
               <li>팀원별 맡은 일과 완료 날짜</li>
               <li>회의 일시 · 장소 · 참석자</li>
               <li>투표 안건과 결과</li>
-              <li>경고 · 소명 · 투표 처리 내역</li>
+              <li>경고 처리 내역 (해명 · 내보내기 투표 포함)</li>
             </ul>
-            <p className={styles.note}>학번 · 이름은 저장하지 않아요. 인쇄 화면에서 직접 입력해요.</p>
+            <p className={styles.note}>학번과 이름은 저장하지 않아요. 인쇄 화면에서 직접 적어 주세요.</p>
           </Card>
           <Card aria-labelledby="report-rules">
             <CardHeader id="report-rules" level="h2" title="이 리포트의 원칙" />
             <ul className={styles.bullets}>
               <li>점수 · 순위를 만들지 않아요</li>
               <li>기록은 누구도 고칠 수 없어요</li>
-              <li>평가는 교수님이 하세요</li>
+              <li>평가는 교수님 몫이에요</li>
             </ul>
           </Card>
         </aside>
@@ -115,13 +116,13 @@ export function ReportView() {
   );
 }
 
-/** 숫자 + 얇은 막대 (색만으로 표시하지 않음: 숫자가 먼저) */
-function RatioCell({ count, total }: { count: number; total: number }) {
+/** 숫자 + 얇은 막대. 막대는 "완료 / 맡은 일" 한 열에만 둔다 (색만으로 표시하지 않음: 숫자가 먼저) */
+function RatioCell({ count, total, unit, bar = false }: { count: number; total: number; unit: string; bar?: boolean }) {
   const pct = total === 0 ? 0 : Math.round((count / total) * 100);
   return (
     <td className={styles.num}>
-      <span className={styles.ratio}>{formatRatio(count, total)}</span>
-      {total > 0 ? (
+      <span className={styles.ratio}>{formatRatio(count, total, unit)}</span>
+      {bar && total > 0 ? (
         <span className={styles.bar} aria-hidden="true">
           <span className={styles.barFill} style={{ width: `${pct}%` }} />
         </span>
@@ -144,7 +145,7 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
   return (
     <div className={styles.tableScroll}>
       <table className={styles.table}>
-        <caption className="sr-only">팀원별 기록 (합류 순). 이름을 누르면 완료한 일이 펼쳐져요.</caption>
+        <caption className="sr-only">팀원별 기록 (들어온 순). 이름을 누르면 완료한 일이 펼쳐져요.</caption>
         <thead>
           <tr>
             <th scope="col">팀원</th>
@@ -153,7 +154,7 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
               완료 / 맡은 일
             </th>
             <th scope="col" className={styles.numHead}>
-              기한 지남
+              마감 지남
             </th>
             <th scope="col" className={styles.numHead}>
               수락 대기
@@ -189,16 +190,16 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
                     </button>
                     {gone ? <span className={styles.goneTag}>{memberStatusText(r)}</span> : null}
                   </th>
-                  <td>{r.roleLabel || "—"}</td>
-                  <RatioCell count={r.completed} total={r.committed} />
+                  <td>{r.roleLabel || <span className={styles.muted}>없음</span>}</td>
+                  <RatioCell count={r.completed} total={r.committed} unit="개" bar />
                   <td className={styles.num}>
-                    {r.overdue > 0 ? <StatusBadge kind="overdue">{r.overdue}</StatusBadge> : <span className={styles.ratio}>0</span>}
+                    {r.overdue > 0 ? <StatusBadge kind="overdue">{r.overdue}개</StatusBadge> : <span className={styles.ratio}>0개</span>}
                   </td>
                   <td className={styles.num}>
-                    <span className={styles.ratio}>{r.pending}</span>
+                    <span className={styles.ratio}>{r.pending}개</span>
                   </td>
-                  <RatioCell count={r.meetings.count} total={r.meetings.total} />
-                  <RatioCell count={r.votes.count} total={r.votes.total} />
+                  <RatioCell count={r.meetings.count} total={r.meetings.total} unit="회" />
+                  <RatioCell count={r.votes.count} total={r.votes.total} unit="회" />
                 </tr>
                 {expanded ? (
                   <tr id={panelId} className={styles.detailRow}>
@@ -213,7 +214,7 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
                               {r.completedTasks.map((t) => (
                                 <li key={t.id}>
                                   <span>{t.title}</span>
-                                  <span className={styles.date}>{t.completedAt !== null ? formatMonthDay(t.completedAt) : "—"}</span>
+                                  <span className={styles.date}>{t.completedAt !== null ? formatMonthDay(t.completedAt) : ""}</span>
                                 </li>
                               ))}
                             </ul>

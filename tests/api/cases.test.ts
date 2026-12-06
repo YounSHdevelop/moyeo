@@ -81,7 +81,7 @@ function taskDoc(over: Record<string, unknown>) {
 /**
  * 팀 하나: 5명(또는 who로 고른 사람), 대상자 t는
  *  - "자료 조사 정리": 9일 전 수락, 3일 전 마감, 진행 중 → 근거 (가)
- *  - 2 · 3 · 4차 회의 연속 불참(잠김) → 근거 (나)
+ *  - 2 · 3 · 4차 회의 연속 불참(잠김) → 근거 (윤서)
  *  - "발표 대본 초안": 수락 대기 → 참고 기록
  */
 async function makeTeam(opts: { who?: ("p" | "s" | "o" | "t" | "m")[]; leader?: "p" | "t"; dueAt?: number | null; withEvidence?: boolean } = {}): Promise<Fixture> {
@@ -108,7 +108,7 @@ async function makeTeam(opts: { who?: ("p" | "s" | "o" | "t" | "m")[]; leader?: 
     createdBy: users[leaderKey].uid,
     createdAt: now - 30 * DAY,
   };
-  const names: Record<string, string> = { p: "민지", s: "서준", o: "하은", t: "도윤", m: "나" };
+  const names: Record<string, string> = { p: "민지", s: "서준", o: "하은", t: "도윤", m: "윤서" };
   const batch = db().batch();
   batch.set(teamRef, teamToFirestore(team));
   who.forEach((k, i) => {
@@ -473,7 +473,7 @@ describe.skipIf(!EMULATOR)("경고 사건 API (에뮬레이터)", () => {
       const again = await propose(f, f.u.o);
       expect(again.status).toBe(409);
       expect(again.error?.code).toBe("CASE_COOLDOWN");
-      expect(again.error?.message).toContain("부터 가능해요");
+      expect(again.error?.message).toContain("부터 새 경고를 올릴 수 있어요");
       expect((await act(withdrawRoute, f, caseId, f.u.p)).status).toBe(409); // 이미 끝난 사건
     });
     it("쿨다운이 끝나도 같은 근거는 다시 쓸 수 없다 → 422 CASE_NO_EVIDENCE", async () => {

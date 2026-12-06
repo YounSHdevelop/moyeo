@@ -78,9 +78,9 @@ describe("남이 완료를 취소한 일: 48시간 유예 (H1 · H2)", () => {
   });
   it("근거 문구: 이의 합의 → '이의 합의로 완료 취소(서준·하은, 날짜)' · 팀장 → '팀장이 완료 취소(민지, 날짜)'", () => {
     const a = ev(task({ externalReopen: ext(NOW) }), NOW + 3 * DAY);
-    expect(a[0].detail).toContain(`미완료 · 이의 합의로 완료 취소(서준·하은, ${formatMonthDay(NOW)})`);
+    expect(a[0].detail).toContain(`미완료 · 이의 합의로 완료 취소 · 서준, 하은 · ${formatMonthDay(NOW)}`);
     const b = ev(task({ externalReopen: ext(NOW, "leader", [P]) }), NOW + 3 * DAY);
-    expect(b[0].detail).toContain(`팀장이 완료 취소(민지, ${formatMonthDay(NOW)})`);
+    expect(b[0].detail).toContain(`팀장이 완료 취소 · 민지 · ${formatMonthDay(NOW)}`);
   });
   it("유예 안의 다시 완료는 늦은 완료가 아니다(설명 · 링크 면제). 유예가 끝나거나 원래 완료가 늦었으면 그대로", () => {
     const base = { assigneeUid: T, acceptance: "accepted" as const, dueAt: DUE, status: "doing" as const, caseLock: null, links: [], acceptedAt: NOW - 9 * DAY };
@@ -195,7 +195,8 @@ describe("보관 · 지난 마감 연장 (M2)", () => {
       [],
       NOW,
     );
-    expect(notes[0]).toContain(`팀장이 마감 연장(원래 기한 ${formatMonthDay(DUE)}`);
+    expect(notes[0]).toContain(`원래 마감 ${formatMonthDay(DUE)}`);
+    expect(notes[0]).toContain("팀장이 바꿨어요");
   });
 });
 

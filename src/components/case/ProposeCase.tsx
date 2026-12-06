@@ -1,12 +1,13 @@
 "use client";
 
-// 경고 올리기 흐름 (3.4 규칙 1 · 3): 가능 여부 조회(#19) → 사유 입력 창 → 발의(#20) → 사건 화면.
+// 경고 올리기 흐름 (3.4 규칙 1 · 3): 가능 여부 조회(#19), 이유 입력 창, 올리기(#20), 경고 화면.
 // 근거가 없으면 버튼을 끄고 옆에 이유를 보여 준다. 리포트 행 · 대시보드 · 팀 설정 어디서든 쓸 수 있다.
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { MoreRules } from "@/components/ui/MoreRules";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
@@ -55,8 +56,8 @@ export function ProposeCaseButton({ targetUid, targetName }: { targetUid: string
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const n = Array.from(reason.trim()).length;
-    if (n < REASON_MIN) return setFieldError(`사유는 ${REASON_MIN}자 이상이에요. 지금 ${n}자예요.`);
-    if (n > REASON_MAX) return setFieldError(`사유는 ${REASON_MAX}자까지 쓸 수 있어요.`);
+    if (n < REASON_MIN) return setFieldError(`이유는 ${REASON_MIN}자 이상 적어 주세요. 지금 ${n}자예요.`);
+    if (n > REASON_MAX) return setFieldError(`이유는 ${REASON_MAX}자까지 쓸 수 있어요.`);
     setFieldError(null);
     setFormError(null);
     setPending(true);
@@ -111,23 +112,23 @@ export function ProposeCaseButton({ targetUid, targetName }: { targetUid: string
       <Dialog
         open={open}
         onClose={() => (pending ? undefined : setOpen(false))}
-        title={`${targetName}님에 대한 경고 올리기`}
-        description="다른 팀원 1명이 48시간 안에 동의해야 경고가 시작돼요. 올린 사람과 사유는 기록과 리포트에 남아요."
+        title={`${targetName}님에게 경고 올리기`}
+        description="다른 팀원 1명이 48시간 안에 동의해야 경고가 시작돼요."
       >
         <form onSubmit={submit} noValidate>
           <div className={styles.dialogBody}>
-            <p className={styles.dialogLabel}>자동으로 붙는 근거 (기록에서 계산 · 고를 수 없어요)</p>
+            <p className={styles.dialogLabel}>기록에서 자동으로 붙은 근거</p>
             <ul className={styles.evidenceList}>
               {elig.evidence.map((ev) => (
                 <li key={ev.key}>
-                  {ev.kind === "task_overdue" ? "수락한 할 일 기한 지남" : "회의 불참"} · &ldquo;{ev.label}&rdquo; · {ev.detail}
+                  {ev.kind === "task_overdue" ? "수락한 할 일 마감 지남" : "회의 불참"} · &ldquo;{ev.label}&rdquo; · {ev.detail}
                 </li>
               ))}
             </ul>
             {elig.notes.length ? (
               <div className={styles.notes}>
                 <p className={styles.notesTitle}>
-                  참고 기록 <span className={styles.notesSub}>근거 아님</span>
+                  참고 기록 <span className={styles.notesSub}>근거는 아니에요</span>
                 </p>
                 <ul>
                   {elig.notes.map((n) => (
@@ -139,8 +140,8 @@ export function ProposeCaseButton({ targetUid, targetName }: { targetUid: string
             <TextField
               id={reasonId}
               multiline
-              label="사유"
-              help="사실만 적어 주세요. 사람에 대한 평가 말고 일어난 일을 적어요. (20~300자)"
+              label="경고 이유"
+              help="사람에 대한 평가 말고 일어난 일만 적어 주세요 (20~300자)."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={REASON_MAX}
@@ -148,6 +149,10 @@ export function ProposeCaseButton({ targetUid, targetName }: { targetUid: string
               rows={4}
               error={fieldError}
             />
+            <MoreRules>
+              <p>근거는 고를 수 없고, 기록에서 자동으로 붙어요.</p>
+              <p>올린 사람과 이유는 기록과 기여도 리포트에 남아요.</p>
+            </MoreRules>
             {formError ? (
               <p className={styles.dialogError} role="alert">
                 <CircleAlert size={14} strokeWidth={1.75} aria-hidden="true" /> {formError}

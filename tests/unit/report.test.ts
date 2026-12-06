@@ -3,9 +3,12 @@ import {
   buildContributionReport,
   finishedVoteCount,
   formatRatio,
+  meetingAttendanceLine,
   memberTaskCounts,
   teamProgress,
 } from "../../src/domain/report";
+import { attendanceSummary } from "../../src/domain/meeting";
+import type { Meeting } from "../../src/domain/types";
 import { NOW, U, meetings, members, tasks, votes } from "./fixtures/webp3";
 
 describe("진행률 (B1)", () => {
@@ -45,11 +48,11 @@ describe("기여도 리포트 (화면 7 표 ①)", () => {
 
   it("4.4 표와 같은 값, 합류 순", () => {
     expect(table).toEqual([
-      ["민지", "기획", "2 / 3", 0, 0, "4 / 4", "5 / 5"],
-      ["서준", "백엔드", "2 / 3", 0, 0, "4 / 4", "4 / 5"],
-      ["하은", "디자인", "1 / 2", 0, 0, "3 / 4", "5 / 5"],
-      ["나", "프론트", "1 / 3", 0, 0, "4 / 4", "5 / 5"],
-      ["도윤", "조사", "0 / 1", 1, 1, "1 / 4", "1 / 5"],
+      ["민지", "기획", "2/3", 0, 0, "4/4", "5/5"],
+      ["서준", "백엔드", "2/3", 0, 0, "4/4", "4/5"],
+      ["하은", "디자인", "1/2", 0, 0, "3/4", "5/5"],
+      ["윤서", "프론트", "1/3", 0, 0, "4/4", "5/5"],
+      ["도윤", "조사", "0/1", 1, 1, "1/4", "1/5"],
     ]);
   });
 
@@ -66,14 +69,15 @@ describe("기여도 리포트 (화면 7 표 ①)", () => {
       m.uid === U.seojun ? { ...m, status: "left" as const, leftAt: NOW - 1000 } : m,
     );
     const r = buildContributionReport({ members: left, tasks, meetings, votes, now: NOW });
-    expect(r.map((x) => x.nickname)).toEqual(["민지", "하은", "나", "도윤", "서준"]);
+    expect(r.map((x) => x.nickname)).toEqual(["민지", "하은", "윤서", "도윤", "서준"]);
     expect(r[4].status).toBe("left");
   });
 
-  it("분모가 0이면 —", () => {
-    expect(formatRatio(0, 0)).toBe("—");
+  it("분모가 0이면 없음, 단위는 붙여 쓴다", () => {
+    expect(formatRatio(0, 0)).toBe("없음");
+    expect(formatRatio(2, 3, "개")).toBe("2/3개");
     const r = buildContributionReport({ members, tasks: [], meetings: [], votes: [], now: NOW });
-    expect(formatRatio(r[0].completed, r[0].committed)).toBe("—");
+    expect(formatRatio(r[0].completed, r[0].committed)).toBe("없음");
   });
 });
 
@@ -99,5 +103,49 @@ describe("보안 리뷰 C2: 완료 수는 완료한 사람(completedBy) 기준",
     expect(total(buildContributionReport({ members, tasks: anon, meetings, votes, now: NOW }))).toBe(
       total(buildContributionReport({ members, tasks, meetings, votes, now: NOW })) - 1,
     );
+  });
+});
+
+describe("인쇄 리포트 회의 줄: 회의록 참석 요약과 같은 규칙 (UX 리뷰 3)", () => {
+  // 2차 검수 뒤 문서: 참석은 각자 표시, 남은 "불참 확인"만. 도윤은 아무것도 표시하지 않았고 참석한 2명이 불참을 확인했다.
+  const held = NOW - 3 * 24 * 60 * 60 * 1000;
+  const self = (uids: string[]) => ({
+    attendance: Object.fromEntries(uids.map((u) => [u, "present" as const])),
+    attendanceMarks: Object.fromEntries(uids.map((u) => [u, { by: u, at: held }])),
+  });
+  const m: Meeting = {
+    ...meetings[0],
+    id: "mx",
+    heldAt: held,
+    attendanceLockAt: held + 24 * 60 * 60 * 1000,
+    ...self([U.minji, U.seojun, U.me]),
+    // 도윤: 참석한 2명이 확인 → 불참 / 하은: 1명만 확인 → 표시 안 함
+    absenceConfirms: { [U.doyun]: { [U.minji]: held, [U.seojun]: held }, [U.haeun]: { [U.minji]: held } },
+  };
+  const memberUids = members.filter((x) => x.status === "active").map((x) => x.uid);
+
+  it("본인이 표시하지 않았어도 2명이 확인한 사람은 불참으로 센다", () => {
+    const line = meetingAttendanceLine(m, memberUids);
+    expect(line.absentUids).toEqual([U.doyun]);
+    expect(line.unmarkedUids).toEqual([U.haeun]);
+    expect(line.presentUids.sort()).toEqual([U.minji, U.seojun, U.me].sort());
+    // 예전 인쇄본처럼 attendance 값만 보면 도윤이 빠진다
+    expect(Object.entries(m.attendance).filter(([, v]) => v === "absent")).toEqual([]);
+  });
+
+  it("회의록 참석 요약(attendanceSummary)과 같은 숫자 · 같은 사람", () => {
+    const line = meetingAttendanceLine(m, memberUids);
+    const s = attendanceSummary(m, memberUids);
+    expect([line.present, line.total, line.absentUids, line.unmarkedUids]).toEqual([s.present, s.total, s.absentUids, s.unmarkedUids]);
+    expect(`${line.present}/${line.total}`).toBe("3/5");
+  });
+
+  it("리포트 팀원 표의 회의 참석도 같은 판정: 도윤은 이 회의 불참 1회", () => {
+    const rows = buildContributionReport({ members, tasks, meetings: [m], votes, now: NOW });
+    const row = (uid: string) => rows.find((r) => r.uid === uid);
+    expect(row(U.doyun)?.meetings).toEqual({ count: 0, total: 1 });
+    expect(row(U.minji)?.meetings).toEqual({ count: 1, total: 1 });
+    // 표시 안 한 사람은 참석도 불참도 아니므로 세지 않는다 (회의록 요약에서도 불참 칸에 없다)
+    expect(row(U.haeun)?.meetings).toEqual({ count: 0, total: 0 });
   });
 });

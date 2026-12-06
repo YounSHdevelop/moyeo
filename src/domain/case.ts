@@ -140,8 +140,8 @@ export function hiddenByArchive(t: Pick<Task, "archived"> & Partial<Pick<Task, "
 
 /** 근거 문구 끝에 붙는 "남이 완료를 취소한" 기록: "이의 합의로 완료 취소(서준·하은, 12/3)" · "팀장이 완료 취소(민지, 12/3)" */
 export function externalReopenText(ext: Pick<TaskExternalReopen, "kind" | "uids" | "at">, nameOf: (uid: Uid) => string): string {
-  const names = ext.uids.map(nameOf).join("·");
-  return ext.kind === "dispute" ? `이의 합의로 완료 취소(${names}, ${formatMonthDay(ext.at)})` : `팀장이 완료 취소(${names}, ${formatMonthDay(ext.at)})`;
+  const names = ext.uids.map(nameOf).join(", ");
+  return ext.kind === "dispute" ? `이의 합의로 완료 취소 · ${names} · ${formatMonthDay(ext.at)}` : `팀장이 완료 취소 · ${names} · ${formatMonthDay(ext.at)}`;
 }
 export type EvidenceMeeting = Pick<Meeting, "id" | "title" | "heldAt" | "attendance" | "attendanceLockAt"> &
   Partial<Pick<Meeting, "createdAt" | "createdBy" | "backdated" | "attendanceMarks" | "absenceConfirms">>;
@@ -222,7 +222,7 @@ export function computeEvidence(
       key: taskEvidenceKey(t.id),
       refId: t.id,
       label: t.title,
-      detail: handed ? `${accepted} · 기한 ${formatShortDate(due)} · 기한을 넘겨 팀장이 넘겨받음` : `${accepted} · 기한 ${formatShortDate(due)} · 미완료${reopened}`,
+      detail: handed ? `${accepted} · 마감 ${formatShortDate(due)} · 마감이 지나 팀장이 넘겨받음` : `${accepted} · 마감 ${formatShortDate(due)} · 미완료${reopened}`,
       at: due,
     });
   }
@@ -264,7 +264,7 @@ export interface EvidenceGroup {
 /** 근거를 종류별로 묶는다 (화면 8의 근거 표는 종류당 한 줄) */
 export function groupEvidence(evidence: readonly CaseEvidence[]): EvidenceGroup[] {
   const titles: Record<EvidenceKind, string> = {
-    task_overdue: "수락한 할 일 기한 지남",
+    task_overdue: "수락한 할 일 마감 지남",
     meeting_absence: "회의 연속 불참",
   };
   const order: EvidenceKind[] = ["task_overdue", "meeting_absence"];
@@ -308,24 +308,24 @@ export function referenceNotes(
   for (const m of [...meetings].sort((a, b) => a.heldAt - b.heldAt)) {
     if (absenceState(m, targetUid) !== "disputed") continue;
     notes.push(
-      `${m.title} · ${formatShortDate(m.heldAt)} · 본인은 참석으로 표시, 참석자 ${absenceConfirmers(m, targetUid).length}명은 불참 확인 — 다툼이 있어 근거에 포함되지 않아요.`,
+      `${m.title} · ${formatShortDate(m.heldAt)} · 본인은 참석, 팀원 ${absenceConfirmers(m, targetUid).length}명은 불참이라고 표시했어요. 서로 달라서 근거에 포함되지 않아요.`,
     );
   }
   // 팀장이 이미 지난 마감을 바꾼 일 — 근거에서 빠졌어도 숨기지 않는다 (3차 확인 M2)
   for (const t of tasks) {
     const c = t.pastDueChange;
     if (!c || t.archived || t.assigneeUid !== targetUid || c.by === targetUid) continue;
-    const to = c.to === null ? "마감 없음" : formatShortDate(c.to);
-    notes.push(`${t.title} · 팀장이 마감 연장(원래 기한 ${formatShortDate(c.from)} → ${to}, ${formatMonthDay(c.at)}) — 기한이 지난 뒤 바뀐 마감이에요.`);
+    const to = c.to === null ? "마감 없앰" : `바뀐 마감 ${formatShortDate(c.to)}`;
+    notes.push(`${t.title} · 원래 마감 ${formatShortDate(c.from)} · ${to}. 마감이 지난 뒤 ${formatMonthDay(c.at)}에 팀장이 바꿨어요.`);
   }
   for (const t of tasks) {
     if (t.archived || t.assigneeUid !== targetUid || t.acceptance !== "pending" || t.status === "done") continue;
     const since = t.assignedAt;
     const head = since === null ? `${t.title} · 수락 대기` : `${t.title} · ${formatMonthDay(since)} 배정 · 수락 대기 ${kstDayIndex(now) - kstDayIndex(since)}일째`;
-    notes.push(`${head} — 본인이 수락하지 않은 일이라 근거에 포함되지 않아요.`);
+    notes.push(`${head}. 본인이 수락하지 않은 일이라 근거에 포함되지 않아요.`);
   }
   const v = voteParticipation(targetUid, votes);
-  if (v.total > 0) notes.push(`투표 참여 ${v.count}/${v.total}`);
+  if (v.total > 0) notes.push(`투표 참여 ${v.count}/${v.total}회`);
   return notes;
 }
 
@@ -461,13 +461,13 @@ export function isTooCloseToDue(dueAt: Ms | null, now: Ms): boolean {
 export function proposalBlockMessage(code: ProposalBlock, availableAt: Ms | null): string {
   switch (code) {
     case "CASE_NO_EVIDENCE":
-      return "경고를 올릴 수 있는 기록이 없어요. 수락한 일이 기한을 하루 넘기거나 회의에 연속 2회 불참한 경우에만 올릴 수 있어요.";
+      return "수락한 일이 마감을 하루 넘기거나 회의에 연속 2회 불참한 기록이 있어야 경고를 올릴 수 있어요.";
     case "CASE_ACTIVE_EXISTS":
       return "이미 진행 중인 경고가 있어요.";
     case "CASE_COOLDOWN":
       return availableAt === null
         ? "아직 새 경고를 올릴 수 없어요."
-        : `아직 새 경고를 올릴 수 없어요. ${formatShortDateTime(availableAt)}부터 가능해요.`;
+        : `${formatShortDateTime(availableAt)}부터 새 경고를 올릴 수 있어요.`;
     case "CASE_TOO_LATE":
       return "발표 3일 전부터는 새 경고를 올릴 수 없어요.";
     case "CASE_CONFLICT":
@@ -483,8 +483,8 @@ export function proposalBlockMessage(code: ProposalBlock, availableAt: Ms | null
 
 /** 이해충돌 문구 (발의 · 재청 공통) */
 export function conflictMessage(until: Ms | null): string {
-  const when = until === null ? "14일 동안" : `${formatShortDateTime(until)}까지`;
-  return `근거가 된 일의 완료 취소(이의 올리기 · 동의 · 팀장 취소)에 참여해서 ${when} 이 경고를 올리거나 동의할 수 없어요. 다른 팀원은 할 수 있어요.`;
+  const when = until === null ? "14일 동안" : `${formatShortDateTime(until)}까지는`;
+  return `근거가 된 일의 완료 취소에 참여해서 ${when} 이 경고를 올리거나 동의할 수 없어요.`;
 }
 
 /** 사유 검사: 앞뒤 공백 제거 후 20~300자 */
@@ -548,7 +548,7 @@ export function makeKickVote(c: Case, memberUids: readonly Uid[], openedBy: Uid,
   const eligibleUids = caseMembers(c, memberUids).filter((u) => u !== c.targetUid);
   return {
     type: "kick",
-    title: `${c.targetNickname}님 추방 투표`,
+    title: `${c.targetNickname}님 내보내기 투표`,
     description: "",
     options: [
       { id: KICK_YES, label: "찬성", note: "", url: null, addedBy: openedBy },
@@ -800,16 +800,16 @@ export function caseTransition(c: Case, action: CaseAction, ctx: CaseContext): C
 /* ── 화면용 ────────────────────────────────────────────── */
 
 const STATUS_LABEL: Record<CaseStatus, string> = {
-  proposed: "재청 대기",
-  defense: "소명 기간",
+  proposed: "동의 기다리는 중",
+  defense: "해명 기간",
   review: "검토 기간",
-  voting: "추방 투표 중",
-  passed: "가결",
-  rejected: "부결",
-  resolved: "해소됨",
-  withdrawn: "철회됨",
-  lapsed: "소멸",
-  target_left: "대상자 탈퇴로 종료",
+  voting: "내보내기 투표 중",
+  passed: "내보내기 통과",
+  rejected: "통과 안 됨",
+  resolved: "풀림",
+  withdrawn: "거둠",
+  lapsed: "사라짐",
+  target_left: "대상자가 나가서 끝남",
 };
 
 export function caseStatusLabel(status: CaseStatus): string {

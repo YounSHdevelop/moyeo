@@ -1,9 +1,10 @@
-// 사건 화면 · 리포트에 보여 줄 문구 (4.4 화면 7 · 8). 순수 함수만 — React · Firebase import 금지.
+// 경고 화면 · 리포트에 보여 줄 문구 (4.4 화면 7 · 8). 순수 함수만 — React · Firebase import 금지.
 // 판정은 domain/case.ts가 하고, 여기서는 이미 정해진 상태를 사실 중심 문장으로 바꾸기만 한다(감정 낱말 없음).
 import { caseStatusLabel, currentDeadline, evidenceTaskIds } from "./case";
 import { formatMonthDay, formatShortDate, formatShortDateTime, formatTime, overdueDays } from "./date";
 import type { Case, CaseEvidence, Ms, Task, Uid, Vote } from "./types";
 import { participantCount } from "./vote";
+import { withJosa } from "./josa";
 
 type NameOf = (uid: Uid | null) => string;
 
@@ -12,7 +13,7 @@ export function shortDateTime(ms: Ms): string {
   return `${formatShortDate(ms)} ${formatTime(ms)}`;
 }
 
-/* ── 가로 6단계 (① 발의 ② 재청 ③ 소명 ④ 검토 ⑤ 추방 투표 ⑥ 결과) ── */
+/* ── 가로 6단계 (① 경고 올림 ② 다른 팀원 동의 ③ 해명 기간 ④ 검토 ⑤ 내보내기 투표 ⑥ 결과) ── */
 
 export type StepState = "done" | "current" | "upcoming" | "skipped";
 
@@ -20,7 +21,7 @@ export interface CaseStepItem {
   n: 1 | 2 | 3 | 4 | 5 | 6;
   label: string;
   state: StepState;
-  /** "11/25 10:12 민지" / "~11/28 (토) 23:59" / "" */
+  /** "11/25 (수) 10:12 민지" / "11/28 (토) 23:59까지" / "" */
   detail: string;
 }
 
@@ -46,24 +47,24 @@ export function caseSteps(c: Case, nameOf: NameOf): CaseStepItem[] {
     if (n < current) return "done";
     return n === current ? "current" : "upcoming";
   };
-  const dueText = (ms: Ms | null) => (ms === null ? "" : `~${formatShortDate(ms)} ${formatTime(ms)}`);
+  const dueText = (ms: Ms | null) => (ms === null ? "" : `${formatShortDate(ms)} ${formatTime(ms)}까지`);
   const second =
     c.seconderUid && c.defenseStartedAt !== null
       ? `${formatShortDateTime(c.defenseStartedAt)} ${nameOf(c.seconderUid)}`
       : c.status === "proposed"
-        ? `${dueText(c.secondDueAt)}까지`
-        : "재청 없음";
+        ? dueText(c.secondDueAt)
+        : "동의 없음";
   return [
-    { n: 1, label: "발의", state: state(1), detail: `${formatShortDateTime(c.proposedAt)} ${nameOf(c.proposerUid)}` },
-    { n: 2, label: "재청", state: state(2), detail: second },
-    { n: 3, label: "소명 기간", state: state(3), detail: c.defenseDueAt !== null ? dueText(c.defenseDueAt) : "72시간 이상" },
+    { n: 1, label: "경고 올림", state: state(1), detail: `${formatShortDateTime(c.proposedAt)} ${nameOf(c.proposerUid)}` },
+    { n: 2, label: "다른 팀원 동의", state: state(2), detail: second },
+    { n: 3, label: "해명 기간", state: state(3), detail: c.defenseDueAt !== null ? dueText(c.defenseDueAt) : "3일 이상" },
     { n: 4, label: "검토", state: state(4), detail: c.reviewDueAt !== null ? dueText(c.reviewDueAt) : "7일" },
-    { n: 5, label: "추방 투표", state: state(5), detail: "48시간" },
+    { n: 5, label: "내보내기 투표", state: state(5), detail: "48시간" },
     { n: 6, label: "결과", state: state(6), detail: ended ? caseStatusLabel(c.status) : "" },
   ];
 }
 
-/** 머리말 상태 배지: "소명 기간 · 2일 9시간 남음" / "부결" */
+/** 머리말 상태 배지: "해명 기간 · 2일 9시간 남음" / "통과 안 됨" */
 export function caseBadgeText(c: Case, now: Ms, formatRemaining: (until: Ms, now: Ms) => string): string {
   const due = currentDeadline(c);
   const label = caseStatusLabel(c.status);
@@ -98,10 +99,10 @@ export function taskEvidenceNow(e: CaseEvidence, task: Pick<Task, "status" | "du
   }
   if (task.archived) return { text: "보관됨 · 미완료", resolved: false };
   const late = overdueDays(task.dueAt ?? e.at, now);
-  return { text: late > 0 ? `미완료 · ${late}일 지남` : `미완료 · 기한 ${formatShortDate(task.dueAt ?? e.at)}`, resolved: false };
+  return { text: late > 0 ? `미완료 · ${late}일 지남` : `미완료 · 마감 ${formatShortDate(task.dueAt ?? e.at)}`, resolved: false };
 }
 
-/** 근거 과제를 모두 완료해 풀렸는가 (해소됨 문구용) */
+/** 근거 과제를 모두 완료해 풀렸는가 (풀림 문구용) */
 export function resolvedByTasks(c: Case, tasks: readonly Pick<Task, "id" | "status" | "completedAt">[]): Ms | null {
   const ids = evidenceTaskIds(c);
   if (ids.length === 0 || c.closedAt === null) return null;
@@ -114,31 +115,40 @@ export function resolvedByTasks(c: Case, tasks: readonly Pick<Task, "id" | "stat
   return last <= c.closedAt + 1000 ? last : null;
 }
 
-/* ── 끝난 사건의 결과 문구 ─────────────────────────────── */
+/* ── 끝난 경고의 결과 문구 ─────────────────────────────── */
 
-export function caseOutcomeText(c: Case, nameOf: NameOf, tasks: readonly Pick<Task, "id" | "status" | "completedAt">[]): string | null {
+/**
+ * 끝난 경고의 결과 문장. isTarget이면 대상자 본인이 보는 화면이라 1인칭("나에게")으로 쓴다.
+ */
+export function caseOutcomeText(
+  c: Case,
+  nameOf: NameOf,
+  tasks: readonly Pick<Task, "id" | "status" | "completedAt">[],
+  isTarget = false,
+): string | null {
   const target = nameOf(c.targetUid);
-  const until = c.cooldownUntil !== null ? ` · ${shortDateTime(c.cooldownUntil)}까지 ${target}님에게 새 경고를 올릴 수 없어요` : "";
+  const toWhom = isTarget ? "나에게" : `${target}님에게`;
+  const until = c.cooldownUntil !== null ? ` ${shortDateTime(c.cooldownUntil)}까지 ${toWhom} 새 경고를 올릴 수 없어요.` : "";
   const at = c.closedAt ?? c.proposedAt;
   switch (c.status) {
     case "resolved": {
       const done = resolvedByTasks(c, tasks);
       return done !== null
-        ? `경고가 풀렸어요 · ${shortDateTime(done)} 근거 과제 완료${until}`
-        : `검토 기간에 종결돼 경고가 풀렸어요 · ${shortDateTime(at)}${until}`;
+        ? `${shortDateTime(done)}에 근거가 된 할 일을 완료해 경고가 풀렸어요.${until}`
+        : `${shortDateTime(at)}에 검토 기간에서 경고를 끝냈어요.${until}`;
     }
     case "rejected":
-      return `부결됐어요${until}`;
+      return `내보내기 투표가 통과되지 않았어요.${until}`;
     case "passed":
-      return `가결됐어요 · ${target}님은 ${shortDateTime(at)}부터 이 팀 공간에서 제외됐어요. 기록은 리포트에 그대로 남아요.`;
+      return `내보내기 투표가 통과돼 ${isTarget ? "나는" : `${target}님은`} ${shortDateTime(at)}부터 이 팀 공간에서 빠졌어요. 기록은 리포트에 그대로 남아요.`;
     case "withdrawn":
-      return `${nameOf(c.proposerUid)}님이 경고를 철회했어요 · ${shortDateTime(at)}${until}`;
+      return `${shortDateTime(at)}에 ${nameOf(c.proposerUid)}님이 경고를 거뒀어요.${until}`;
     case "lapsed":
-      if (!c.seconderUid) return `48시간 안에 재청이 없어 경고가 사라졌어요 · ${shortDateTime(at)}${until}`;
-      if (c.voteId) return `투표권자가 3명 미만이 되어 투표가 무효가 됐고, 경고가 사라졌어요 · ${shortDateTime(at)}${until}`;
-      return `검토 기간 7일 안에 다음 단계로 가지 않아 경고가 사라졌어요 · ${shortDateTime(at)}${until}`;
+      if (!c.seconderUid) return `48시간 안에 동의한 팀원이 없어 ${shortDateTime(at)}에 경고가 사라졌어요.${until}`;
+      if (c.voteId) return `투표할 수 있는 사람이 3명 미만이 돼 투표가 무효가 됐고, ${shortDateTime(at)}에 경고가 사라졌어요.${until}`;
+      return `검토 기간 7일 안에 다음 단계로 가지 않아 ${shortDateTime(at)}에 경고가 사라졌어요.${until}`;
     case "target_left":
-      return `${target}님이 팀을 나가 경고가 종료됐어요 · ${shortDateTime(at)}`;
+      return `${isTarget ? "내가" : `${target}님이`} 팀을 나가 ${shortDateTime(at)}에 경고가 끝났어요.`;
     default:
       return null;
   }
@@ -158,7 +168,7 @@ function withCount(vote: Pick<Vote, "options" | "tally">, ids: readonly string[]
 }
 
 /**
- * 투표 결과 한 줄: "팀플 관리 서비스 4표" / "동점 → 결선 → 하은" / "추첨으로 결정 · 하은" / "무효(참여 2/5)" / "가결" / "부결".
+ * 투표 결과 한 줄: "팀플 관리 서비스 4표" / "동점이라 결선에서 하은으로 결정" / "추첨으로 결정 · 하은" / "무효 (2/5명 참여)" / "통과" / "통과 안 됨".
  * runoff = 이 투표가 동점으로 만든 결선 투표 (있으면)
  */
 export function voteResultText(vote: Vote, runoff?: Vote | null): string {
@@ -166,22 +176,22 @@ export function voteResultText(vote: Vote, runoff?: Vote | null): string {
   if (vote.status === "open") return "진행 중";
   const r = vote.result;
   if (!r) return "집계 중";
-  const participation = `참여 ${participantCount(vote)}/${vote.eligibleUids.length}`;
+  const participation = `${participantCount(vote)}/${vote.eligibleUids.length}명 참여`;
   switch (r.outcome) {
     case "passed":
-      return "가결";
+      return "통과";
     case "rejected":
-      return "부결";
+      return "통과 안 됨";
     case "void_quorum":
     case "void_empty":
-      return `무효(${participation})`;
+      return `무효 (${participation})`;
     case "draw":
       return `추첨으로 결정 · ${optionLabels(vote, r.winnerOptionIds)}`;
     case "tie_runoff": {
-      if (!runoff || runoff.status === "open") return "동점 → 결선 진행 중";
-      if (!runoff.result || runoff.status !== "closed") return "동점 → 결선 무효";
-      const prefix = runoff.result.outcome === "draw" ? "동점 → 결선 → 추첨 → " : "동점 → 결선 → ";
-      return `${prefix}${optionLabels(runoff, runoff.result.winnerOptionIds)}`;
+      if (!runoff || runoff.status === "open") return "동점이라 결선 진행 중";
+      if (!runoff.result || runoff.status !== "closed") return "동점이라 결선을 했지만 무효";
+      const winner = optionLabels(runoff, runoff.result.winnerOptionIds);
+      return runoff.result.outcome === "draw" ? `동점이라 결선 뒤 추첨으로 결정 · ${winner}` : `동점이라 결선에서 ${withJosa(winner, "으로/로")} 결정`;
     }
     case "decided":
       return withCount(vote, r.winnerOptionIds);

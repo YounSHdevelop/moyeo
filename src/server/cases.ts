@@ -102,9 +102,9 @@ export function voteToFirestore(v: Omit<Vote, "id">): Record<string, unknown> {
   return out;
 }
 
-/** 기록의 대상 이름: "도윤님에 대한 경고" (활동 기록 · 리포트에서 그대로 쓴다) */
+/** 기록의 대상 이름: "도윤님 경고" (활동 기록 · 리포트에서 그대로 쓴다) */
 export function caseLabel(c: Pick<Case, "targetNickname">): string {
-  return `${c.targetNickname}님에 대한 경고`;
+  return `${c.targetNickname}님 경고`;
 }
 
 /* ── 사건 하나를 판정하는 데 필요한 것 (트랜잭션 읽기) ───── */
@@ -417,7 +417,7 @@ async function runCaseAction(
     return { kind: "ok", ok: { case: r.case, ...extra } };
   });
   if (outcome.kind === "error") {
-    if (outcome.code === "VALIDATION_FAILED") throw validationError({ body: "소명은 1~1000자로 적어 주세요." });
+    if (outcome.code === "VALIDATION_FAILED") throw validationError({ body: "해명은 1~1000자로 적어 주세요." });
     throw apiError(outcome.code);
   }
   return outcome.ok;
@@ -571,7 +571,7 @@ export async function secondCase(uid: string, teamId: string, caseId: string, no
     return { type: "second", by: uid, evidence };
   });
   if (r.case.status !== "defense" || r.case.defenseDueAt === null) {
-    throw apiError("CASE_WRONG_STATE", "그 사이 근거가 사라져 경고가 소멸됐어요.");
+    throw apiError("CASE_WRONG_STATE", "그 사이 근거가 사라져 경고가 사라졌어요.");
   }
   return { status: "defense", defenseDueAt: r.case.defenseDueAt };
 }

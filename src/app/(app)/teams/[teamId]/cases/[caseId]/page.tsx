@@ -1,8 +1,8 @@
-// 경고 사건 (S13, 4.4 화면 8) — 서버는 틀만, 내용은 실시간 구독(CSR)
+// 경고 (S13, 4.4 화면 8) — 서버는 틀만, 내용은 실시간 구독(CSR)
 import type { Metadata } from "next";
 import { CaseRoute } from "@/components/case/CaseRoute";
 
-export const metadata: Metadata = { title: "경고 사건" };
+export const metadata: Metadata = { title: "경고" };
 
 export default function CasePage() {
   return <CaseRoute />;

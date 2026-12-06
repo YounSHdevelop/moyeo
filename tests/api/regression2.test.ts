@@ -191,7 +191,7 @@ describe.skipIf(!EMULATOR)("API 회귀 2: 2차 검수 높음 · 중간 · U1 · 
     setServerNow(now + 2 * DAY);
     const el = await elig(f, f.u.p);
     expect(el.data.evidence).toHaveLength(0);
-    expect(el.data.notes.some((n) => n.includes("다툼"))).toBe(true);
+    expect(el.data.notes.some((n) => n.includes("서로 달라서"))).toBe(true);
   });
 
   it("U4 남이 내 불참을 확인하면 내 알림함에 남는다", async () => {

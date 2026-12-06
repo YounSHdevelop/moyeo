@@ -69,12 +69,12 @@ describe("computeEvidence (4.4 도윤 사례)", () => {
   it("근거 2종류: 자료 조사 정리(수락 · 기한 지남) + 회의 연속 불참(2 · 3 · 4차)", () => {
     const ev = evidenceAt(NOW);
     const groups = groupEvidence(ev);
-    expect(groups.map((g) => g.title)).toEqual(["수락한 할 일 기한 지남", "회의 연속 불참"]);
+    expect(groups.map((g) => g.title)).toEqual(["수락한 할 일 마감 지남", "회의 연속 불참"]);
     expect(groups[0].items.map((e) => e.refId)).toEqual(["k6"]);
     expect(groups[0].items[0]).toMatchObject({
       key: "task:k6",
       label: "자료 조사 정리",
-      detail: "11/17 수락 · 기한 11/23 (월) · 미완료",
+      detail: "11/17 (화) 수락 · 마감 11/23 (월) · 미완료",
     });
     expect(groups[1].items.map((e) => e.refId)).toEqual(["m2", "m3", "m4"]);
   });
@@ -148,8 +148,8 @@ describe("computeEvidence (4.4 도윤 사례)", () => {
 
   it("참고 기록: 수락 대기 6일째 · 투표 참여 1/5", () => {
     expect(referenceNotes(U.doyun, tasks, votes, NOW)).toEqual([
-      "발표 대본 초안 · 11/20 배정 · 수락 대기 6일째 — 본인이 수락하지 않은 일이라 근거에 포함되지 않아요.",
-      "투표 참여 1/5",
+      "발표 대본 초안 · 11/20 (금) 배정 · 수락 대기 6일째. 본인이 수락하지 않은 일이라 근거에 포함되지 않아요.",
+      "투표 참여 1/5회",
     ]);
   });
 });
@@ -196,7 +196,7 @@ describe("발의 가능 여부 checkProposal", () => {
   it("근거 없음", () => {
     expect(checkProposal({ ...base, evidence: [] }).reasonCode).toBe("CASE_NO_EVIDENCE");
     expect(proposalBlockMessage("CASE_NO_EVIDENCE", null)).toContain("연속 2회 불참");
-    expect(proposalBlockMessage("CASE_COOLDOWN", kstMs(2026, 12, 8, 9, 0))).toContain("12/8 09:00");
+    expect(proposalBlockMessage("CASE_COOLDOWN", kstMs(2026, 12, 8, 9, 0))).toBe("12/8 (화) 09:00부터 새 경고를 올릴 수 있어요.");
   });
 
   it("사유 20~300자", () => {
@@ -359,7 +359,7 @@ describe("caseTransition — 추방 투표", () => {
   it("부결 → 12/8 (화) 09:00까지 새 경고 불가", () => {
     const r = caseTransition(voting(), { type: "tick" }, ctx({ now: CLOSE + 1000, vote: { outcome: "rejected", closedAt: CLOSE } }));
     expect(r.ok && r.case.status).toBe("rejected");
-    expect(r.ok && formatShortDateTime(r.case.cooldownUntil as number)).toBe("12/8 09:00");
+    expect(r.ok && formatShortDateTime(r.case.cooldownUntil as number)).toBe("12/8 (화) 09:00");
   });
 
   it("투표 무효(투표권자 3명 미만) → 소멸", () => {
@@ -444,7 +444,7 @@ describe("caseTransition — 상태 × 행동 표", () => {
 describe("화면용", () => {
   it("상태 배지 · 단계 · 남은 기한", () => {
     const c = defenseCase();
-    expect(caseStatusLabel(c.status)).toBe("소명 기간");
+    expect(caseStatusLabel(c.status)).toBe("해명 기간");
     expect(caseStep(c.status)).toBe(3);
     expect(formatRemaining(currentDeadline(c) as number, NOW)).toBe("2일 9시간 남음");
     expect(caseStep("passed")).toBe(6);

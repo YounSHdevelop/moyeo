@@ -1,4 +1,4 @@
-/* 경고 사건 (4.4 화면 8): 주황 톤(#FFF7ED 바탕 · #9A3412 글자), 빨강 없음, 그림자 없이 테두리만 */
+/* 경고 (4.4 화면 8): 주황 톤(#FFF7ED 바탕 · #9A3412 글자), 빨강 없음, 그림자 없이 테두리만 */
 
 .limitNotice {
   display: flex;
@@ -13,54 +13,15 @@
   margin-top: 2px;
 }
 
-/* ── 머리말 ─────────────────────────── */
-.head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  margin-bottom: var(--space-4);
-}
-.headActive {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-}
-.headActive .title {
-  color: var(--color-warning-text);
-}
-.headEnded {
-  background: var(--color-surface);
-}
-.headTitles {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.eyebrow {
-  font: var(--text-small);
-  color: var(--color-text-secondary);
-}
-.headActive .eyebrow {
-  color: var(--color-warning-text);
-}
-.title {
-  font: var(--text-h1);
+/* ── 머리말 (PageHeader 위 돌아가기 링크 · 상태 배지) ─── */
+.backLink {
+  margin-left: calc(-1 * var(--space-2));
+  margin-bottom: var(--space-2);
 }
 .headBadges {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-.bigBadge {
-  min-height: 28px;
-  padding: 0 var(--space-3);
-  font: var(--text-body-strong);
-  font-size: 14px;
 }
 .syncing {
   font: var(--text-caption);
@@ -275,10 +236,25 @@
   color: var(--color-text-secondary);
 }
 .notesTitle {
-  font: var(--text-h3);
-  font-size: 15px;
+  font: var(--text-body-strong);
+  font-size: 14px;
   color: var(--color-text);
   margin-bottom: var(--space-2);
+}
+summary.notesTitle {
+  cursor: pointer;
+  min-height: var(--hit-min);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: 0;
+}
+details.notes {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+details.notes[open] ul {
+  padding-bottom: var(--space-3);
 }
 .notesSub {
   font: var(--text-caption);
@@ -396,20 +372,12 @@
   background: var(--color-surface);
   border: var(--border-1);
   border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-2) var(--space-5);
   font: var(--text-small);
   color: var(--color-text-secondary);
 }
-.rules summary {
-  cursor: pointer;
-  min-height: var(--hit-min);
-  display: flex;
-  align-items: center;
-  font-weight: 500;
-  color: var(--color-text);
-}
 .rules ul {
-  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  padding: var(--space-1) 0 var(--space-2) var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -497,9 +465,12 @@
   .layout {
     display: block;
   }
+  .backLink,
+  .rules {
+    display: none !important;
+  }
   .section,
-  .stepperWrap,
-  .head {
+  .stepperWrap {
     break-inside: avoid;
   }
 }

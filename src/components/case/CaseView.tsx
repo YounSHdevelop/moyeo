@@ -1,19 +1,20 @@
 "use client";
 
-// 경고 사건 상세 (4.4 화면 8, S13). 보는 사람(발의자 · 재청자 · 일반 팀원 · 대상자)에 따라 버튼이 다르다.
+// 경고 상세 (4.4 화면 8, S13). 보는 사람(올린 사람 · 동의한 사람 · 일반 팀원 · 대상자)에 따라 버튼이 다르다.
 // 전체 톤은 주황(빨강 없음), 사실 중심 낱말만. 상태 판정은 서버가 하고 화면은 같은 규칙(domain/case)으로 미리 보여 준다.
-import { CircleAlert, FileText, Info, RotateCw, ShieldAlert, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowLeft, CircleAlert, FileText, Info, RotateCw, ShieldAlert, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
+import { MoreRules } from "@/components/ui/MoreRules";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
-import { PageBody } from "@/components/layout/PageHeader";
+import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import {
   DEFENSE_MAX,
@@ -26,6 +27,7 @@ import {
 } from "@/domain/case";
 import { caseBadgeText, caseOutcomeText, shortDateTime } from "@/domain/caseView";
 import { formatDateTime, formatRemaining } from "@/domain/date";
+import { quoted, withJosa } from "@/domain/josa";
 import type { Case, Meeting, Task, Vote } from "@/domain/types";
 import { KICK_MIN_TEAM_SIZE, KICK_NO, KICK_YES, participantCount } from "@/domain/vote";
 import { useAuth } from "@/hooks/useAuth";
@@ -74,7 +76,7 @@ export function CaseView({ caseId }: { caseId: string }) {
     [memberById, raw],
   );
 
-  // 시간 경과를 반영한 "지금의" 사건 (서버 동기화 전에도 화면이 기한을 넘기지 않게)
+  // 시간 경과를 반영한 "지금의" 경고 (서버 동기화 전에도 화면이 기한을 넘기지 않게)
   const view = useMemo(() => {
     if (!raw) return null;
     const r = caseTransition(raw, { type: "tick" }, { now, memberUids: team.memberUids, tasks: records.tasks, vote: voteOutcome(vote, now) });
@@ -107,11 +109,11 @@ export function CaseView({ caseId }: { caseId: string }) {
   if (caseState.status === "error" || records.status === "error") {
     return (
       <PageBody>
-        <TeamPageTitle page="경고 사건" />
+        <TeamPageTitle page="경고" />
         <Card>
           <EmptyState
             icon={<CircleAlert size={20} strokeWidth={1.75} />}
-            title="사건 기록을 불러오지 못했어요"
+            title="경고 기록을 불러오지 못했어요"
             action={
               <Button
                 variant="secondary"
@@ -134,14 +136,14 @@ export function CaseView({ caseId }: { caseId: string }) {
   if (!raw || !view) {
     return (
       <PageBody>
-        <TeamPageTitle page="경고 사건" />
+        <TeamPageTitle page="경고" />
         <Card>
           <EmptyState
-            title="찾을 수 없는 사건이에요"
+            title="찾을 수 없는 경고예요"
             description="주소를 다시 확인해 주세요."
             action={
               <ButtonLink href={`/teams/${teamId}/report`} variant="secondary" size="sm">
-                처리 내역 보기
+                기여도 리포트 보기
               </ButtonLink>
             }
           />
@@ -200,7 +202,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
   const active = isCaseActive(c.status);
   const actions = caseViewerActions(c, uid ?? "", { now, memberUids: team.memberUids, tasks, vote: voteOutcome(vote, now) });
   const notes = useMemo(() => referenceNotes(c.targetUid, tasks, votes, now, meetings), [c.targetUid, tasks, votes, now, meetings]);
-  const outcome = caseOutcomeText(c, nameOf, tasks);
+  const outcome = caseOutcomeText(c, nameOf, tasks, isTarget);
   const firstTask = evidenceTaskIds(c)[0];
   const firstTaskLabel = c.evidence.find((e) => e.refId === firstTask)?.label;
 
@@ -223,34 +225,38 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
     }
   }
 
-  const confirmCopy: Record<ConfirmKind, { title: string; body: string; ok: string; action: () => Promise<unknown>; done: string }> = {
+  const confirmCopy: Record<ConfirmKind, { title: string; body: string; rules: string[]; ok: string; action: () => Promise<unknown>; done: string }> = {
     second: {
-      title: `${target}님에 대한 경고에 동의할까요?`,
-      body: "동의하면 소명 기간이 시작되고, 근거가 지금 기록 기준으로 고정돼요. 동의한 사실과 이름은 기록과 리포트에 남아요.",
+      title: `${target}님 경고에 동의할까요?`,
+      body: "동의하면 해명 기간이 시작돼요.",
+      rules: ["근거가 지금 기록으로 고정돼요.", "동의한 사실과 이름은 기록과 기여도 리포트에 남아요."],
       ok: "동의하기",
       action: () => secondCase(teamId, c.id),
-      done: "동의했어요. 소명 기간이 시작됐어요.",
+      done: "동의했어요. 해명 기간이 시작됐어요.",
     },
     withdraw: {
-      title: "경고를 철회할까요?",
-      body: `철회하면 7일 동안 ${target}님에게 새 경고를 올릴 수 없고, 이번 근거는 다시 쓸 수 없어요.`,
-      ok: "철회하기",
+      title: "경고를 거둘까요?",
+      body: `거두면 7일 동안 ${target}님에게 새 경고를 올릴 수 없어요.`,
+      rules: ["이번 근거는 다시 쓸 수 없어요."],
+      ok: "거두기",
       action: () => withdrawCase(teamId, c.id),
-      done: "경고를 철회했어요.",
+      done: "경고를 거뒀어요.",
     },
     close: {
-      title: "경고를 종결할까요?",
-      body: `종결하면 "해소됨"으로 기록되고, 7일 동안 ${target}님에게 새 경고를 올릴 수 없어요.`,
-      ok: "종결하기",
+      title: "경고를 끝낼까요?",
+      body: "끝내면 경고가 풀린 것으로 기록돼요.",
+      rules: [`7일 동안 ${target}님에게 새 경고를 올릴 수 없어요.`, "이번 근거는 다시 쓸 수 없어요."],
+      ok: "끝내기",
       action: () => closeCase(teamId, c.id),
-      done: "경고를 종결했어요.",
+      done: "경고를 끝냈어요.",
     },
     vote: {
-      title: "추방 투표를 열까요?",
-      body: `${target}님을 뺀 ${team.memberUids.filter((u) => u !== c.targetUid).length}명이 48시간 동안 익명으로 투표해요. 모두 참여해 모두 찬성해야 통과돼요. 투표가 열리면 철회할 수 없어요.`,
+      title: "내보내기 투표를 열까요?",
+      body: `${target}님을 뺀 ${team.memberUids.filter((u) => u !== c.targetUid).length}명이 모두 찬성해야 통과돼요.`,
+      rules: ["48시간 동안 이름 비공개로 투표해요.", "한 명이라도 반대하거나 투표하지 않으면 통과되지 않아요.", "투표가 열리면 경고를 거둘 수 없어요."],
       ok: "투표 열기",
       action: () => openKickVote(teamId, c.id),
-      done: "추방 투표를 열었어요.",
+      done: "내보내기 투표를 열었어요.",
     },
   };
   const dialog = confirm ? confirmCopy[confirm] : null;
@@ -258,24 +264,25 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
 
   return (
     <PageBody>
-      <TeamPageTitle page={`${c.targetNickname}님에 대한 경고`} />
+      <TeamPageTitle page={isTarget ? "내 경고" : `${c.targetNickname}님 경고`} />
+      <ButtonLink href={`/teams/${teamId}/report`} variant="ghost" size="sm" className={styles.backLink} icon={<ArrowLeft {...ICON} aria-hidden="true" />}>
+        기여도 리포트로 돌아가기
+      </ButtonLink>
+      <PageHeader
+        eyebrow={team.name}
+        title={isTarget ? "내 경고" : `${target}님 경고`}
+        description={`${formatDateTime(c.proposedAt)} · ${nameOf(c.proposerUid)}님이 올림`}
+        actions={
+          <div className={styles.headBadges} aria-live="polite">
+            {syncing ? <span className={styles.syncing}>최신 상태 확인 중</span> : null}
+            <StatusBadge kind={active ? "case" : "closed"}>{caseBadgeText(c, now, formatRemaining)}</StatusBadge>
+          </div>
+        }
+      />
       <p className={styles.limitNotice}>
         <Info size={16} strokeWidth={1.75} aria-hidden="true" />
         {CASE_LIMIT_NOTICE}
       </p>
-
-      <header className={[styles.head, active ? styles.headActive : styles.headEnded].join(" ")}>
-        <div className={styles.headTitles}>
-          <p className={styles.eyebrow}>경고 사건 · {formatDateTime(c.proposedAt)} 발의</p>
-          <h1 className={styles.title}>{isTarget ? (active ? "나에 대한 경고가 진행 중이에요" : "나에 대한 경고") : `${target}님에 대한 경고`}</h1>
-        </div>
-        <div className={styles.headBadges} aria-live="polite">
-          <StatusBadge kind={active ? "case" : "closed"} className={styles.bigBadge}>
-            {caseBadgeText(c, now, formatRemaining)}
-          </StatusBadge>
-          {syncing ? <span className={styles.syncing}>최신 상태 확인 중</span> : null}
-        </div>
-      </header>
 
       <CaseStepper c={c} nameOf={nameOf} />
 
@@ -284,7 +291,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
           <CircleAlert size={18} strokeWidth={1.75} aria-hidden="true" />
           <span>{STALE_MESSAGE}</span>
           <Button size="sm" variant="secondary" icon={<RotateCw {...ICON} aria-hidden="true" />} onClick={() => void onSync().then(() => setStale(false))}>
-            새로고침
+            다시 불러오기
           </Button>
         </div>
       ) : null}
@@ -307,20 +314,21 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
 
           <section className={styles.section} aria-labelledby="case-defense">
             <h2 id="case-defense" className={styles.sectionTitle}>
-              소명 <span className={styles.sectionMeta}>대상자만 작성</span>
+              {isTarget ? (actions.canWriteDefense ? "내 입장 쓰기" : "내 해명") : `${target}님 해명`}
+              {!isTarget ? <span className={styles.sectionMeta}>대상자만 쓸 수 있어요</span> : null}
             </h2>
             {actions.canWriteDefense ? (
               <DefenseForm
                 c={c}
                 online={online}
                 pending={pending === "defense"}
-                onSave={(body) => run("defense", () => saveDefense(teamId, c.id, body), "소명을 저장했어요.")}
+                onSave={(body) => run("defense", () => saveDefense(teamId, c.id, body), "해명을 저장했어요.")}
               />
             ) : (
               <>
-                <DefenseText c={c} nameOf={nameOf} />
+                <DefenseText c={c} nameOf={nameOf} isTarget={isTarget} />
                 {c.status === "defense" && c.defenseDueAt !== null && !c.defense ? (
-                  <p className={styles.meta}>기한: {formatDateTime(c.defenseDueAt)}</p>
+                  <p className={styles.meta}>{formatDateTime(c.defenseDueAt)}까지 쓸 수 있어요.</p>
                 ) : null}
               </>
             )}
@@ -331,7 +339,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
           <Card aria-labelledby="case-next">
             <CardHeader id="case-next" level="h2" title="앞으로 어떻게 되나요" />
             <ul className={styles.nextList}>
-              {nextSteps(c, target, nameOf, team.memberUids.length, firstTaskLabel, deadline).map((line) => (
+              {nextSteps(c, target, nameOf, team.memberUids.length, firstTaskLabel, deadline, isTarget).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
@@ -347,21 +355,19 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
                       {firstTaskLabel ?? "근거가 된 일"} 열기
                     </ButtonLink>
                   ) : null}
-                  <p className={styles.help}>
-                    {firstTask ? "근거가 된 일을 결과물 링크와 함께 끝내면 경고가 풀려요." : "근거가 회의 불참이라 자동으로 풀리지 않아요. 소명으로 사정을 남겨 주세요."}
-                  </p>
+                  {!firstTask ? <p className={styles.help}>근거가 회의 불참이라 저절로 풀리지는 않아요. 해명 칸에 사정을 남겨 주세요.</p> : null}
                 </>
               ) : null}
 
               {actions.canSecond ? (
                 <Button fullWidth disabled={!online} loading={pending === "second"} onClick={() => setConfirm("second")}>
-                  동의(재청)하기
+                  경고에 동의하기
                 </Button>
               ) : null}
               {actions.secondBlockedReason ? (
                 <>
                   <Button fullWidth disabled aria-describedby="second-off-reason">
-                    동의(재청)하기
+                    경고에 동의하기
                   </Button>
                   <p id="second-off-reason" className={styles.offReason}>
                     {actions.secondBlockedReason}
@@ -370,7 +376,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
               ) : null}
               {actions.canClose ? (
                 <Button variant="secondary" fullWidth disabled={!online} loading={pending === "close"} onClick={() => setConfirm("close")}>
-                  종결하기
+                  경고 끝내기
                 </Button>
               ) : null}
               {actions.isDriver && (c.status === "defense" || c.status === "review") ? (
@@ -382,14 +388,14 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
                     aria-describedby={!actions.canOpenVote ? "vote-off-reason" : undefined}
                     onClick={() => setConfirm("vote")}
                   >
-                    투표 열기
+                    내보내기 투표 열기
                   </Button>
                   {!actions.canOpenVote ? (
                     <p id="vote-off-reason" className={styles.offReason}>
                       {actions.openVoteAvailableAt !== null
-                        ? `${shortDateTime(actions.openVoteAvailableAt)}부터 가능`
+                        ? `${shortDateTime(actions.openVoteAvailableAt)}부터 열 수 있어요.`
                         : team.memberUids.length < KICK_MIN_TEAM_SIZE
-                          ? "추방 투표는 팀원이 4명 이상일 때만 열 수 있어요. 경고 · 소명 기록은 리포트에 실려요."
+                          ? "내보내기 투표는 팀원이 4명 이상일 때만 열 수 있어요."
                           : "지금은 열 수 없어요."}
                     </p>
                   ) : null}
@@ -397,17 +403,17 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
               ) : null}
               {actions.canWithdraw ? (
                 <Button variant="secondary" fullWidth disabled={!online} loading={pending === "withdraw"} onClick={() => setConfirm("withdraw")}>
-                  경고 철회
+                  경고 거두기
                 </Button>
               ) : null}
 
               {active && !isTarget && !actions.isDriver && !actions.canSecond && !actions.secondBlockedReason ? (
                 <p className={styles.help}>
-                  {c.status === "voting" ? "투표는 위의 추방 투표 칸에서 할 수 있어요." : "발의자와 재청자만 다음 단계를 진행할 수 있어요."}
+                  {c.status === "voting" ? "투표는 왼쪽 내보내기 투표 칸에서 할 수 있어요." : "경고를 올린 사람과 동의한 사람만 다음 단계로 넘길 수 있어요."}
                 </p>
               ) : null}
               {active && c.status === "proposed" && isTarget ? <p className={styles.help}>다른 팀원 1명이 동의해야 경고가 시작돼요.</p> : null}
-              {!active ? <p className={styles.help}>끝난 사건이에요. 기록은 리포트의 처리 내역에 남아요.</p> : null}
+              {!active ? <p className={styles.help}>끝난 경고예요. 기록은 기여도 리포트의 처리 내역에 남아요.</p> : null}
               {!online && active ? (
                 <p className={styles.offReason} role="status">
                   인터넷 연결이 끊겼어요. 연결되면 다시 시도해 주세요.
@@ -415,23 +421,24 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
               ) : null}
 
               <Link href={`/teams/${teamId}/report`} className={styles.reportLink}>
-                리포트의 처리 내역 보기
+                기여도 리포트의 처리 내역 보기
               </Link>
             </div>
           </Card>
 
-          <details className={styles.rules}>
-            <summary>절차 규칙 전체 보기</summary>
-            <ul>
-              <li>근거는 기록에서 자동으로 계산돼요: 수락한 일이 마감 뒤 24시간 넘게 미완료, 또는 잠긴 회의 기록 기준 연속 2회 불참.</li>
-              <li>다른 팀원 1명이 48시간 안에 동의해야 시작돼요. 없으면 사라져요.</li>
-              <li>소명 기간은 재청 뒤 72시간 이상(그날 23:59까지)이에요.</li>
-              <li>소명 기간이 끝나면 7일 안에 발의자 · 재청자가 종결하거나 추방 투표를 열어요.</li>
-              <li>추방 투표는 팀원 4명 이상일 때만, 대상자를 뺀 전원이 참여해 전원 찬성해야 통과돼요.</li>
-              <li>부결 · 철회 · 해소 · 소멸 뒤 7일간 같은 사람에게 새 경고를 올릴 수 없고, 같은 근거는 다시 쓸 수 없어요.</li>
-              <li>발표일 3일 전부터는 새 경고를 올릴 수 없어요. 모든 단계는 지울 수 없는 기록으로 남아요.</li>
-            </ul>
-          </details>
+          <div className={styles.rules}>
+            <MoreRules summary="경고 절차 자세한 규칙">
+              <ul>
+                <li>근거는 기록에서 자동으로 붙어요. 수락한 일이 마감 뒤 하루 넘게 미완료이거나, 잠긴 회의 기록에서 연속 2회 불참한 경우예요.</li>
+                <li>다른 팀원 동의: 다른 팀원 1명이 48시간 안에 동의해야 경고가 시작돼요. 동의가 없으면 사라져요.</li>
+                <li>해명 기간: 동의 뒤 3일 이상(마지막 날 23:59까지) 대상자가 자기 입장을 쓸 수 있어요.</li>
+                <li>검토: 해명 기간이 끝나면 7일 안에 올린 사람과 동의한 사람이 경고를 끝내거나 내보내기 투표를 열어요.</li>
+                <li>내보내기 투표: 팀원이 4명 이상일 때만 열 수 있고, 대상자를 뺀 모두가 찬성해야 통과돼요.</li>
+                <li>경고가 끝나면 7일 동안 같은 사람에게 새 경고를 올릴 수 없고, 같은 근거는 다시 쓸 수 없어요.</li>
+                <li>발표일 3일 전부터는 새 경고를 올릴 수 없어요. 모든 단계는 지울 수 없는 기록으로 남아요.</li>
+              </ul>
+            </MoreRules>
+          </div>
         </aside>
       </div>
 
@@ -452,50 +459,75 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
             </>
           ) : null
         }
-      />
+      >
+        {dialog && dialog.rules.length ? (
+          <MoreRules>
+            {dialog.rules.map((r) => (
+              <p key={r}>{r}</p>
+            ))}
+          </MoreRules>
+        ) : null}
+      </Dialog>
     </PageBody>
   );
 }
 
-/** "앞으로 어떻게 되나요" (단계별) */
-function nextSteps(c: Case, target: string, nameOf: NameOf, teamSize: number, taskLabel: string | undefined, deadline: number | null): string[] {
-  const drivers = [nameOf(c.proposerUid), c.seconderUid ? nameOf(c.seconderUid) : null].filter(Boolean).join(" · ");
+/** "앞으로 어떻게 되나요" (단계별). 대상자 본인에게는 1인칭으로 쓴다 */
+function nextSteps(
+  c: Case,
+  target: string,
+  nameOf: NameOf,
+  teamSize: number,
+  taskLabel: string | undefined,
+  deadline: number | null,
+  isTarget: boolean,
+): string[] {
+  const drivers = c.seconderUid ? `${nameOf(c.proposerUid)}님과 ${nameOf(c.seconderUid)}` : nameOf(c.proposerUid);
   const voters = teamSize - 1;
+  const me = isTarget ? "나" : `${target}님`;
   const voteRule =
     teamSize >= KICK_MIN_TEAM_SIZE
-      ? `투표는 ${target}님을 뺀 ${voters}명이 모두 참여해 모두 찬성해야 통과돼요. 익명이고 48시간 동안 열려요.`
-      : "팀원이 4명 미만이라 추방 투표는 열 수 없어요. 경고 · 소명 기록은 리포트로 교수님께 알릴 수 있어요.";
-  const resolveLine = taskLabel ? `${target}님이 '${taskLabel}'를 결과물 링크와 함께 완료하면 경고가 자동으로 풀려요.` : null;
-  const cooldown = "부결되면 7일간 같은 사람에게 다시 경고할 수 없어요.";
+      ? `투표는 ${withJosa(me, "을/를")} 뺀 ${voters}명이 모두 참여해 모두 찬성해야 통과돼요. 이름 비공개로 48시간 동안 열려요.`
+      : "팀원이 4명 미만이라 내보내기 투표는 열 수 없어요. 경고와 해명 기록은 기여도 리포트에 남아요.";
+  const resolveLine = taskLabel
+    ? isTarget
+      ? `내가 ${quoted(taskLabel, "을/를")} 결과물 링크와 함께 완료하면 경고가 풀려요.`
+      : `${target}님이 ${quoted(taskLabel, "을/를")} 결과물 링크와 함께 완료하면 경고가 풀려요.`
+    : null;
+  const cooldown = "통과되지 않으면 7일 동안 같은 사람에게 다시 경고할 수 없어요.";
   switch (c.status) {
     case "proposed":
       return [
-        `발의자 · 대상자가 아닌 팀원 1명이 ${deadline ? shortDateTime(deadline) : "48시간 안"}까지 동의(재청)해야 경고가 시작돼요. 없으면 자동으로 사라져요.`,
-        "동의가 있으면 72시간 이상의 소명 기간이 시작돼요.",
-        `${nameOf(c.proposerUid)}님은 투표가 열리기 전 언제든 철회할 수 있어요.`,
+        `올린 사람과 대상자가 아닌 팀원 1명이 ${deadline ? shortDateTime(deadline) : "48시간 안"}까지 동의해야 경고가 시작돼요. 동의가 없으면 사라져요.`,
+        "동의가 있으면 3일 이상의 해명 기간이 시작돼요.",
+        `${nameOf(c.proposerUid)}님은 투표가 열리기 전까지 언제든 경고를 거둘 수 있어요.`,
       ];
     case "defense":
-      return [resolveLine, `기한이 지나면 ${drivers}님이 7일 안에 종결하거나 추방 투표를 열 수 있어요.`, voteRule, cooldown].filter((x): x is string => Boolean(x));
+      return [resolveLine, `해명 기간이 끝나면 ${drivers}님이 7일 안에 경고를 끝내거나 내보내기 투표를 열 수 있어요.`, voteRule, cooldown].filter(
+        (x): x is string => Boolean(x),
+      );
     case "review":
       return [
         resolveLine,
-        `${deadline ? shortDateTime(deadline) : "7일 안"}까지 ${drivers}님이 종결하거나 추방 투표를 열 수 있어요. 열지 않으면 경고는 사라져요.`,
+        `${deadline ? shortDateTime(deadline) : "7일 안"}까지 ${drivers}님이 경고를 끝내거나 내보내기 투표를 열 수 있어요. 열지 않으면 경고는 사라져요.`,
         voteRule,
         cooldown,
       ].filter((x): x is string => Boolean(x));
     case "voting":
       return [
         voteRule,
-        "반대나 미투표가 한 표라도 있으면 부결돼요.",
-        "결과는 마감 뒤에 가결 · 부결로만 공개되고 득표수는 공개되지 않아요.",
-        `가결되면 ${target}님은 팀 공간에서 제외되고, 맡던 미완료 일은 "담당자 없음"이 돼요. 기록은 지워지지 않아요.`,
+        "반대하거나 투표하지 않은 사람이 한 명이라도 있으면 통과되지 않아요.",
+        "결과는 마감 뒤에 통과 여부만 공개되고, 누가 어떻게 골랐는지는 공개되지 않아요.",
+        isTarget
+          ? "통과되면 나는 팀 공간에서 빠지고, 맡던 미완료 일은 담당자 없음이 돼요. 기록은 지워지지 않아요."
+          : `통과되면 ${target}님은 팀 공간에서 빠지고, 맡던 미완료 일은 담당자 없음이 돼요. 기록은 지워지지 않아요.`,
       ];
     default:
-      return ["모든 단계는 지울 수 없는 기록으로 남고, 리포트의 처리 내역에 실려요.", "서비스는 판정하지 않고 절차만 지켜요."];
+      return ["모든 단계는 지울 수 없는 기록으로 남고, 기여도 리포트의 처리 내역에 실려요.", "모여는 누가 옳은지 정하지 않아요."];
   }
 }
 
-/** 소명 입력 (대상자 · 소명 기간) */
+/** 해명 입력 (대상자 · 해명 기간) */
 function DefenseForm({ c, online, pending, onSave }: { c: Case; online: boolean; pending: boolean; onSave: (body: string) => Promise<boolean> }) {
   const [body, setBody] = useState(c.defense?.body ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -503,8 +535,8 @@ function DefenseForm({ c, online, pending, onSave }: { c: Case; online: boolean;
   const changed = body.trim() !== (c.defense?.body ?? "");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (length < 1) return setError("소명을 입력해 주세요.");
-    if (length > DEFENSE_MAX) return setError(`소명은 ${DEFENSE_MAX}자까지 쓸 수 있어요.`);
+    if (length < 1) return setError("내 입장을 적어 주세요.");
+    if (length > DEFENSE_MAX) return setError(`${DEFENSE_MAX}자까지 쓸 수 있어요.`);
     setError(null);
     try {
       await onSave(body.trim());
@@ -516,9 +548,9 @@ function DefenseForm({ c, online, pending, onSave }: { c: Case; online: boolean;
     <form className={styles.defenseForm} onSubmit={submit} noValidate>
       <TextField
         multiline
-        label="소명"
-        help={`사정이나 계획을 적어 주세요. 기한(${c.defenseDueAt !== null ? formatDateTime(c.defenseDueAt) : ""}) 전까지 고칠 수 있어요.`}
-        placeholder="예: 알바 일정이 겹쳐 연락이 늦었습니다. 자료 조사는 11/27 (금)까지 올리겠습니다."
+        label={<span className="sr-only">내 입장</span>}
+        help={c.defenseDueAt !== null ? `사정이나 계획을 적어 주세요. ${formatDateTime(c.defenseDueAt)}까지 고칠 수 있어요.` : "사정이나 계획을 적어 주세요."}
+        placeholder="예: 알바 일정이 겹쳐 연락이 늦었어요. 자료 조사는 11/27 (금)까지 올릴게요."
         value={body}
         onChange={(e) => setBody(e.target.value)}
         maxLength={DEFENSE_MAX}
@@ -527,16 +559,16 @@ function DefenseForm({ c, online, pending, onSave }: { c: Case; online: boolean;
         error={error}
       />
       <div className={styles.formRow}>
-        {c.defense ? <span className={styles.meta}>{shortDateTime(c.defense.updatedAt)}에 저장한 소명이 있어요</span> : <span />}
+        {c.defense ? <span className={styles.meta}>{shortDateTime(c.defense.updatedAt)}에 저장했어요</span> : <span />}
         <Button type="submit" loading={pending} disabled={!online || !changed}>
-          소명 저장
+          저장
         </Button>
       </div>
     </form>
   );
 }
 
-/** 추방 투표 칸: 진행 중이면 찬성 / 반대, 마감 뒤 확정 전이면 "집계 중" (투표하기 #15 · 마감 #17은 투표 API) */
+/** 내보내기 투표 칸: 진행 중이면 찬성 / 반대, 마감 뒤 확정 전이면 "집계 중" (투표하기 #15 · 마감 #17은 투표 API) */
 function KickVotePanel({
   c,
   vote,
@@ -572,7 +604,7 @@ function KickVotePanel({
 
   if (!vote) {
     return (
-      <section className={styles.votePanel} aria-label="추방 투표">
+      <section className={styles.votePanel} aria-label="내보내기 투표">
         <Skeleton count={2} />
       </section>
     );
@@ -598,20 +630,19 @@ function KickVotePanel({
     return (
       <section className={styles.votePanel} aria-labelledby="kick-vote">
         <h2 id="kick-vote" className={styles.sectionTitle}>
-          추방 투표 · 마감
+          내보내기 투표 결과
         </h2>
-        <p>
+        <p className="tabular">
           {shortDateTime(vote.createdAt)}에 열림 · {shortDateTime(vote.closesAt)} 마감 · {count}/{vote.eligibleUids.length}명 참여
         </p>
         <p className={styles.voteResult}>
-          결과:{" "}
           {vote.status === "cancelled"
-            ? "투표 취소"
+            ? "투표가 취소됐어요."
             : vote.result?.outcome === "passed"
-              ? "가결"
+              ? "통과됐어요."
               : vote.result?.outcome === "rejected"
-                ? "부결"
-                : "무효"}
+                ? "통과되지 않았어요."
+                : "무효가 됐어요."}
         </p>
       </section>
     );
@@ -621,7 +652,7 @@ function KickVotePanel({
     <section className={[styles.votePanel, styles.votePanelOpen].join(" ")} aria-labelledby="kick-vote">
       <h2 id="kick-vote" className={styles.sectionTitle}>
         <ShieldAlert size={18} strokeWidth={1.75} aria-hidden="true" />
-        {ended ? "추방 투표 · 집계 중" : "추방 투표 진행 중"}
+        {ended ? "내보내기 투표 집계 중" : "내보내기 투표 진행 중"}
       </h2>
       <p className="tabular">
         {shortDateTime(vote.createdAt)}에 열림 · {shortDateTime(vote.closesAt)} 마감 · {count}/{vote.eligibleUids.length}명 참여
@@ -630,7 +661,7 @@ function KickVotePanel({
         <p className={styles.help}>마감 시각이 지나 결과를 확정하고 있어요.</p>
       ) : eligible ? (
         <>
-          <div className={styles.voteButtons} role="group" aria-label={`${nameOf(c.targetUid)}님 추방에 대한 내 선택`}>
+          <div className={styles.voteButtons} role="group" aria-label={`${nameOf(c.targetUid)}님 내보내기 투표에서 내 선택`}>
             <Button
               variant={mine === KICK_YES ? "primary" : "secondary"}
               aria-pressed={mine === KICK_YES}
@@ -658,13 +689,14 @@ function KickVotePanel({
         </>
       ) : (
         <p className={styles.help}>
-          {uid === c.targetUid ? "나에 대한 투표라 투표권이 없어요." : "투표가 열린 뒤에 합류해서 이번 투표권은 없어요."}
+          {uid === c.targetUid ? "내가 대상인 투표라 투표권이 없어요." : "투표가 열린 뒤에 팀에 들어와서 이번 투표권은 없어요."}
         </p>
       )}
-      <p className={styles.meta}>결과는 마감 뒤에 가결 · 부결로만 공개돼요. 득표수는 공개되지 않아요.</p>
-      <p className={styles.meta}>
-        투표권자가 적으면 찬성한 사람끼리 서로 확인해 나머지 선택을 짐작할 수 있어요. 소규모 전원 동의 투표에서 익명은 완전하지 않아요.
-      </p>
+      <p className={styles.meta}>결과는 마감 뒤에 통과 여부만 공개돼요.</p>
+      <MoreRules>
+        <p>누가 어떻게 골랐는지와 표 수는 공개되지 않아요.</p>
+        <p>인원이 적어서 누가 무엇을 골랐는지 짐작될 수 있어요.</p>
+      </MoreRules>
     </section>
   );
 }
