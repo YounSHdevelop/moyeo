@@ -26,7 +26,8 @@ const MAX_ROWS = 5;
 
 const TONE_BADGE: Record<DueTone, BadgeKind> = { neutral: "neutral", soon: "soon", overdue: "overdue", done: "done" };
 
-export function MyTasksCard({ tasks }: { tasks: TasksState }) {
+/** hideEmptyAction: 시작하기 카드가 보이면 빈 상태 버튼은 숨기고 문장만 */
+export function MyTasksCard({ tasks, hideEmptyAction = false }: { tasks: TasksState; hideEmptyAction?: boolean }) {
   const { teamId, team, me, memberById } = useTeam();
   const base = `/teams/${teamId}`;
   const now = useNow();
@@ -73,10 +74,13 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
           <EmptyState
             compact
             title="아직 맡은 일이 없어요"
+            description={hideEmptyAction ? "위 시작하기에서 할 일을 만들어 나눠 보세요." : undefined}
             action={
-              <ButtonLink href={`${base}/tasks`} variant="secondary">
-                역할분담 열기
-              </ButtonLink>
+              hideEmptyAction ? undefined : (
+                <ButtonLink href={`${base}/tasks`} variant="secondary">
+                  역할분담 열기
+                </ButtonLink>
+              )
             }
           />
         </div>

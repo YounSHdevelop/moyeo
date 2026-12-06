@@ -19,7 +19,8 @@ import { useTeam } from "@/hooks/useTeam";
 import styles from "../Dashboard.module.css";
 import { CardError } from "./CardStates";
 
-export function MembersCard({ tasks }: { tasks: TasksState }) {
+/** hideEmptyAction: 시작하기 카드가 보이면 같은 "초대 링크 복사" 버튼을 두 번 두지 않는다 */
+export function MembersCard({ tasks, hideEmptyAction = false }: { tasks: TasksState; hideEmptyAction?: boolean }) {
   const { team, teamId, members, me } = useTeam();
   const copyInvite = useCopyInvite();
   const now = useNow();
@@ -34,10 +35,13 @@ export function MembersCard({ tasks }: { tasks: TasksState }) {
           <EmptyState
             compact
             title="아직 팀원이 없어요"
+            description={hideEmptyAction ? "위 시작하기에서 초대 링크를 보내 주세요." : undefined}
             action={
-              <Button variant="secondary" icon={<LinkIcon size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => copyInvite(team)}>
-                초대 링크 복사
-              </Button>
+              hideEmptyAction ? undefined : (
+                <Button variant="secondary" icon={<LinkIcon size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => copyInvite(team)}>
+                  초대 링크 복사
+                </Button>
+              )
             }
           />
         </div>

@@ -28,7 +28,7 @@ import { ActivityCard } from "./dashboard/ActivityCard";
 import { CardError, CardLoading } from "./dashboard/CardStates";
 import { MembersCard } from "./dashboard/MembersCard";
 import { MyTasksCard } from "./dashboard/MyTasksCard";
-import { StartCard } from "./dashboard/StartCard";
+import { StartCard, useStartSteps } from "./dashboard/StartCard";
 import { VotesCard } from "./dashboard/VotesCard";
 import styles from "./Dashboard.module.css";
 
@@ -37,6 +37,7 @@ const ICON = { size: 20, strokeWidth: 1.75 } as const;
 export function Dashboard() {
   const { team, teamId } = useTeam();
   const tasks = useTasks(teamId);
+  const start = useStartSteps(tasks);
   const base = `/teams/${teamId}`;
   const active = team.status === "active";
   return (
@@ -62,13 +63,13 @@ export function Dashboard() {
       <div className={styles.banner}>
         <ActiveCaseBanner />
       </div>
-      <StartCard tasks={tasks} />
+      <StartCard start={start} />
       <div className={styles.grid}>
         <DdayCard tasks={tasks} />
         <NoticeCard />
-        <MyTasksCard tasks={tasks} />
+        <MyTasksCard tasks={tasks} hideEmptyAction={start.visible} />
         <VotesCard />
-        <MembersCard tasks={tasks} />
+        <MembersCard tasks={tasks} hideEmptyAction={start.visible} />
         <ActivityCard />
       </div>
     </PageBody>
