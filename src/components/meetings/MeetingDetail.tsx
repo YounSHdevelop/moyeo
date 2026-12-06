@@ -244,8 +244,9 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
                 ) : null}
                 {confirmers.length > 0 ? (
                   <span className={styles.muted}>
-                    팀원 {confirmers.length}명이 불참 확인 ({confirmers.map(nameOf).join(", ")})
-                    {counted < ABSENCE_CONFIRMERS ? `. ${ABSENCE_CONFIRMERS}명이 확인해야 불참으로 남아요` : ""}
+                    불참 확인 {counted}/{ABSENCE_CONFIRMERS}명 ({confirmers.map(nameOf).join(", ")})
+                    {confirmers.length > counted ? ` · 참석 표시 전인 ${confirmers.length - counted}명은 세지 않아요` : ""}
+                    {counted < ABSENCE_CONFIRMERS ? ` · 참석한 팀원 ${ABSENCE_CONFIRMERS}명이 확인하면 불참으로 남아요` : ""}
                   </span>
                 ) : null}
                 {!mine && isMember && confirmOpen && myUid ? (
