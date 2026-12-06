@@ -49,7 +49,7 @@ describe("사건 화면 문구 (4.4 화면 8)", () => {
   it("근거 표: 회의 연속 불참 한 줄 · 할 일 현재 상태", () => {
     const groups = groupEvidence(c1().evidence);
     expect(groups.map((g) => g.title)).toEqual(["수락한 할 일 마감 지남", "회의 연속 불참"]);
-    expect(absenceSummary(groups[1].items)).toBe("2차 11/13 (금) · 3차 11/17 (화) · 4차 11/20 (금) 불참 (잠긴 기록)");
+    expect(absenceSummary(groups[1].items)).toBe("2차 11/13 (금) · 3차 11/17 (화) · 4차 11/20 (금) 불참 (참석 기록 고정됨)");
     const k6 = tasks.find((t) => t.id === "k6") as Task;
     expect(taskEvidenceNow(groups[0].items[0], k6, NOW)).toEqual({ text: "미완료 · 3일 지남", resolved: false });
     const done = { ...k6, status: "done" as const, completedAt: kstMs(2026, 11, 27, 21, 10) };

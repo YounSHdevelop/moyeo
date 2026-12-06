@@ -170,7 +170,7 @@ function VoteRow({ item, base, now, teamId }: { item: OpenVoteItem; base: string
         {tallying ? " · 결과를 정리하고 있어요" : ""}
       </p>
       {tallying ? null : item.voted ? (
-        <p className={styles.myChoice}>{kick ? "투표했어요" : myChoice ? `내 투표: ${myChoice}` : "투표했어요"}</p>
+        <p className={styles.myChoice}>{kick ? "투표했어요" : myChoice ? `내 선택: ${myChoice}` : "투표했어요"}</p>
       ) : item.needsMyVote ? (
         <div className={styles.rowActions}>
           <ButtonLink href={href} variant="secondary">

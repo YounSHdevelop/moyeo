@@ -246,7 +246,7 @@ export function computeEvidence(
         key: meetingEvidenceKey(m.id),
         refId: m.id,
         label: m.title,
-        detail: `${formatShortDate(m.heldAt)} 불참 · 참석자 ${absenceConfirmers(m, targetUid).length || 2}명 확인 · 잠긴 기록`,
+        detail: `${formatShortDate(m.heldAt)} 불참 · 참석자 ${absenceConfirmers(m, targetUid).length || 2}명 확인 · 참석 기록 고정됨`,
         at: m.heldAt,
       });
     }

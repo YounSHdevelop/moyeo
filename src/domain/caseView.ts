@@ -79,10 +79,10 @@ export function meetingShortLabel(label: string): string {
   return label.split(" · ")[0].replace(/\s*회의$/, "").trim() || label;
 }
 
-/** 회의 불참 근거 한 줄: "2차 11/13 · 3차 11/17 · 4차 11/20 불참 (잠긴 기록)" */
+/** 회의 불참 근거 한 줄: "2차 11/13 · 3차 11/17 · 4차 11/20 불참 (참석 기록 고정됨)" */
 export function absenceSummary(items: readonly CaseEvidence[]): string {
   const parts = items.map((e) => `${meetingShortLabel(e.label)} ${formatMonthDay(e.at)}`);
-  return `${parts.join(" · ")} 불참 (잠긴 기록)`;
+  return `${parts.join(" · ")} 불참 (참석 기록 고정됨)`;
 }
 
 export interface EvidenceNow {
