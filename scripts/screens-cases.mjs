@@ -91,7 +91,7 @@ await page.goto(`${BASE}/teams/t1/report`);
 await page.getByRole("heading", { name: "팀원별 기록" }).waitFor();
 await page.getByText("도윤 ·", { exact: false }).first().waitFor({ timeout: 2000 }).catch(() => undefined);
 await page.getByRole("button", { name: /^도윤/ }).click();
-await page.getByRole("button", { name: /^나/ }).click();
+await page.getByRole("button", { name: /^윤서/ }).click();
 await page.waitForTimeout(1500);
 check("리포트 도윤 행 0 / 1", (await page.locator("tr", { hasText: "도윤" }).first().innerText()).includes("0 / 1"));
 await shot("05-report");
@@ -113,7 +113,7 @@ check("새로고침하면 학번 사라짐", (await page.getByLabel("학번").in
 // ── 2. 추방 투표 중 (나 = 아직 투표 안 함) ──
 fixtures("voting");
 await fresh("2026-11-30T14:30");
-await login("나", caseUrl);
+await login("윤서", caseUrl);
 await page.getByRole("heading", { name: "추방 투표 진행 중" }).waitFor();
 await shot("08-voting");
 
@@ -137,7 +137,7 @@ await fresh("2026-11-26T14:30");
 await login("민지", "/teams/t1/report");
 await page.getByRole("heading", { name: "팀원별 기록" }).waitFor();
 await page.waitForTimeout(1200);
-await page.getByRole("button", { name: /^나/ }).click();
+await page.getByRole("button", { name: /^윤서/ }).click();
 await page.getByText("경고를 올릴 수 있는 기록이 없어요", { exact: false }).waitFor();
 check("근거 없는 사람: 꺼진 이유 문구", true);
 await page.getByRole("button", { name: /^도윤/ }).click();

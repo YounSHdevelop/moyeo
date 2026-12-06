@@ -52,28 +52,28 @@ await seed();
 
 // ── 1. 나 (프론트) ──
 {
-  const { ctx, page } = await open("나");
+  const { ctx, page } = await open("윤서");
   await page.getByText("전체 진행률").waitFor();
   await page.locator("p", { hasText: /^D-14$/ }).waitFor({ timeout: 8000 }).catch(() => undefined);
-  check("나: D-14", (await page.locator("p", { hasText: /^D-14$/ }).count()) === 1);
-  check("나: 진행률 46% · 13개 중 6개 완료", (await page.getByText(/전체 진행률\s*46%\s*·\s*13개 중 6개 완료/).count()) === 1);
-  check("나: progressbar aria-valuenow=46", (await page.getByRole("progressbar").getAttribute("aria-valuenow")) === "46");
-  check("나: 경고 진행 배너", await has(page, "도윤님에 대한 경고가 소명 기간이에요"));
-  check("나: 공지 읽음 4/5", await has(page, "읽음 4/5"));
+  check("윤서: D-14", (await page.locator("p", { hasText: /^D-14$/ }).count()) === 1);
+  check("윤서: 진행률 46% · 13개 중 6개 완료", (await page.getByText(/전체 진행률\s*46%\s*·\s*13개 중 6개 완료/).count()) === 1);
+  check("윤서: progressbar aria-valuenow=46", (await page.getByRole("progressbar").getAttribute("aria-valuenow")) === "46");
+  check("윤서: 경고 진행 배너", await has(page, "도윤님에 대한 경고가 소명 기간이에요"));
+  check("윤서: 공지 읽음 4/5", await has(page, "읽음 4/5"));
   const mine = card(page, "내 할 일");
-  check("나: 내 할 일 첫 줄 로그인 화면 구현 D-1", ((await mine.locator("li").first().innerText()) ?? "").includes("로그인 화면 구현"));
-  check("나: 요구사항 정리 완료", (await mine.getByText("요구사항 정리").count()) === 1);
+  check("윤서: 내 할 일 첫 줄 로그인 화면 구현 D-1", ((await mine.locator("li").first().innerText()) ?? "").includes("로그인 화면 구현"));
+  check("윤서: 요구사항 정리 완료", (await mine.getByText("요구사항 정리").count()) === 1);
   const votes = card(page, "진행 중인 투표");
   await votes.getByText(/내 투표: 중앙도서관 스터디룸 3/).waitFor({ timeout: 8000 }).catch(() => undefined);
-  check("나: 장소 투표 내 투표 중앙도서관", await votes.getByText(/내 투표: 중앙도서관 스터디룸 3/).isVisible());
-  check("나: 일정 4/5명 입력", (await votes.getByText(/목 15:00~17:00이 가장 많이 겹침/).count()) === 1);
+  check("윤서: 장소 투표 내 투표 중앙도서관", await votes.getByText(/내 투표: 중앙도서관 스터디룸 3/).isVisible());
+  check("윤서: 일정 4/5명 입력", (await votes.getByText(/목 15:00~17:00이 가장 많이 겹침/).count()) === 1);
   const members = card(page, "팀원 현황");
-  check("나: 도윤 기한 지남 1 · 수락 대기 1", (await members.getByText("기한 지남 1", { exact: true }).count()) === 1 && (await members.getByText("수락 대기 1", { exact: true }).count()) === 1);
-  check("나: 도윤 경고 진행 중 링크", (await members.getByRole("link", { name: /경고 진행 중/ }).count()) === 1);
+  check("윤서: 도윤 기한 지남 1 · 수락 대기 1", (await members.getByText("기한 지남 1", { exact: true }).count()) === 1 && (await members.getByText("수락 대기 1", { exact: true }).count()) === 1);
+  check("윤서: 도윤 경고 진행 중 링크", (await members.getByRole("link", { name: /경고 진행 중/ }).count()) === 1);
   const act = card(page, "최근 활동");
-  check("나: 활동 문장 링크 2개", await act.getByText('서준님이 "Firestore 구조 설계"에 링크 2개를 올렸어요').isVisible());
-  check("나: 경고 동의 문장", await act.getByText("서준님이 도윤님에 대한 경고에 동의했어요").isVisible());
-  check("나: 안 읽음 2건", await act.getByText("새 활동 2건").isVisible());
+  check("윤서: 활동 문장 링크 2개", await act.getByText('서준님이 "Firestore 구조 설계"에 링크 2개를 올렸어요').isVisible());
+  check("윤서: 경고 동의 문장", await act.getByText("서준님이 도윤님에 대한 경고에 동의했어요").isVisible());
+  check("윤서: 안 읽음 2건", await act.getByText("새 활동 2건").isVisible());
   await shot(page, "01-me");
   await shot(page, "01-me-top", { fullPage: false, wait: 100 });
   // 키보드: Tab으로 수락 버튼 없이도 할 일 링크에 도달
@@ -129,7 +129,7 @@ await doyun.ctx.close();
 
 // ── 6. 새 팀에 가까운 빈 상태 (DB 2조: 할 일 · 투표 · 공지 없음) ──
 {
-  const { ctx, page } = await open("나", "/teams/t2");
+  const { ctx, page } = await open("윤서", "/teams/t2");
   await page.getByText("아직 할 일이 없어요").waitFor();
   check("빈 상태: 맡은 일이 없어요", await has(page, "맡은 일이 없어요"));
   check("빈 상태: 진행 중인 투표가 없어요", await has(page, "진행 중인 투표가 없어요"));

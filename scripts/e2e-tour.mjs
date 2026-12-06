@@ -106,10 +106,10 @@ const h1 = (text) => (page) => page.getByRole("heading", { level: 1, name: text 
   await s.ctx.close();
 }
 
-/* ── 2. 나 (일반 팀원 · 모든 메뉴) ──────────────────────── */
+/* ── 2. 윤서 (일반 팀원 · 모든 메뉴) ──────────────────────── */
 {
-  const s = await newSession("나");
-  await login(s, "나", "/teams");
+  const s = await newSession("윤서");
+  await login(s, "윤서", "/teams");
   await visit(s, "/teams", "10-teams", { waitFor: (p) => p.getByRole("link", { name: /웹프 3조/ }).first().waitFor({ timeout: 10_000 }) });
   await visit(s, "/teams/new", "11-team-new");
   await visit(s, "/teams/t1", "12-dashboard", { waitFor: h1("웹프 3조 대시보드"), fullPage: true });

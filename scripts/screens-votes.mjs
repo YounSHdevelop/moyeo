@@ -26,7 +26,7 @@ async function shot(page, name, opts = {}) {
   console.log("saved", name, page.url());
 }
 
-const me = await login("나", "/teams/t1/votes/v6");
+const me = await login("윤서", "/teams/t1/votes/v6");
 await me.getByRole("heading", { name: "이번 주 회의 어디서 할까?", level: 2 }).waitFor();
 await shot(me, "01-open-place");
 
@@ -85,7 +85,7 @@ await me.getByRole("dialog").waitFor();
 await shot(me, "09-schedule-confirm");
 await me.getByRole("button", { name: "취소" }).click();
 
-// 두 번째 계정(도윤): 장소 투표에 투표 → 나의 화면에 바로 반영되는지
+// 두 번째 계정(도윤): 장소 투표에 투표 → 윤서의 화면에 바로 반영되는지
 await me.goto(`${BASE}/teams/t1/votes/v6`);
 await me.getByRole("heading", { name: "이번 주 회의 어디서 할까?", level: 2 }).waitFor();
 const doyun = await login("도윤", "/teams/t1/votes/v6");
@@ -98,7 +98,7 @@ await shot(doyun, "11-doyun-after");
 await me.waitForTimeout(1500);
 await shot(me, "12-me-sees-result");
 
-// 도윤이 시간을 칠하면 나의 일정 화면에서 미입력자가 사라진다
+// 도윤이 시간을 칠하면 윤서의 일정 화면에서 미입력자가 사라진다
 await doyun.goto(`${BASE}/teams/t1/schedule`);
 await doyun.getByRole("button", { name: "내 시간 칠하기" }).click();
 const g2 = doyun.getByRole("grid", { name: /내 시간 칠하기/ });
