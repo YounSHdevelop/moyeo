@@ -21,7 +21,7 @@ function secret(): string | null {
 export function assertHashReady(): void {
   if (secret()) return;
   console.error("[hash] MOYEO_HASH_SECRET가 없어 추방 투표를 열지 않았어요. 서버 환경 변수에 비밀값을 넣어 주세요.");
-  throw new ApiError("UNAVAILABLE", { message: "서버 설정이 끝나지 않아 지금은 추방 투표를 열 수 없어요. 관리자에게 알려 주세요." });
+  throw new ApiError("UNAVAILABLE", { message: "서버 설정이 끝나지 않아 지금은 내보내기 투표를 열 수 없어요. 관리자에게 알려 주세요." });
 }
 
 /** 이메일(소문자 · 앞뒤 공백 제거)의 HMAC-SHA256 hex. 비밀값이 없거나 이메일이 없으면 null */

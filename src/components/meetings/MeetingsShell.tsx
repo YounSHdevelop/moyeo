@@ -171,7 +171,7 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
                         {m.title.split(" ")[0]} <span className={styles.muted}>{formatShortDate(m.heldAt).split(" ")[0]}</span>
                       </th>
                       <td className={styles.num}>
-                        {s.present}/{s.total}
+                        {s.present}/{s.total}명
                       </td>
                       <td>{s.absentUids.length ? s.absentUids.map((u) => displayName(memberById(u))).join(", ") : <span className={styles.muted}>없음</span>}</td>
                     </tr>

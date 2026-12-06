@@ -109,7 +109,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { code: BAD_REQUEST, message: 요청 형식이 올바르지 않아요. }
+            error: { code: BAD_REQUEST, message: 요청을 처리하지 못했어요. 다시 시도해 주세요. }
     Unauthenticated:
       description: 인증 실패 — `UNAUTHENTICATED`
       content:
@@ -139,7 +139,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { code: UNAVAILABLE, message: 잠시 연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요. }
+            error: { code: UNAVAILABLE, message: 연결이 불안정해요. 잠시 뒤 다시 시도해 주세요. }
       headers:
         Retry-After: { $ref: "#/components/headers/RetryAfter" }
   headers:
@@ -1439,7 +1439,7 @@ paths:
                 CASE_WRONG_STATE:
                   summary: 삭제 예정인 팀이 아님
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -1713,7 +1713,7 @@ paths:
                 INVALID_OPTION:
                   summary: 없는 선택지 · 단일 선택에 여러 개
                   value:
-                    error: { code: INVALID_OPTION, message: 없는 선택지예요. }
+                    error: { code: INVALID_OPTION, message: 지금은 없는 선택지예요. }
                 VALIDATION_FAILED:
                   summary: 요청 본문이 스키마에 안 맞음
                   value:
@@ -2019,7 +2019,7 @@ paths:
                 CASE_WRONG_STATE:
                   summary: 검토 기간이 아님
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -2088,7 +2088,7 @@ paths:
                 CASE_WRONG_STATE:
                   summary: 소명 기간이 아님
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
         "422":
           description: 값 검증 실패 — `VALIDATION_FAILED`
           content:
@@ -2163,7 +2163,7 @@ paths:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -2266,11 +2266,11 @@ paths:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
                 TEAM_TOO_SMALL:
                   summary: TEAM_TOO_SMALL
                   value:
-                    error: { code: TEAM_TOO_SMALL, message: 추방 투표는 팀원이 4명 이상일 때만 열 수 있어요. }
+                    error: { code: TEAM_TOO_SMALL, message: 내보내기 투표는 팀원이 4명 이상일 때만 열 수 있어요. }
                 TEAM_PENDING_DELETE:
                   summary: TEAM_PENDING_DELETE
                   value:
@@ -2336,7 +2336,7 @@ paths:
                 CASE_WRONG_STATE:
                   summary: 투표가 이미 열림
                   value:
-                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없는 작업이에요. }
+                    error: { code: CASE_WRONG_STATE, message: 지금 단계에서는 할 수 없어요. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -2594,7 +2594,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -2663,7 +2663,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -2723,7 +2723,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -2783,7 +2783,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/dispute/agree:
     post:
@@ -2836,7 +2836,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/assignee:
     put:
@@ -2895,7 +2895,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -2955,7 +2955,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/decline:
     post:
@@ -3014,7 +3014,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -3082,7 +3082,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -3142,7 +3142,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/restore:
     post:
@@ -3304,7 +3304,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/tasks/{taskId}/comments:
     post:
@@ -3423,7 +3423,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -3483,7 +3483,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/meetings:
     post:
@@ -3591,7 +3591,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -3660,7 +3660,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -3712,7 +3712,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "429": { $ref: "#/components/responses/RateLimited" }
   /teams/{teamId}/meetings/{meetingId}/notes:
     put:
@@ -3762,7 +3762,7 @@ paths:
               examples:
                 NOTES_CONFLICT:
                   summary: NOTES_CONFLICT
-                  value: {"error": {"code": "NOTES_CONFLICT", "message": "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요."}}
+                  value: {"error": {"code": "NOTES_CONFLICT", "message": "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러와 주세요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -4100,7 +4100,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -4159,7 +4159,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
@@ -4218,7 +4218,7 @@ paths:
               examples:
                 CASE_WRONG_STATE:
                   summary: CASE_WRONG_STATE
-                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없는 작업이에요."}}
+                  value: {"error": {"code": "CASE_WRONG_STATE", "message": "지금 단계에서는 할 수 없어요."}}
         "422":
           description: 오류 — `VALIDATION_FAILED`
           content:
