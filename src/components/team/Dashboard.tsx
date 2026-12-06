@@ -109,7 +109,7 @@ function DdayCard({ tasks }: { tasks: TasksState }) {
   if (team.dueAt === null) {
     return (
       <Card className={cls} aria-labelledby="card-dday">
-        <CardHeader id="card-dday" title="최종 발표" icon={<CalendarDays {...ICON} />} />
+        <CardHeader id="card-dday" title="최종 발표" />
         <div className={styles.ddayEmpty}>
           <EmptyState
             compact
@@ -131,7 +131,7 @@ function DdayCard({ tasks }: { tasks: TasksState }) {
   const d = dday(team.dueAt, now);
   return (
     <Card className={cls} aria-labelledby="card-dday">
-      <CardHeader id="card-dday" title="최종 발표" icon={<CalendarDays {...ICON} />} />
+      <CardHeader id="card-dday" title="최종 발표" />
       <p className={styles.ddayTop}>{formatDate(team.dueAt)}</p>
       <p className={styles.ddayNumber} aria-label={d.phase === "before" ? `발표까지 ${d.days}일 남음` : d.label}>
         {d.label}
@@ -173,7 +173,6 @@ function NoticeCard() {
       <CardHeader
         id="card-notice"
         title="고정 공지"
-        icon={<Megaphone {...ICON} />}
         action={
           canEdit && notice ? (
             <Button variant="ghost" className={styles.headerLink} icon={<PencilLine size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setEditing(true)} disabled={!online}>

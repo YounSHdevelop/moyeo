@@ -104,7 +104,6 @@ export function VotesCard() {
       <CardHeader
         id="card-votes"
         title="진행 중인 투표"
-        icon={<VoteIcon {...ICON} />}
         action={
           rows.length > 0 ? (
             <ButtonLink href={`${base}/votes`} variant="ghost" className={styles.headerLink}>

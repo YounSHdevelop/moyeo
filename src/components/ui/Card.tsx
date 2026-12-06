@@ -19,8 +19,6 @@ export function Card({ variant = "default", as: Tag = "section", className, chil
 
 export interface CardHeaderProps {
   title: ReactNode;
-  /** 제목 앞 아이콘 (aria-hidden 처리됨) */
-  icon?: ReactNode;
   /** 오른쪽 끝 동작 (버튼/링크) */
   action?: ReactNode;
   /** 제목 태그 (기본 h2) */
@@ -28,12 +26,11 @@ export interface CardHeaderProps {
   id?: string;
 }
 
-export function CardHeader({ title, icon, action, level = "h2", id }: CardHeaderProps) {
+export function CardHeader({ title, action, level = "h2", id }: CardHeaderProps) {
   const H = level;
   return (
     <div className={styles.header}>
       <H className={styles.title} id={id}>
-        {icon ? <span aria-hidden="true">{icon}</span> : null}
         {title}
       </H>
       {action}

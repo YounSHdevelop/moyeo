@@ -2,24 +2,24 @@ import type { ReactNode } from "react";
 import styles from "./PageHeader.module.css";
 
 export interface PageHeaderProps {
-  /** 제목 위 작은 글씨 (과목 등) */
+  /** 제목 위 작은 글씨. 팀 화면은 모두 팀 이름을 쓴다 */
   eyebrow?: ReactNode;
   /** 화면 제목 — 화면당 h1 하나 */
   title: ReactNode;
   description?: ReactNode;
-  /** 오른쪽 버튼들 (primary는 하나) */
+  /** 오른쪽 버튼들 (primary는 하나). 설명이 있어도 항상 제목 줄에 붙는다 */
   actions?: ReactNode;
 }
 
 export function PageHeader({ eyebrow, title, description, actions }: PageHeaderProps) {
   return (
     <div className={styles.header}>
-      <div className={styles.titles}>
-        {eyebrow ? <p className={styles.eyebrow}>{eyebrow}</p> : null}
+      {eyebrow ? <p className={styles.eyebrow}>{eyebrow}</p> : null}
+      <div className={styles.row}>
         <h1>{title}</h1>
-        {description ? <p className={styles.description}>{description}</p> : null}
+        {actions ? <div className={styles.actions}>{actions}</div> : null}
       </div>
-      {actions ? <div className={styles.actions}>{actions}</div> : null}
+      {description ? <p className={styles.description}>{description}</p> : null}
     </div>
   );
 }

@@ -54,7 +54,6 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
       <CardHeader
         id="card-mytasks"
         title="내 할 일"
-        icon={<ListTodo {...ICON} />}
         action={
           mine.length > 0 ? (
             <ButtonLink href={`${base}/tasks?assignee=me`} variant="ghost" className={styles.headerLink}>

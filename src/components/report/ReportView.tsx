@@ -92,7 +92,7 @@ export function ReportView() {
 
         <aside className={styles.aside} aria-label="리포트 안내">
           <Card aria-labelledby="report-pdf">
-            <CardHeader id="report-pdf" level="h2" title="PDF에 들어가는 것" icon={<FileText {...ICON} />} />
+            <CardHeader id="report-pdf" level="h2" title="PDF에 들어가는 것" />
             <ul className={styles.bullets}>
               <li>팀원별 맡은 일과 완료 날짜</li>
               <li>회의 일시 · 장소 · 참석자</li>

@@ -82,7 +82,7 @@ export function BestSlotsCard({
 
   return (
     <Card aria-labelledby="best-title">
-      <CardHeader id="best-title" title="가장 많이 겹치는 시간" icon={<Sparkles size={20} strokeWidth={1.75} />} />
+      <CardHeader id="best-title" title="가장 많이 겹치는 시간" />
       {view.status === "loading" ? (
         <Skeleton count={3} />
       ) : view.best.length === 0 ? (
@@ -203,7 +203,6 @@ export function PlaceVoteCard({ schedule }: { schedule: Schedule }) {
       <CardHeader
         id="place-title"
         title={vote?.title ?? "장소 투표"}
-        icon={<MapPin size={20} strokeWidth={1.75} />}
         action={
           voteHref ? (
             <ButtonLink href={voteHref} variant="ghost" size="sm">

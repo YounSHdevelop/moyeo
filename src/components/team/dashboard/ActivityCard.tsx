@@ -38,7 +38,6 @@ export function ActivityCard() {
       <CardHeader
         id="card-activity"
         title="최근 활동"
-        icon={<Activity {...ICON} />}
         action={unreadCount > 0 ? <span className={styles.unreadSummary}>새 활동 {unreadCount}건</span> : undefined}
       />
       <p className="sr-only" role="status" aria-live="polite">

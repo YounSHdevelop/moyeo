@@ -31,7 +31,7 @@ export function MembersCard({ tasks }: { tasks: TasksState }) {
   if (members.length <= 1) {
     return (
       <Card className={styles.card} aria-labelledby="card-members">
-        <CardHeader id="card-members" title="팀원 현황" icon={<Users {...ICON} />} />
+        <CardHeader id="card-members" title="팀원 현황" />
         <div className={styles.cardBody}>
           <EmptyState
             compact
@@ -49,7 +49,7 @@ export function MembersCard({ tasks }: { tasks: TasksState }) {
 
   return (
     <Card className={styles.card} aria-labelledby="card-members">
-      <CardHeader id="card-members" title="팀원 현황" icon={<Users {...ICON} />} />
+      <CardHeader id="card-members" title="팀원 현황" />
       {tasks.status === "error" ? <CardError onRetry={tasks.retry} message="할 일 수를 불러오지 못했어요" /> : null}
       <ul className={styles.memberList}>
         {members.map((m) => {

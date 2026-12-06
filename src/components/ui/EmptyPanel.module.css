@@ -1,0 +1,12 @@
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  text-align: center;
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
