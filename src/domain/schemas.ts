@@ -577,8 +577,8 @@ export const myCasesResponse = z.object({
  * 브라우저는 이 본문을 보내고, 서버가 권한 · 형식 · 기록(종류 · from/to · 대상 이름)을 만든다. */
 
 /** 브라우저가 미리 정한 문서 ID (패널을 먼저 열 수 있게). 영문 · 숫자 · _ · - 1~64자 */
-const docIdField = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.");
-const orderField = z.number({ error: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." }).finite("문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.");
+const docIdField = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요.");
+const orderField = z.number({ error: "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요." }).finite("문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요.");
 const taskStatusField = z.enum(["todo", "doing", "done"]);
 const taskDescription = z.string().trim().max(1000, "설명은 1000자까지 쓸 수 있어요.");
 
@@ -589,7 +589,7 @@ export const createTaskBody = z.object({
   description: taskDescription.default(""),
   assigneeUid: uid.nullable().default(null),
   dueAt: ms.nullable().default(null),
-  status: z.enum(["todo", "doing"], { error: "새 할 일은 '할 일'이나 '진행 중'으로만 만들 수 있어요." }).default("todo"),
+  status: z.enum(["todo", "doing"], { error: "새 할 일은 “시작 전”이나 “진행 중”으로만 만들 수 있어요." }).default("todo"),
   order: orderField,
 });
 export type CreateTaskBody = z.infer<typeof createTaskBody>;
@@ -722,7 +722,7 @@ export type CreateScheduleBody = z.infer<typeof createScheduleBody>;
 
 /** PUT …/schedules/{scheduleId}/responses/me — 칸은 "YYYY-MM-DDTHH" */
 export const scheduleResponseBody = z.object({
-  slots: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/, "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.")).max(200, "칸이 너무 많아요."),
+  slots: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/, "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요.")).max(200, "칸이 너무 많아요."),
   none: z.boolean().default(false),
 });
 export type ScheduleResponseBody = z.infer<typeof scheduleResponseBody>;

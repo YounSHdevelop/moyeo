@@ -119,7 +119,7 @@ export async function createMeeting(uid: Uid, teamId: string, body: CreateMeetin
       const existing = await tx.get(ref);
       if (existing.exists) {
         if (existing.get("createdBy") === uid) return { meetingId: ref.id, updatedAt: now };
-        throw validationError({ id: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." });
+        throw validationError({ id: "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요." });
       }
     }
     await assertMeetingCapacity(tx, teamRef);

@@ -197,7 +197,7 @@ export async function createTask(uid: Uid, teamId: string, body: CreateTaskBody,
     if (existing?.exists) {
       // 같은 요청을 다시 보냄(재시도) → 그대로. 남의 카드 ID면 거부
       if (existing.get("createdBy") === uid) return { taskId: ref.id, updatedAt: now };
-      throw validationError({ id: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." });
+      throw validationError({ id: "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요." });
     }
     await assertTaskCapacity(tx, teamRef);
     if (body.assigneeUid !== null && !team.memberUids.includes(body.assigneeUid)) {
@@ -584,7 +584,7 @@ export async function addComment(uid: Uid, teamId: string, taskId: string, body:
       const existing = await tx.get(ref);
       if (existing.exists) {
         if (existing.get("authorUid") === uid) return { commentId: ref.id };
-        throw validationError({ id: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." });
+        throw validationError({ id: "문제가 생겼어요. 화면을 다시 불러온 뒤 시도해 주세요." });
       }
     }
     if (ctx.task.commentCount >= COMMENT_LIMIT) throw apiError("VALIDATION_FAILED", `할 일 하나에 의견은 ${COMMENT_LIMIT}개까지예요.`);
