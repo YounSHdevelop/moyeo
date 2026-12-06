@@ -3,7 +3,7 @@
 // 투표 만들기 양식 (4.4 화면 5 "패널 대체 상태", 6.7 voteFormReducer). 검증 오류는 각 입력칸 바로 아래에.
 // 투표 패널(?new=place|agenda|role)과 일정 화면의 "장소 투표 만들기" 창이 함께 쓴다.
 // 종류 · 원본이 바뀌면 부르는 쪽이 key를 바꿔 새로 그린다.
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useReducer, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
@@ -28,11 +28,13 @@ import { createVote } from "@/services/voteApi";
 import styles from "./VoteForm.module.css";
 import { nowMs } from "@/services/serverClock";
 
+// 역할 투표는 아직 화면에서 고르지 않는다 (같은 내용으로 다시 열 때만 보인다)
 const TYPES: { value: VoteFormType; label: string }[] = [
   { value: "place", label: "장소" },
   { value: "agenda", label: "안건" },
   { value: "role", label: "역할" },
 ];
+const PICKABLE: readonly VoteFormType[] = ["place", "agenda"];
 
 const TITLE_PLACEHOLDER: Record<VoteFormType, string> = {
   place: "예: 이번 주 회의 어디서 할까?",
@@ -50,6 +52,8 @@ export interface VoteFormProps {
   onCancel: () => void;
   /** 제목 태그 (패널: h2 / 창 안: 제목 없음) */
   heading?: boolean;
+  /** 제출 버튼 줄을 화면 아래에 붙인다 (투표 화면 오른쪽 패널) */
+  stickyFooter?: boolean;
 }
 
 function closesLabel(durationMs: number, now: number): string {
@@ -59,7 +63,7 @@ function closesLabel(durationMs: number, now: number): string {
   return `${when} (${formatDuration(durationMs)} 뒤)`;
 }
 
-export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, onCancel, heading = true }: VoteFormProps) {
+export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, onCancel, heading = true, stickyFooter = false }: VoteFormProps) {
   const { teamId, team, members } = useTeam();
   const toast = useToast();
   const online = useOnline();
@@ -96,7 +100,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
     try {
       const r = await mutation.run(voteFormToBody(state, nowMs()));
       if (!r) return;
-      toast.success("투표를 열었어요.");
+      toast.success("투표를 만들었어요.");
       await onCreated(r.voteId);
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
@@ -120,7 +124,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
         <fieldset className={styles.segmentField}>
           <legend className={styles.label}>종류</legend>
           <div className={styles.segment}>
-            {TYPES.map((t) => (
+            {TYPES.filter((t) => PICKABLE.includes(t.value) || t.value === state.type).map((t) => (
               <label key={t.value} className={styles.segmentItem}>
                 <input
                   type="radio"
@@ -129,10 +133,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
                   checked={state.type === t.value}
                   onChange={() => dispatch({ type: "SET_TYPE", voteType: t.value })}
                 />
-                <span>
-                  {t.label}
-                  {t.value === "role" ? <span className={styles.ext}>(확장)</span> : null}
-                </span>
+                <span>{t.label}</span>
               </label>
             ))}
           </div>
@@ -153,10 +154,10 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
 
       <fieldset className={styles.optionsField} aria-describedby={errors.options ? `${formId}-oerr` : `${formId}-ohelp`}>
         <legend className={styles.label}>
-          {state.type === "place" ? "후보 장소" : "선택지"} <span className={styles.count}>{state.options.length}/{VOTE_MAX_OPTIONS}</span>
+          선택지 <span className={styles.count}>{state.options.length}/{VOTE_MAX_OPTIONS}</span>
         </legend>
         <p id={`${formId}-ohelp`} className={styles.help}>
-          2~10개. 표가 들어온 뒤에는 글을 고칠 수 없고 추가만 할 수 있어요.
+          2~10개까지 넣을 수 있어요. 표가 들어온 뒤에는 고칠 수 없어요.
         </p>
         <ol className={styles.options}>
           {state.options.map((o, i) => (
@@ -164,7 +165,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
               <div className={styles.optionRow}>
                 <div className={styles.optionMain} data-field={`options.${i}.label`}>
                   <TextField
-                    label={`${state.type === "place" ? "후보" : "선택지"} ${i + 1}`}
+                    label={`선택지 ${i + 1}`}
                     value={o.label}
                     maxLength={40}
                     error={errors[`options.${i}.label`]}
@@ -189,7 +190,7 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
                       optional
                       value={o.note}
                       maxLength={60}
-                      placeholder="예: 무료 · 예약 필요"
+                      placeholder="예: 무료, 예약 필요"
                       error={errors[`options.${i}.note`]}
                       onChange={(e) => dispatch({ type: "EDIT_OPTION", key: o.key, field: "note", value: e.target.value })}
                     />
@@ -227,87 +228,94 @@ export function VoteForm({ initialType = "agenda", from, fixedType, onCreated, o
         </Button>
       </fieldset>
 
-      <fieldset className={styles.settings}>
-        <legend className={styles.label}>설정</legend>
-        <Toggle
-          label="복수 선택 허용"
-          checked={state.multiple}
-          disabled={isRole}
-          onChange={(v) => dispatch({ type: "SET_FIELD", field: "multiple", value: v })}
-        />
-        <Toggle
-          label="익명 투표"
-          help="누가 무엇을 골랐는지 아무도 볼 수 없어요. 참여 여부만 보이고, 결과는 마감 뒤에 공개돼요."
-          checked={state.anonymous}
-          disabled={isRole}
-          onChange={(v) => dispatch({ type: "SET_FIELD", field: "anonymous", value: v })}
-        />
-        <Toggle
-          label="팀원이 후보 추가 가능"
-          checked={state.allowAddOption}
-          disabled={isRole}
-          onChange={(v) => dispatch({ type: "SET_FIELD", field: "allowAddOption", value: v })}
-        />
-        <div className={styles.selectRow}>
-          <label htmlFor={`${formId}-vis`} className={styles.selectLabel}>
-            결과 공개
-          </label>
-          <select
-            id={`${formId}-vis`}
-            className={styles.select}
-            value={state.anonymous ? "afterClose" : state.resultVisibility}
-            disabled={isRole || state.anonymous}
-            onChange={(e) => dispatch({ type: "SET_FIELD", field: "resultVisibility", value: e.target.value })}
-          >
-            <option value="always">항상</option>
-            <option value="afterVote">투표한 뒤</option>
-            <option value="afterClose">마감 뒤</option>
-          </select>
-        </div>
-        <div className={styles.selectRow} data-field="closesAt">
-          <label htmlFor={`${formId}-close`} className={styles.selectLabel}>
-            마감
-          </label>
-          <select
-            id={`${formId}-close`}
-            className={styles.select}
-            value={state.durationMs}
-            aria-invalid={errors.closesAt ? true : undefined}
-            aria-describedby={errors.closesAt ? `${formId}-cerr` : undefined}
-            onChange={(e) => dispatch({ type: "SET_FIELD", field: "durationMs", value: Number(e.target.value) })}
-          >
-            {DURATION_CHOICES.map((d) => (
-              <option key={d} value={d}>
-                {closesLabel(d, now)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {errors.closesAt ? (
-          <p id={`${formId}-cerr`} className={styles.error} role="alert">
-            {errors.closesAt}
-          </p>
-        ) : null}
-      </fieldset>
-
-      <p className={styles.info}>
-        투표권은 지금 팀원 {n}명에게 있어요. 과반({majorityOf(n)}명)이 참여해야 결과가 인정돼요.
-      </p>
-      {pendingDelete ? (
-        <p className={styles.error} role="alert">
-          삭제 예정인 팀이에요. 삭제를 취소한 뒤 투표를 열 수 있어요.
+      <div className={styles.selectRow} data-field="closesAt">
+        <label htmlFor={`${formId}-close`} className={styles.label}>
+          마감
+        </label>
+        <select
+          id={`${formId}-close`}
+          className={styles.select}
+          value={state.durationMs}
+          aria-invalid={errors.closesAt ? true : undefined}
+          aria-describedby={errors.closesAt ? `${formId}-cerr` : undefined}
+          onChange={(e) => dispatch({ type: "SET_FIELD", field: "durationMs", value: Number(e.target.value) })}
+        >
+          {DURATION_CHOICES.map((d) => (
+            <option key={d} value={d}>
+              {closesLabel(d, now)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {errors.closesAt ? (
+        <p id={`${formId}-cerr`} className={styles.error} role="alert">
+          {errors.closesAt}
         </p>
       ) : null}
 
-      <div className={styles.footer}>
+      <details className={styles.more}>
+        <summary className={styles.moreSummary}>
+          <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" className={styles.moreIcon} />
+          자세한 설정
+        </summary>
+        <fieldset className={styles.settings}>
+          <legend className="sr-only">자세한 설정</legend>
+          <Toggle
+            label="여러 개 선택 허용"
+            checked={state.multiple}
+            disabled={isRole}
+            onChange={(v) => dispatch({ type: "SET_FIELD", field: "multiple", value: v })}
+          />
+          <Toggle
+            label="이름 비공개"
+            help="누가 무엇을 골랐는지 보이지 않아요. 결과는 마감 뒤에 공개돼요."
+            checked={state.anonymous}
+            disabled={isRole}
+            onChange={(v) => dispatch({ type: "SET_FIELD", field: "anonymous", value: v })}
+          />
+          <Toggle
+            label="팀원도 선택지 추가 가능"
+            checked={state.allowAddOption}
+            disabled={isRole}
+            onChange={(v) => dispatch({ type: "SET_FIELD", field: "allowAddOption", value: v })}
+          />
+          <div className={styles.selectRow}>
+            <label htmlFor={`${formId}-vis`} className={styles.selectLabel}>
+              결과 공개
+            </label>
+            <select
+              id={`${formId}-vis`}
+              className={styles.select}
+              value={state.anonymous ? "afterClose" : state.resultVisibility}
+              disabled={isRole || state.anonymous}
+              onChange={(e) => dispatch({ type: "SET_FIELD", field: "resultVisibility", value: e.target.value })}
+            >
+              <option value="always">항상</option>
+              <option value="afterVote">투표한 뒤</option>
+              <option value="afterClose">마감 뒤</option>
+            </select>
+          </div>
+          <p className={styles.info}>
+            지금 팀원 {n}명이 투표할 수 있어요. {majorityOf(n)}명 이상 참여해야 결과가 인정돼요.
+          </p>
+        </fieldset>
+      </details>
+
+      {pendingDelete ? (
+        <p className={styles.error} role="alert">
+          삭제 예정인 팀이에요. 삭제를 취소한 뒤 투표를 만들 수 있어요.
+        </p>
+      ) : null}
+      {!online ? <p className={styles.help}>연결되면 다시 시도해 주세요.</p> : null}
+
+      <div className={[styles.footer, stickyFooter ? styles.footerSticky : ""].join(" ")} data-sticky-footer={stickyFooter ? "" : undefined}>
         <Button variant="secondary" onClick={onCancel}>
           취소
         </Button>
         <Button type="submit" loading={mutation.pending} disabled={!online || pendingDelete}>
-          투표 열기
+          투표 만들기
         </Button>
       </div>
-      {!online ? <p className={styles.help}>연결되면 다시 시도해 주세요.</p> : null}
     </form>
   );
 }

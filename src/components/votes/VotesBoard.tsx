@@ -5,7 +5,7 @@
 import { CalendarClock, CircleAlert, MapPin, Plus, RotateCw, TriangleAlert, Vote as VoteIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDeadline } from "@/domain/date";
-import type { Schedule } from "@/domain/types";
+import type { Schedule, Vote } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useNow } from "@/hooks/useNow";
 import { useScheduleView, useSchedules } from "@/hooks/useSchedule";
@@ -34,6 +34,8 @@ export function useVotesContext(): VotesState {
 
 export type VoteTab = "open" | "closed";
 
+const VoteTabContext = createContext<VoteTab>("open");
+
 /** 목록 · 패널 사이를 오갈 때 탭을 유지하는 주소 */
 export function votesHref(teamId: string, path = "", tab: VoteTab = "open", extra = ""): string {
   const q = new URLSearchParams(extra);
@@ -42,37 +44,56 @@ export function votesHref(teamId: string, path = "", tab: VoteTab = "open", extr
   return `/teams/${encodeURIComponent(teamId)}/votes${path}${qs ? `?${qs}` : ""}`;
 }
 
+/** 지금 보이는 탭. 주소에 ?tab=이 없으면 열린 투표의 상태(진행 중 / 마감)를 따른다 (딥링크 /votes/<id>) */
 export function useVoteTab(): VoteTab {
-  return useSearchParams().get("tab") === "closed" ? "closed" : "open";
+  return useContext(VoteTabContext);
+}
+
+/** 탭 링크는 ?tab=open|closed를 꼭 적는다 (고른 투표의 상태보다 사용자가 누른 탭이 먼저) */
+function tabHref(teamId: string, path: string, tab: VoteTab): string {
+  return votesHref(teamId, path, tab, tab === "open" ? "tab=open" : "");
+}
+
+function resolveTab(param: string | null, selectedId: string | null, byId: ReadonlyMap<string, Vote>): VoteTab {
+  if (param === "closed" || param === "open") return param;
+  const v = selectedId ? byId.get(selectedId) : undefined;
+  if (!v) return "open";
+  const root = v.round === 2 && v.parentVoteId ? (byId.get(v.parentVoteId) ?? v) : v;
+  const runoff = root.runoffVoteId ? (byId.get(root.runoffVoteId) ?? null) : null;
+  return isThreadOpen({ root, runoff, active: runoff ?? root }) ? "open" : "closed";
 }
 
 export function VotesBoard({ children }: { children: ReactNode }) {
   const { teamId, team } = useTeam();
   const state = useVotes(teamId);
-  const tab = useVoteTab();
+  const param = useSearchParams().get("tab");
+  const params = useParams<{ voteId?: string }>();
+  const selectedId = params.voteId ? decodeURIComponent(params.voteId) : null;
+  const tab = resolveTab(param, selectedId, state.byId);
   return (
     <VotesContext.Provider value={state}>
-      <PageBody>
-        <TeamPageTitle page="투표" />
-        <PageHeader
-          eyebrow={team.name}
-          title="투표"
-          description="정할 게 있으면 투표로 정해요. 결과는 기록에 남아요."
-          actions={
-            <ButtonLink href={votesHref(teamId, "", tab, "new=agenda")} icon={<Plus size={20} strokeWidth={1.75} aria-hidden="true" />}>
-              투표 만들기
-            </ButtonLink>
-          }
-        />
-        <div className={styles.layout}>
-          <section className={styles.listColumn} aria-label="투표 목록">
-            <VoteList state={state} tab={tab} />
-          </section>
-          <aside className={styles.panel} aria-label="투표 상세">
-            {children}
-          </aside>
-        </div>
-      </PageBody>
+      <VoteTabContext.Provider value={tab}>
+        <PageBody>
+          <TeamPageTitle page="투표" />
+          <PageHeader
+            eyebrow={team.name}
+            title="투표"
+            actions={
+              <ButtonLink href={votesHref(teamId, "", tab, "new=agenda")} icon={<Plus size={20} strokeWidth={1.75} aria-hidden="true" />}>
+                투표 만들기
+              </ButtonLink>
+            }
+          />
+          <div className={styles.layout}>
+            <section className={styles.listColumn} aria-label="투표 목록">
+              <VoteList state={state} tab={tab} />
+            </section>
+            <aside className={styles.panel} aria-label="투표 상세">
+              {children}
+            </aside>
+          </div>
+        </PageBody>
+      </VoteTabContext.Provider>
     </VotesContext.Provider>
   );
 }
@@ -104,13 +125,20 @@ function VoteList({ state, tab }: { state: VotesState; tab: VoteTab }) {
   const loading = state.status === "loading" || scheduleStatus === "loading";
   const openCount = open.length + openSchedules.length;
 
+  // 딥링크로 들어오면 고른 투표가 목록에서 보이게 스크롤한다
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (loading || !selectedId) return;
+    listRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [loading, selectedId, tab]);
+
   return (
-    <>
+    <div ref={listRef} className={styles.listInner}>
       <nav className={styles.tabs} aria-label="투표 구분">
-        <Link href={votesHref(teamId, selectedId ? `/${selectedId}` : "", "open")} className={styles.tab} aria-current={tab === "open" ? "page" : undefined}>
+        <Link href={tabHref(teamId, selectedId ? `/${selectedId}` : "", "open")} className={styles.tab} aria-current={tab === "open" ? "page" : undefined}>
           진행 중 <span className={styles.tabCount}>{loading ? "–" : openCount}</span>
         </Link>
-        <Link href={votesHref(teamId, selectedId ? `/${selectedId}` : "", "closed")} className={styles.tab} aria-current={tab === "closed" ? "page" : undefined}>
+        <Link href={tabHref(teamId, selectedId ? `/${selectedId}` : "", "closed")} className={styles.tab} aria-current={tab === "closed" ? "page" : undefined}>
           마감 <span className={styles.tabCount}>{loading ? "–" : closed.length}</span>
         </Link>
       </nav>
@@ -138,7 +166,7 @@ function VoteList({ state, tab }: { state: VotesState; tab: VoteTab }) {
           <div className={styles.emptyBox}>
             <EmptyState
               icon={<VoteIcon size={20} strokeWidth={1.75} />}
-              title="진행 중인 투표가 없어요. 정할 게 있나요?"
+              title="진행 중인 투표가 없어요"
               action={
                 team.status === "active" ? (
                   <ButtonLink href={votesHref(teamId, "", "open", "new=agenda")} variant="secondary" size="sm">
@@ -160,7 +188,7 @@ function VoteList({ state, tab }: { state: VotesState; tab: VoteTab }) {
         )
       ) : closed.length === 0 ? (
         <div className={styles.emptyBox}>
-          <EmptyState icon={<VoteIcon size={20} strokeWidth={1.75} />} title="끝난 투표가 여기에 기록돼요" />
+          <EmptyState icon={<VoteIcon size={20} strokeWidth={1.75} />} title="마감된 투표가 없어요" />
         </div>
       ) : (
         <ul className={styles.list}>
@@ -169,7 +197,7 @@ function VoteList({ state, tab }: { state: VotesState; tab: VoteTab }) {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
 
@@ -181,7 +209,7 @@ function VoteListItem({ thread, uid, now, selected, tab }: { thread: VoteThread;
   const state = threadState(thread, uid, now);
   const badge = STATE_BADGE[state];
   const Icon = TYPE_ICON[root.type];
-  // 추방 투표는 목록에는 보이되 상세는 사건 화면에서 (3.4)
+  // 내보내기 투표는 목록에는 보이되 상세는 경고 화면에서 (3.4)
   const href =
     root.type === "kick" && root.caseId
       ? `/teams/${encodeURIComponent(teamId)}/cases/${encodeURIComponent(root.caseId)}`
@@ -205,7 +233,7 @@ function VoteListItem({ thread, uid, now, selected, tab }: { thread: VoteThread;
               <>
                 <span>{now >= active.closesAt ? "마감 시각이 지나 집계 중이에요" : formatDeadline(active.closesAt, now)}</span>
                 <span aria-hidden="true">·</span>
-                <span className="tabular">{participationText(active)} 참여</span>
+                <span className="tabular">{participationText(active)}명 참여</span>
               </>
             ) : (
               <>
@@ -215,13 +243,13 @@ function VoteListItem({ thread, uid, now, selected, tab }: { thread: VoteThread;
                 {root.status !== "cancelled" ? (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular">{participationText(active)} 참여</span>
+                    <span className="tabular">{participationText(active)}명 참여</span>
                   </>
                 ) : null}
               </>
             )}
           </span>
-          {root.type === "kick" ? <span className={styles.itemNote}>사건 화면에서 진행해요</span> : null}
+          {root.type === "kick" ? <span className={styles.itemNote}>경고 화면에서 진행해요</span> : null}
         </span>
       </Link>
     </li>
@@ -246,10 +274,10 @@ function ScheduleListItem({ schedule, now }: { schedule: Schedule; now: number }
           </span>
           <span className={styles.itemTitle}>{schedule.title}</span>
           <span className={styles.itemMeta}>
-            <span>{now >= schedule.closesAt ? "입력 기한 지남" : formatDeadline(schedule.closesAt, now)}</span>
+            <span>{now >= schedule.closesAt ? "입력 마감 지남" : formatDeadline(schedule.closesAt, now)}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular">
-              {view.status === "ready" ? `${view.responded}/${memberUids.length}` : "–"} 입력
+              {view.status === "ready" ? `${view.responded}/${memberUids.length}명` : "–"} 입력
             </span>
           </span>
         </span>

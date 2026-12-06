@@ -119,7 +119,7 @@ export async function createMeeting(uid: Uid, teamId: string, body: CreateMeetin
       const existing = await tx.get(ref);
       if (existing.exists) {
         if (existing.get("createdBy") === uid) return { meetingId: ref.id, updatedAt: now };
-        throw validationError({ id: "이미 있는 ID예요." });
+        throw validationError({ id: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." });
       }
     }
     await assertMeetingCapacity(tx, teamRef);
@@ -175,9 +175,9 @@ export async function editMeeting(uid: Uid, teamId: string, meetingId: string, b
 export const ATTENDANCE_TEXT = {
   notStarted: "회의가 시작된 뒤에 불참을 확인할 수 있어요.",
   tooEarly: "참석은 회의 시작 30분 전부터 표시할 수 있어요.",
-  locked: "참석 기록이 잠겼어요. 회의 시작 24시간 뒤에는 바꿀 수 없어요.",
-  selfOnly: "남의 참석은 본인이 표시해요. 다른 팀원에게는 '불참 확인'만 할 수 있어요.",
-  presentFirst: "내 참석을 먼저 표시해 주세요. 회의에 참석한 사람만 불참을 확인할 수 있어요.",
+  locked: "회의 시작 24시간 뒤라 참석 기록을 바꿀 수 없어요.",
+  selfOnly: "다른 팀원에게는 “불참 확인”만 할 수 있어요.",
+  presentFirst: "내 참석을 먼저 “참석”으로 표시해 주세요.",
   notConfirmed: "내가 확인한 불참이 없어요.",
 } as const;
 

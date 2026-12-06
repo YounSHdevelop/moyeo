@@ -10,6 +10,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
 import { formatShortDate, formatTime } from "@/domain/date";
 import { attendanceSummary, isRecordOnly, nextMeetingTitle, splitMeetings } from "@/domain/meeting";
@@ -87,16 +88,11 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
         compact
         icon={<NotebookPen {...ICON} />}
         title="아직 회의가 없어요"
-        description="일정을 확정하면 회의가 자동으로 만들어져요."
+        description="일정에서 시간을 확정하면 회의가 자동으로 생겨요"
         action={
-          <div className={styles.emptyActions}>
-            <ButtonLink href={`${base}/schedule`} size="sm" variant="secondary" icon={<CalendarClock size={16} strokeWidth={1.75} aria-hidden="true" />}>
-              일정 잡기
-            </ButtonLink>
-            <Button size="sm" variant="secondary" icon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={openCreate}>
-              직접 추가
-            </Button>
-          </div>
+          <ButtonLink href={`${base}/schedule`} size="sm" variant="secondary" icon={<CalendarClock size={16} strokeWidth={1.75} aria-hidden="true" />}>
+            일정과 장소 열기
+          </ButtonLink>
         }
       />
     );
@@ -135,7 +131,7 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
                     <span className={styles.listTitle}>{nextMeetingTitle(meetings.data.length + i)}</span>
                     <span className={styles.listMeta}>{s.title}</span>
                     <StatusBadge kind="pending" showIcon={false}>
-                      미확정 · 일정 조율 중
+                      시간 맞추는 중
                     </StatusBadge>
                   </Link>
                 </li>
@@ -177,7 +173,7 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
                       <td className={styles.num}>
                         {s.present}/{s.total}
                       </td>
-                      <td>{s.absentUids.length ? s.absentUids.map((u) => displayName(memberById(u))).join(" · ") : "—"}</td>
+                      <td>{s.absentUids.length ? s.absentUids.map((u) => displayName(memberById(u))).join(", ") : <span className={styles.muted}>없음</span>}</td>
                     </tr>
                   );
                 })}
@@ -191,17 +187,17 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
 
   return (
     <MeetingsContext.Provider value={ctx}>
-      <div className={styles.page}>
+      <PageBody>
         <TeamPageTitle page="회의록" />
-        <div className={styles.head}>
-          <div className={styles.headTitles}>
-            <p className={styles.eyebrow}>{team.name}</p>
-            <h1>회의록</h1>
-          </div>
-          <Button icon={<Plus {...ICON} aria-hidden="true" />} onClick={openCreate}>
-            회의 추가
-          </Button>
-        </div>
+        <PageHeader
+          eyebrow={team.name}
+          title="회의록"
+          actions={
+            <Button icon={<Plus {...ICON} aria-hidden="true" />} onClick={openCreate}>
+              회의 만들기
+            </Button>
+          }
+        />
         <div className={styles.workspace}>
           <nav className={styles.listPane} aria-label="회의 목록">
             {list}
@@ -209,7 +205,7 @@ export function MeetingsShell({ children }: { children: ReactNode }) {
           <div className={styles.detailPane}>{children}</div>
         </div>
         <MeetingCreateDialog open={createOpen} onClose={() => setCreateOpen(false)} nextTitle={nextMeetingTitle(meetings.data.length)} />
-      </div>
+      </PageBody>
     </MeetingsContext.Provider>
   );
 }

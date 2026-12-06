@@ -97,10 +97,10 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
     } catch (e) {
       if (e instanceof NotesConflictError) {
         dispatch({ type: "SAVE_CONFLICT", by: e.byUid });
-        setLive("다른 사람이 먼저 메모를 수정했어요.");
+        setLive("다른 팀원이 먼저 메모를 고쳤어요.");
       } else {
         dispatch({ type: "SAVE_ERROR" });
-        toast.error("저장하지 못했어요. 내용은 그대로 두었어요.");
+        toast.error("메모를 저장하지 못했어요.");
       }
     }
   };
@@ -110,7 +110,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
       await navigator.clipboard.writeText(state.draft);
       toast.success("내가 쓴 내용을 복사했어요.");
     } catch {
-      toast.error("복사하지 못했어요. 입력칸에서 직접 선택해 복사해 주세요.");
+      toast.error("복사하지 못했어요.");
     }
   };
 
@@ -129,7 +129,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
           {state.status === "saving"
             ? "저장 중"
             : state.status === "dirty"
-              ? "저장하지 않은 내용이 있어요 · 브라우저에 임시 저장 중"
+              ? "저장 전 (브라우저에 임시 저장 중)"
               : state.status === "conflict"
                 ? ""
                 : meeting.notesVersion > 0
@@ -147,7 +147,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
       {state.status === "conflict" ? (
         <div className={styles.conflict} role="alert">
           <p>
-            <strong>{who} 먼저 수정했어요.</strong> 내가 쓴 내용을 복사한 뒤 최신 내용을 불러오세요.
+            <strong>{who} 먼저 고쳤어요.</strong> 내가 쓴 내용을 복사한 뒤 최신 내용을 불러와 주세요.
           </p>
           <div className={styles.inlineActions}>
             <Button size="sm" variant="secondary" icon={<Copy size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={copyMine}>
@@ -171,7 +171,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
         className={[styles.notes, over ? styles.notesOver : ""].join(" ")}
         rows={7}
         value={state.draft}
-        placeholder="회의에서 나온 이야기를 적어 두세요."
+        placeholder="회의에서 나온 이야기를 적어 주세요."
         aria-describedby="notes-count"
         aria-invalid={over || undefined}
         onChange={(e) => dispatch({ type: "EDIT", text: e.target.value })}
@@ -184,7 +184,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
       />
       <div className={styles.notesFooter}>
         <span id="notes-count" className={over ? styles.errorText : styles.muted}>
-          {state.draft.length}/{NOTES_MAX}자{over ? " · 5000자까지 쓸 수 있어요" : ""}
+          {state.draft.length}/{NOTES_MAX}자{over ? ` (${NOTES_MAX}자까지 쓸 수 있어요)` : ""}
         </span>
         <div className={styles.inlineActions}>
           {state.status === "dirty" ? (
@@ -214,9 +214,9 @@ function NotesHistoryDialog({ open, onClose, meeting }: { open: boolean; onClose
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success("이 버전 내용을 복사했어요. 메모에 붙여넣어 되살릴 수 있어요.");
+      toast.success("이 버전 내용을 복사했어요.");
     } catch {
-      toast.error("복사하지 못했어요. 내용을 직접 선택해 복사해 주세요.");
+      toast.error("복사하지 못했어요.");
     }
   };
   return (
@@ -227,10 +227,10 @@ function NotesHistoryDialog({ open, onClose, meeting }: { open: boolean; onClose
         onClose();
       }}
       title="메모 이전 버전"
-      description="메모를 저장할 때마다 바로 전 내용이 최근 30개까지 남아요. 누구도 지울 수 없어요."
+      description="메모를 저장할 때마다 바로 전 내용이 30개까지 남아요."
     >
       {status === "loading" ? (
-        <p className={styles.muted}>불러오는 중이에요.</p>
+        <p className={styles.muted}>불러오는 중…</p>
       ) : versions.length === 0 ? (
         <p className={styles.muted}>아직 남은 이전 버전이 없어요.</p>
       ) : (

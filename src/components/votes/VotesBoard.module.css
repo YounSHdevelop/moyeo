@@ -62,7 +62,7 @@
   font-variant-numeric: tabular-nums;
   min-width: 20px;
   padding: 1px 6px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
   text-align: center;
@@ -186,4 +186,20 @@
 
 .skeletonGap {
   margin-top: var(--space-6);
+}
+
+.listInner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 만들기 양식이 열리면 패널 안 스크롤을 풀고 페이지가 스크롤된다 → 양식 아래 버튼 줄이 화면 아래에 붙는다 */
+@media (min-width: 1180px) {
+  .panel:has([data-sticky-footer]) {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }

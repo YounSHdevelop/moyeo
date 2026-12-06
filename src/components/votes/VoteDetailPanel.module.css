@@ -92,7 +92,7 @@
 }
 
 .result strong {
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .drawn {
@@ -139,22 +139,16 @@
 .timeline {
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
   font: var(--text-small);
   color: var(--color-text-secondary);
 }
 
-.timeline li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.arrow {
+.timelineDate {
+  display: inline-block;
+  min-width: 64px;
   color: var(--color-text-tertiary);
-  margin-right: var(--space-1);
 }
 
 .footer {

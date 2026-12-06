@@ -1,12 +1,13 @@
 "use client";
 
 // 회의록 상세 (4.4 화면 6 오른쪽): 일시 · 장소 · 참석 체크 · 메모 · 결정 사항 → 할 일
-import { CircleAlert, Clock, FileClock, Lock, LockOpen, MapPin, Pencil, Scale } from "lucide-react";
+import { Clock, FileClock, Lock, LockOpen, MapPin, Pencil, Scale } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyPanel } from "@/components/ui/EmptyPanel";
+import { MoreRules } from "@/components/ui/MoreRules";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
@@ -48,11 +49,7 @@ import { nowMs } from "@/services/serverClock";
 export function MeetingDetailEmpty() {
   const { meetings, status } = useMeetingsList();
   if (status !== "ready" || meetings.length === 0) return null;
-  return (
-    <div className={styles.detailEmpty}>
-      <EmptyState compact title="왼쪽에서 회의를 고르면 회의록이 보여요" description="참석 · 메모 · 결정 사항을 한곳에서 볼 수 있어요." />
-    </div>
-  );
+  return <EmptyPanel>회의를 고르면 회의록이 보여요</EmptyPanel>;
 }
 
 export function MeetingDetail() {
@@ -72,11 +69,7 @@ export function MeetingDetail() {
   }
   if (status === "error") return null; // 목록 쪽에서 다시 시도를 보여 준다
   if (!meeting) {
-    return (
-      <div className={styles.detailEmpty}>
-        <EmptyState compact icon={<CircleAlert size={20} strokeWidth={1.75} />} title="지워졌거나 없는 회의예요" description="왼쪽 목록에서 회의를 골라 주세요." />
-      </div>
-    );
+    return <EmptyPanel>지워졌거나 없는 회의예요</EmptyPanel>;
   }
   return <MeetingView key={meeting.id} meeting={meeting} />;
 }
@@ -102,7 +95,7 @@ function MeetingView({ meeting }: { meeting: Meeting }) {
             <p className={styles.detailMeta}>
               <Clock size={16} strokeWidth={1.75} aria-hidden="true" />
               {formatDate(meeting.heldAt)} {formatTime(meeting.heldAt)}
-              {meeting.endAt ? ` ~ ${formatTime(meeting.endAt)}` : ""}
+              {meeting.endAt ? `~${formatTime(meeting.endAt)}` : ""}
             </p>
             {meeting.place ? (
               <p className={styles.detailMeta}>
@@ -148,7 +141,7 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
     if (!user || selfMark(meeting, user.uid) === value) return;
     setLive(`내 참석을 ${value === "present" ? "참석" : "불참"}으로 표시했어요.`);
     setAttendance(getClientDb(), { teamId, uid: user.uid }, meeting, user.uid, value).catch((e: unknown) => {
-      toast.error(`참석을 저장하지 못했어요. 원래대로 되돌렸어요. ${writeErrorHint(e)}`);
+      toast.error(`참석을 저장하지 못했어요. ${writeErrorHint(e)}`);
     });
   };
   const confirmAbsent = (uid: string) => {
@@ -162,7 +155,7 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
     if (!user) return;
     setLive(`${nameOf(uid)}님 불참 확인을 거뒀어요.`);
     withdrawAbsenceConfirm(getClientDb(), { teamId, uid: user.uid }, meeting, uid).catch((e: unknown) => {
-      toast.error(`거두지 못했어요. ${writeErrorHint(e)}`);
+      toast.error(`불참 확인을 거두지 못했어요. ${writeErrorHint(e)}`);
     });
   };
 
@@ -179,14 +172,17 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
           {recordOnly ? (
             <StatusBadge kind="neutral" showIcon={false}>
               <FileClock size={14} strokeWidth={1.75} aria-hidden="true" />
-              기록용(근거 아님)
+              기록용
             </StatusBadge>
           ) : null}
           {phase === "locked" ? (
-            <StatusBadge kind="neutral" showIcon={false}>
-              <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
-              참석 기록 잠김 · {formatShortDateTime(meeting.attendanceLockAt)}
-            </StatusBadge>
+            <>
+              <span className={styles.muted}>회의 24시간 뒤에는 바꿀 수 없어요</span>
+              <StatusBadge kind="neutral" showIcon={false}>
+                <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+                참석 기록 고정됨
+              </StatusBadge>
+            </>
           ) : phase === "open" ? (
             <StatusBadge kind="info" showIcon={false}>
               <LockOpen size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -194,13 +190,13 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
             </StatusBadge>
           ) : (
             <StatusBadge kind="neutral" showIcon={false}>
-              예정 · 시작 30분 전부터 내 참석을 표시해요
+              예정
             </StatusBadge>
           )}
         </div>
       </div>
       {recordOnly ? (
-        <p className={styles.hint}>지난 시각으로 만든 회의라 참석 기록은 남지만 경고 근거로는 쓰이지 않아요.</p>
+        <p className={styles.hint}>지난 시각으로 만든 회의라 경고 근거로는 쓰이지 않아요.</p>
       ) : null}
       <ul className={styles.attendanceList}>
         {uids.map((uid) => {
@@ -233,22 +229,23 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
                   </div>
                 ) : (
                   <span className={shown === "absent" ? styles.absentText : shown === "present" ? styles.presentText : styles.muted}>
-                    {shown === "present" ? "참석" : shown === "absent" ? "불참" : phase === "upcoming" ? "—" : "표시 안 함"}
+                    {shown === "present" ? "참석" : shown === "absent" ? "불참" : phase === "upcoming" ? "표시 전" : "표시 안 함"}
                   </span>
                 )}
               </div>
               <div className={styles.attendanceMeta}>
-                {own ? <span className={styles.muted}>본인 표시</span> : null}
+                {own ? <span className={styles.muted}>직접 체크함</span> : null}
                 {!own && meeting.attendanceMarks === undefined && meeting.attendance[uid] ? <span className={styles.muted}>예전 기록</span> : null}
                 {state === "disputed" ? (
                   <StatusBadge kind="soon" showIcon={false}>
                     <Scale size={14} strokeWidth={1.75} aria-hidden="true" />
-                    다툼 · 근거 제외
+                    서로 달라 근거에서 뺌
                   </StatusBadge>
                 ) : null}
                 {confirmers.length > 0 ? (
                   <span className={styles.muted}>
-                    불참 확인 {counted}/{ABSENCE_CONFIRMERS} · {confirmers.map(nameOf).join(", ")}
+                    팀원 {confirmers.length}명이 불참 확인 ({confirmers.map(nameOf).join(", ")})
+                    {counted < ABSENCE_CONFIRMERS ? `. ${ABSENCE_CONFIRMERS}명이 확인해야 불참으로 남아요` : ""}
                   </span>
                 ) : null}
                 {!mine && isMember && confirmOpen && myUid ? (
@@ -275,18 +272,27 @@ function Attendance({ meeting, now }: { meeting: Meeting; now: number }) {
       </ul>
       {confirmOpen && myUid && !iAmPresent ? (
         <p id="att-present-first" className={styles.hint}>
-          남의 불참을 확인하려면 먼저 내 참석을 &ldquo;참석&rdquo;으로 표시해 주세요.
+          다른 팀원의 불참을 확인하려면 먼저 내 참석을 &ldquo;참석&rdquo;으로 표시해 주세요.
         </p>
       ) : null}
-      <p className={styles.hint}>
-        {phase === "upcoming"
-          ? `회의 시작 30분 전(${formatShortDateTime(meeting.heldAt - SELF_MARK_LEAD_MS)})부터 내 참석을 표시할 수 있어요.`
-          : phase === "open"
-            ? `참석은 각자 직접 표시해요. 다른 팀원에게는 "불참 확인"만 할 수 있고, 참석한 ${ABSENCE_CONFIRMERS}명 이상이 확인해야 불참으로 남아요. 확인받은 사람에게는 알림이 가요.`
-            : myUid && now < personalLockAt(meeting, myUid)
-              ? `다른 팀원이 내 불참을 확인해서 ${formatShortDateTime(personalLockAt(meeting, myUid))}까지 직접 참석을 표시할 수 있어요.`
-              : "잠긴 참석 기록은 누구도 고칠 수 없어요."}
-      </p>
+      {phase === "upcoming" ? (
+        <p className={styles.hint}>{formatShortDateTime(meeting.heldAt - SELF_MARK_LEAD_MS)}부터 내 참석을 표시할 수 있어요.</p>
+      ) : phase === "open" ? (
+        <>
+          <p className={styles.hint}>
+            참석은 본인이 직접 표시해요. 안 온 사람은 {ABSENCE_CONFIRMERS}명이 &ldquo;불참 확인&rdquo;을 눌러야 불참으로 남아요.
+          </p>
+          <MoreRules>
+            <p>불참 확인은 내 참석을 &ldquo;참석&rdquo;으로 표시한 사람만 할 수 있어요.</p>
+            <p>불참 확인을 받은 사람에게는 알림이 가요.</p>
+            <p>회의 시작 24시간 뒤에는 참석 기록이 고정돼요.</p>
+          </MoreRules>
+        </>
+      ) : myUid && now < personalLockAt(meeting, myUid) ? (
+        <p className={styles.hint}>
+          다른 팀원이 내 불참을 확인해서 {formatShortDateTime(personalLockAt(meeting, myUid))}까지 직접 참석을 표시할 수 있어요.
+        </p>
+      ) : null}
       <p className="sr-only" aria-live="polite">
         {live}
       </p>
@@ -338,7 +344,7 @@ function MeetingEditForm({ meeting, now, onDone }: { meeting: Meeting; now: numb
         <TextField label="시작" type="time" value={form.startTime} error={errors.startTime} onChange={set("startTime")} disabled={started} />
         <TextField label="끝" optional type="time" value={form.endTime} error={errors.endTime} onChange={set("endTime")} />
       </div>
-      {started ? <p className={styles.hint}>이미 시작한 회의라 날짜 · 시작 시각은 바꿀 수 없어요(참석 기록 보호).</p> : null}
+      {started ? <p className={styles.hint}>이미 시작한 회의라 날짜와 시작 시각은 바꿀 수 없어요.</p> : null}
       <TextField label="장소" optional value={form.place} maxLength={PLACE_MAX} error={errors.place} onChange={set("place")} />
       <div className={styles.formFooter}>
         <Button variant="secondary" size="sm" onClick={onDone}>

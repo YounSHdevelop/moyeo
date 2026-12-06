@@ -1,7 +1,7 @@
 "use client";
 
-// 결정 사항 → 할 일 (E4): 한 줄(내용 · 담당 · 마감)마다 "할 일로 만들기".
-// 한 번 만든 줄은 "연결됨 · 보기"(중복 생성 방지), 불참자에게 배정하면 자동으로 "수락 대기", 연결된 카드가 보관되면 안내.
+// 결정 사항에서 할 일 만들기 (E4): 한 줄(내용 · 담당 · 마감)마다 "할 일로 만들기".
+// 한 번 만든 줄은 "할 일 보기"(중복 생성 방지), 불참자에게 배정하면 자동으로 "수락 대기", 연결된 카드가 보관되면 안내.
 import { ArrowRight, Link2, ListChecks, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { dueAtFromDateKey, formatMonthDay } from "@/domain/date";
+import { quoted } from "@/domain/josa";
 import { DECISIONS_MAX, DECISION_TEXT_MAX, decisionInputSchema, displayAttendance } from "@/domain/meeting";
 import { orderAt, groupByStatus } from "@/domain/task";
 import type { Decision, Meeting } from "@/domain/types";
@@ -39,7 +40,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
       const todo = groupByStatus(tasks.all).todo;
       await decisionToTask(getClientDb(), actor, meeting.id, d.id, { order: orderAt(todo, 0), memberUids: members.map((m) => m.uid) });
       const absent = d.assigneeUid && displayAttendance(meeting, d.assigneeUid) === "absent";
-      setLive(`"${d.text}"을(를) 할 일로 만들었어요.${absent ? " 불참자에게 배정돼 수락 대기 상태예요." : ""}`);
+      setLive(`${quoted(d.text, "을/를")} 할 일로 만들었어요.${absent ? " 불참한 사람에게 배정돼 수락을 기다려요." : ""}`);
       toast.success("할 일로 만들었어요.");
     } catch (e) {
       if (e instanceof DecisionError && e.code === "ALREADY_LINKED") toast.info("이미 할 일로 만든 줄이에요.");
@@ -53,7 +54,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
     if (!actor) return;
     try {
       await updateDecision(getClientDb(), actor, meeting.id, d.id, null);
-      setLive(`결정 사항 "${d.text}"을(를) 지웠어요.`);
+      setLive(`결정 사항 ${quoted(d.text, "을/를")} 지웠어요.`);
     } catch (e) {
       toast.error(e instanceof DecisionError && e.code === "ALREADY_LINKED" ? "할 일로 만든 줄은 지울 수 없어요." : `지우지 못했어요. ${writeErrorHint(e)}`);
     }
@@ -63,13 +64,13 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
     <section className={styles.section} aria-labelledby="dec-h">
       <div className={styles.sectionHead}>
         <h3 id="dec-h">
-          결정 사항 → 할 일 <span className={styles.countLabel}>{meeting.decisions.length}</span>
+          결정 사항 <span className={styles.countLabel}>{meeting.decisions.length}</span>
         </h3>
       </div>
       {meeting.decisions.length === 0 ? (
         <p className={styles.emptyLine}>
           <ListChecks size={16} strokeWidth={1.75} aria-hidden="true" />
-          회의에서 정한 &apos;누가 · 무엇을 · 언제까지&apos;를 적으면 할 일로 바로 만들 수 있어요.
+          회의에서 정한 일을 적으면 바로 할 일로 만들 수 있어요.
         </p>
       ) : (
         <ol className={styles.decisionList}>
@@ -85,12 +86,13 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
                 <div className={styles.decisionText}>
                   <span className={styles.strong}>{d.text}</span>
                   <span className={styles.muted}>
-                    {d.assigneeUid ? displayName(assignee) : "담당 미정"} · {d.dueAt ? formatMonthDay(d.dueAt) : "마감 없음"}
+                    {d.assigneeUid ? displayName(assignee) : "담당 없음"} · {d.dueAt ? formatMonthDay(d.dueAt) : "마감 없음"}
                   </span>
-                  {d.taskId && task?.acceptance === "pending" && absentAssignee ? (
-                    <StatusBadge kind="pending">불참자 배정 · 수락 대기</StatusBadge>
-                  ) : d.taskId && task?.acceptance === "pending" ? (
-                    <StatusBadge kind="pending">수락 대기</StatusBadge>
+                  {d.taskId && task?.acceptance === "pending" ? (
+                    <span className={styles.badgeLine}>
+                      <StatusBadge kind="pending">수락 대기</StatusBadge>
+                      {absentAssignee ? <span className={styles.muted}>불참한 사람에게 배정됨</span> : null}
+                    </span>
                   ) : null}
                   {task?.archived ? <span className={styles.muted}>연결된 할 일이 보관됐어요.</span> : null}
                 </div>
@@ -101,9 +103,9 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
                       size="sm"
                       variant="secondary"
                       icon={<Link2 size={16} strokeWidth={1.75} aria-hidden="true" />}
-                      aria-label={`연결됨 · 보기: "${d.text}" 할 일`}
+                      aria-label={`“${d.text}” 할 일 보기`}
                     >
-                      연결됨 · 보기
+                      할 일 보기
                     </ButtonLink>
                   ) : (
                     <>
@@ -114,7 +116,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
                         size="sm"
                         variant="ghost"
                         iconOnly
-                        aria-label={`결정 사항 "${d.text}" 지우기`}
+                        aria-label={`결정 사항 “${d.text}” 지우기`}
                         icon={<Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />}
                         onClick={() => void remove(d)}
                       />
@@ -131,7 +133,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
           meeting={meeting}
           onDone={(text) => {
             setAdding(false);
-            if (text) setLive(`결정 사항 "${text}"을(를) 추가했어요.`);
+            if (text) setLive(`결정 사항 ${quoted(text, "을/를")} 추가했어요.`);
           }}
         />
       ) : (
@@ -151,7 +153,7 @@ export function DecisionList({ meeting }: { meeting: Meeting }) {
         </div>
       )}
       <p className={styles.hint}>
-        만든 할 일은 <Link href={`${base}/tasks`}>역할분담 보드</Link>의 &quot;할 일&quot; 열 맨 위에 들어가요. 남에게 배정하면 그 사람이 수락해야 확정돼요.
+        만든 할 일은 <Link href={`${base}/tasks`}>역할분담</Link>의 &ldquo;시작 전&rdquo; 열 맨 위에 들어가요. 다른 사람에게 배정하면 그 사람이 수락해야 확정돼요.
       </p>
       <p className="sr-only" aria-live="polite">
         {live}
@@ -188,7 +190,7 @@ function DecisionForm({ meeting, onDone }: { meeting: Meeting; onDone: (text: st
           await addDecision(getClientDb(), { teamId, uid: user.uid }, meeting.id, parsed.data);
           onDone(parsed.data.text);
         } catch (err) {
-          toast.error(err instanceof DecisionError && err.code === "LIMIT" ? `결정 사항은 ${DECISIONS_MAX}개까지예요.` : `저장하지 못했어요. 내용은 그대로 두었어요. ${writeErrorHint(err)}`);
+          toast.error(err instanceof DecisionError && err.code === "LIMIT" ? `결정 사항은 ${DECISIONS_MAX}개까지예요.` : `저장하지 못했어요. ${writeErrorHint(err)}`);
         } finally {
           setSaving(false);
         }
@@ -201,7 +203,7 @@ function DecisionForm({ meeting, onDone }: { meeting: Meeting; onDone: (text: st
             누가
           </label>
           <select id="decision-assignee" className={styles.select} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="">담당 미정</option>
+            <option value="">담당 없음</option>
             {members.map((m) => (
               <option key={m.uid} value={m.uid}>
                 {m.nickname}

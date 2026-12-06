@@ -147,7 +147,7 @@ export function useAutoFinalize(teamId: string, votes: readonly Vote[]): void {
 export function ballotErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "VOTE_CLOSED") return "방금 마감된 투표예요.";
-    if (e.code === "NOT_ELIGIBLE") return "투표가 열린 뒤에 합류해서 이번 투표권은 없어요.";
+    if (e.code === "NOT_ELIGIBLE") return "투표가 열린 뒤에 들어와서 이번 투표권은 없어요.";
     if (e.code === "NETWORK") return "연결되면 다시 시도해 주세요.";
     if (e.code === "RATE_LIMITED") return e.message;
   }

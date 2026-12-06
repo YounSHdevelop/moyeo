@@ -1,9 +1,8 @@
 "use client";
 
 // 투표 화면 오른쪽 패널 자리: 목록만 볼 때(page.tsx) · 상세(/votes/[voteId]).
-import { MousePointerClick } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyPanel } from "@/components/ui/EmptyPanel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { VoteFormType } from "@/domain/voteForm";
 import { useTeam } from "@/hooks/useTeam";
@@ -22,15 +21,7 @@ export function VotesIndexPanel() {
     const type = (FORM_TYPES as readonly string[]).includes(raw) ? (raw as VoteFormType) : "agenda";
     return <CreatePanel type={type} fromId={fromId} />;
   }
-  return (
-    <PanelFrame>
-      <EmptyState
-        icon={<MousePointerClick size={20} strokeWidth={1.75} />}
-        title="투표를 고르면 여기에 자세한 내용이 보여요"
-        description="새로 정할 게 있으면 위의 투표 만들기를 눌러 주세요."
-      />
-    </PanelFrame>
-  );
+  return <EmptyPanel>투표를 고르면 자세한 내용이 보여요</EmptyPanel>;
 }
 
 function CreatePanel({ type, fromId }: { type: VoteFormType; fromId: string | null }) {
@@ -52,6 +43,7 @@ function CreatePanel({ type, fromId }: { type: VoteFormType; fromId: string | nu
         key={`${type}:${from?.id ?? ""}`}
         initialType={type}
         from={from}
+        stickyFooter
         onCreated={(voteId) => router.push(votesHref(teamId, `/${voteId}`, "open"))}
         onCancel={() => router.push(votesHref(teamId, "", tab))}
       />

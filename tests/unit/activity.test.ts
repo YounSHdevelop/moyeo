@@ -12,7 +12,7 @@ import { kstMs } from "../../src/domain/date";
 import type { Log, LogType } from "../../src/domain/types";
 import { NOW, U, tasks } from "./fixtures/webp3";
 
-const NAMES: Record<string, string> = { [U.minji]: "민지", [U.seojun]: "서준", [U.haeun]: "하은", [U.doyun]: "도윤", [U.me]: "나" };
+const NAMES: Record<string, string> = { [U.minji]: "민지", [U.seojun]: "서준", [U.haeun]: "하은", [U.doyun]: "도윤", [U.me]: "윤서" };
 const nameOf = (uid: string | null | undefined) => (uid ? (NAMES[uid] ?? "알 수 없는 사용자") : "알 수 없는 사용자");
 
 function log(type: LogType, actorUid: string, targetType: Log["targetType"], targetLabel: string, data: Log["data"] = {}, targetId = "x"): Log {
@@ -120,8 +120,8 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
 
   it("회의 기록은 회의 도메인 문장을 쓴다", () => {
     expect(describeLog(log("meeting.create", U.minji, "meeting", "5차 회의"), nameOf)).toBe('민지님이 “5차 회의”를 만들었어요');
-    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "todo", to: "doing" }), nameOf)).toBe('나님이 “로그인”을 진행 중으로 옮겼어요');
-    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "done", to: "todo" }), nameOf)).toBe('나님이 “로그인”을 완료에서 할 일로 되돌렸어요');
+    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "todo", to: "doing" }), nameOf)).toBe('윤서님이 “로그인”을 진행 중으로 옮겼어요');
+    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "done", to: "todo" }), nameOf)).toBe('윤서님이 “로그인”을 완료에서 시작 전으로 되돌렸어요');
   });
 });
 

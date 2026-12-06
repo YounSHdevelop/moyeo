@@ -1,10 +1,11 @@
 "use client";
 
 // 선택지 + 득표 막대 + 투표하기 (VoteCard 본체, 5.6). 투표 상세 패널과 일정 화면의 장소 투표 카드가 함께 쓴다.
-// 득표는 막대 + 숫자 + (기명이면) 이름으로 — 색만으로 구분하지 않는다. 내 선택에는 체크 아이콘과 "내 선택" 글자.
-import { Check, CircleCheck, ExternalLink, Plus } from "lucide-react";
+// 득표는 막대 + 숫자 + (이름 공개면) 이름으로 — 색만으로 구분하지 않는다. 내 선택에는 체크 아이콘과 "내 선택" 글자.
+import { Check, ExternalLink, Plus } from "lucide-react";
 import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import type { Vote } from "@/domain/types";
@@ -96,7 +97,7 @@ export function VoteBallot({ vote, now, legend, compact, readOnly }: VoteBallotP
     try {
       const r = await cast.cast(selected);
       setDraft(null);
-      toast.success(r.autoClosed ? "투표했어요. 모두 투표해서 투표가 마감됐어요." : voted ? "표를 바꿨어요." : "투표했어요.");
+      toast.success(r.autoClosed ? "투표했어요. 모두 투표해서 마감됐어요." : voted ? "다시 투표했어요." : "투표했어요.");
     } catch (err) {
       setDraft(null);
       toast.error(ballotErrorMessage(err));
@@ -140,15 +141,12 @@ export function VoteBallot({ vote, now, legend, compact, readOnly }: VoteBallotP
                     {o.label}
                   </label>
                   {isWinner ? (
-                    <span className={styles.tagWinner}>
-                      <CircleCheck size={14} strokeWidth={1.75} aria-hidden="true" />
-                      {vote.result?.outcome === "draw" ? "추첨으로 결정" : "결정"}
-                    </span>
+                    <StatusBadge kind="done">{vote.result?.outcome === "draw" ? "추첨으로 결정" : "결정"}</StatusBadge>
                   ) : null}
                   {isMine ? (
-                    <span className={styles.tagMine}>
+                    <StatusBadge kind="info" showIcon={false}>
                       <Check size={14} strokeWidth={2} aria-hidden="true" />내 선택
-                    </span>
+                    </StatusBadge>
                   ) : null}
                   {access.counts ? (
                     <span className={styles.count}>
@@ -189,13 +187,13 @@ export function VoteBallot({ vote, now, legend, compact, readOnly }: VoteBallotP
       {canVote ? (
         <div className={styles.actions}>
           <Button type="submit" size={compact ? "sm" : "md"} loading={cast.pending} disabled={!changed || !online}>
-            {voted ? "표 바꾸기" : "투표하기"}
+            {voted ? "다시 투표" : "투표하기"}
           </Button>
           <p className={styles.hint} aria-live="polite">
             {!online
               ? "연결되면 다시 시도해 주세요."
               : voted
-                ? "마감 전까지 표를 바꿀 수 있어요."
+                ? "마감 전까지 다시 투표할 수 있어요."
                 : vote.multiple
                   ? "여러 개를 고를 수 있어요."
                   : "하나를 고른 뒤 투표하기를 눌러 주세요."}
@@ -210,7 +208,7 @@ export function VoteBallot({ vote, now, legend, compact, readOnly }: VoteBallotP
   );
 }
 
-/** 후보 추가 (#16). 투표 form 안에 중첩 form을 둘 수 없으므로 버튼 + 입력칸으로 처리 */
+/** 선택지 추가 (#16). 투표 form 안에 중첩 form을 둘 수 없으므로 버튼 + 입력칸으로 처리 */
 function AddOptionForm({ teamId, vote, compact }: { teamId: string; vote: Vote; compact?: boolean }) {
   const toast = useToast();
   const online = useOnline();
@@ -225,15 +223,15 @@ function AddOptionForm({ teamId, vote, compact }: { teamId: string; vote: Vote; 
 
   async function save() {
     const e: Record<string, string> = {};
-    if (!label.trim()) e.label = "후보 이름을 입력해 주세요.";
-    else if (label.trim().length > 40) e.label = "후보 이름은 40자까지 쓸 수 있어요.";
+    if (!label.trim()) e.label = "선택지를 입력해 주세요.";
+    else if (label.trim().length > 40) e.label = "선택지는 40자까지 쓸 수 있어요.";
     if (url.trim() && !/^https:\/\//i.test(url.trim())) e.url = "https:// 로 시작하는 주소만 넣을 수 있어요.";
     setErrors(e);
     if (Object.keys(e).length) return;
     try {
       const r = await mutation.run({ label: label.trim(), note: note.trim(), url: url.trim() || null });
       if (!r) return;
-      toast.success("후보를 추가했어요.");
+      toast.success("선택지를 추가했어요.");
       setLabel("");
       setNote("");
       setUrl("");
@@ -254,14 +252,14 @@ function AddOptionForm({ teamId, vote, compact }: { teamId: string; vote: Vote; 
   if (!open) {
     return (
       <Button variant="ghost" size="sm" icon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setOpen(true)}>
-        후보 추가
+        선택지 추가
       </Button>
     );
   }
   return (
-    <div className={[styles.addBox, compact ? styles.addCompact : ""].join(" ")} role="group" aria-label="후보 추가">
-      <TextField label="후보 이름" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} error={errors.label} autoFocus />
-      <TextField label="메모" optional value={note} maxLength={60} placeholder="예: 무료 · 예약 필요" onChange={(e) => setNote(e.target.value)} onKeyDown={onEnter} error={errors.note} />
+    <div className={[styles.addBox, compact ? styles.addCompact : ""].join(" ")} role="group" aria-label="선택지 추가">
+      <TextField label="선택지" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} error={errors.label} autoFocus />
+      <TextField label="메모" optional value={note} maxLength={60} placeholder="예: 무료, 예약 필요" onChange={(e) => setNote(e.target.value)} onKeyDown={onEnter} error={errors.note} />
       {vote.type === "place" ? (
         <TextField label="지도 링크" optional value={url} inputMode="url" placeholder="https://" onChange={(e) => setUrl(e.target.value)} onKeyDown={onEnter} error={errors.url} />
       ) : null}

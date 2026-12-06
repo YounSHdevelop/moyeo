@@ -113,7 +113,7 @@ export type DeleteTeamBody = z.infer<typeof deleteTeamBody>;
 
 export const voteOptionInput = z.object({
   label: trimmed(1, 40, "선택지"),
-  note: trimmed(0, 60, "설명").default(""),
+  note: trimmed(0, 60, "메모").default(""),
   url: httpsUrl.nullable().default(null),
 });
 export type VoteOptionInput = z.infer<typeof voteOptionInput>;
@@ -151,7 +151,7 @@ export const proposeCaseBody = z.object({ targetUid: uid, reason: trimmed(20, 30
 export type ProposeCaseBody = z.infer<typeof proposeCaseBody>;
 
 /** #22 PUT …/cases/{caseId}/defense */
-export const defenseBody = z.object({ body: trimmed(1, 1000, "소명") });
+export const defenseBody = z.object({ body: trimmed(1, 1000, "해명") });
 export type DefenseBody = z.infer<typeof defenseBody>;
 
 /** #27 GET /api/me/cases/{caseId}?teamId= */

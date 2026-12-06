@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { MoreRules } from "@/components/ui/MoreRules";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { kstDateKey } from "@/domain/date";
@@ -22,7 +23,7 @@ type Errors = Partial<Record<keyof MeetingFormInput, string>>;
 
 export function MeetingCreateDialog({ open, onClose, nextTitle }: { open: boolean; onClose: () => void; nextTitle: string }) {
   return (
-    <Dialog open={open} onClose={onClose} title="회의 추가" description="일정 화면에서 시간을 확정하면 회의가 자동으로 만들어져요. 이미 정한 회의라면 여기서 바로 추가하세요.">
+    <Dialog open={open} onClose={onClose} title="회의 만들기" description="이미 정한 회의라면 여기서 만들어 주세요.">
       {/* 열 때마다 새 양식 (Dialog는 열렸을 때만 내용을 그린다) */}
       <MeetingCreateForm onClose={onClose} nextTitle={nextTitle} />
     </Dialog>
@@ -72,15 +73,20 @@ function MeetingCreateForm({ onClose, nextTitle }: { onClose: () => void; nextTi
         {backdated ? (
           <p className={styles.warnHint} role="status">
             <FileClock size={16} strokeWidth={1.75} aria-hidden="true" />
-            1시간 넘게 지난 시각이라 &ldquo;기록용&rdquo; 회의가 돼요. 회의록과 참석은 남지만 경고 근거로는 쓰이지 않아요.
+            지난 회의는 기록용으로만 남아요.
           </p>
         ) : null}
-        <p className={styles.hint}>참석은 각자 직접 표시해요. 시작 30분 전부터 시작 뒤 24시간까지 표시할 수 있고, 그 뒤에는 기록이 잠겨요.</p>
+        <p className={styles.hint}>참석은 시작 30분 전부터 각자 표시해요.</p>
+        <MoreRules>
+          <p>일정 화면에서 시간을 확정하면 회의가 자동으로 만들어져요.</p>
+          <p>참석은 시작 24시간 뒤까지 표시할 수 있고, 그 뒤에는 기록이 고정돼요.</p>
+          <p>1시간 넘게 지난 시각으로 만든 회의는 기록용이에요. 회의록과 참석은 남지만 경고 근거로는 쓰이지 않아요.</p>
+        </MoreRules>
         <div className={styles.formFooter}>
           <Button variant="secondary" onClick={onClose}>
             취소
           </Button>
-          <Button type="submit">만들기</Button>
+          <Button type="submit">회의 만들기</Button>
         </div>
       </form>
   );

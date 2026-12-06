@@ -2,7 +2,7 @@
 
 // 투표 상세 패널 (4.4 화면 5 오른쪽 패널 · 3.3 투표 엔진). 주소 /teams/{t}/votes/{voteId}.
 // 결선이 있으면 1차 투표와 결선을 한 패널에 함께 보여 준다 (결선 투표 주소로 들어와도 같은 화면).
-import { ArrowRight, CircleAlert, Clock, Link2, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { CircleAlert, Clock, Link2, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -96,12 +96,12 @@ export function VoteDetailPanel({ voteId }: { voteId: string }) {
       <PanelFrame>
         <EmptyState
           icon={<TriangleAlert size={20} strokeWidth={1.75} />}
-          title="추방 투표는 사건 화면에서 진행해요"
-          description="결과는 마감 뒤에 가결 · 부결로만 공개돼요."
+          title="내보내기 투표는 경고 화면에서 진행해요"
+          description="결과는 마감 뒤에 통과 여부만 공개돼요."
           action={
             thread.root.caseId ? (
               <ButtonLink href={`/teams/${encodeURIComponent(teamId)}/cases/${encodeURIComponent(thread.root.caseId)}`} variant="secondary" size="sm">
-                사건 보기
+                경고 보기
               </ButtonLink>
             ) : undefined
           }
@@ -140,9 +140,9 @@ function VoteDetail({ thread, listHref }: { thread: VoteThread; listHref: string
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/teams/${encodeURIComponent(teamId)}/votes/${encodeURIComponent(root.id)}`);
-      toast.success("링크를 복사했어요. 단톡에 붙여넣어 보세요.");
+      toast.success("링크를 복사했어요.");
     } catch {
-      toast.error("복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.");
+      toast.error("링크를 복사하지 못했어요.");
     }
   }
 
@@ -178,7 +178,7 @@ function VoteDetail({ thread, listHref }: { thread: VoteThread; listHref: string
         ) : null}
         {isOpen && !tallying && !active.eligibleUids.includes(uid) ? (
           <p className={styles.notice} role="note">
-            투표가 열린 뒤에 합류해서 이번 투표권은 없어요.
+            투표가 열린 뒤에 들어와서 이번 투표권은 없어요.
           </p>
         ) : null}
       </div>
@@ -238,7 +238,7 @@ function VoteDetail({ thread, listHref }: { thread: VoteThread; listHref: string
         open={confirmCancel}
         onClose={() => setConfirmCancel(false)}
         title="투표를 취소할까요?"
-        description="아직 아무도 투표하지 않아 취소할 수 있어요. 취소한 사실은 기록에 남아요."
+        description="아직 아무도 투표하지 않아 취소할 수 있어요."
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
@@ -263,7 +263,7 @@ function VoteDetail({ thread, listHref }: { thread: VoteThread; listHref: string
 
 function roundMeta(v: Vote): string {
   const when = v.status === "open" ? `${formatMonthDay(v.closesAt)} 마감 예정` : `${formatMonthDay(v.result?.finalizedAt ?? v.closesAt)} 마감`;
-  return `${when} · ${participationText(v)} 참여`;
+  return `${when} · ${participationText(v)}명 참여`;
 }
 
 /** 결과 한 줄 + 무효 · 취소면 "같은 내용으로 다시 열기" */
@@ -289,7 +289,7 @@ function ResultLine({ vote, root, teamId }: { vote: Vote; root: Vote; teamId: st
         <p>
           {r.outcome === "void_empty"
             ? "아무도 투표하지 않아 무효가 됐어요."
-            : `무효(참여 ${participationText(vote)}) · 과반 ${vote.quorum}명이 참여해야 결과가 인정돼요.`}
+            : `${vote.quorum}명 이상 참여하지 않아 무효가 됐어요 (${participationText(vote)}명 참여).`}
         </p>
         {reopen}
       </div>
@@ -299,12 +299,12 @@ function ResultLine({ vote, root, teamId }: { vote: Vote; root: Vote; teamId: st
   return (
     <p className={styles.result}>
       결과: <strong>{winner}</strong>
-      {r.outcome === "draw" ? <span className={styles.drawn}> · 결선도 동점이라 추첨으로 결정했어요</span> : null}
+      {r.outcome === "draw" ? <span className={styles.drawn}> (결선도 동점이라 추첨으로 정했어요)</span> : null}
     </p>
   );
 }
 
-/** 미참여 (기명 · 익명 모두 참여 여부는 공개) */
+/** 미참여 (이름 공개 · 비공개 모두 참여 여부는 공개) */
 function NotVoted({ thread, name }: { thread: VoteThread; name: (u: Uid) => string }) {
   const { root, runoff } = thread;
   if (root.status === "cancelled") return null;
@@ -321,9 +321,9 @@ function NotVoted({ thread, name }: { thread: VoteThread; name: (u: Uid) => stri
     const onlyA = a.filter((u) => !b.includes(u));
     const onlyB = b.filter((u) => !a.includes(u));
     const parts = [
-      ...both.map((u) => `${name(u)}(1차 · 결선 모두)`),
-      ...onlyA.map((u) => `${name(u)}(1차)`),
-      ...onlyB.map((u) => `${name(u)}(결선)`),
+      ...both.map((u) => `${name(u)} (1차, 결선)`),
+      ...onlyA.map((u) => `${name(u)} (1차)`),
+      ...onlyB.map((u) => `${name(u)} (결선)`),
     ];
     if (parts.length === 0) return null;
     text = parts.join(", ");
@@ -335,12 +335,12 @@ function NotVoted({ thread, name }: { thread: VoteThread; name: (u: Uid) => stri
   );
 }
 
-/** 기록: "11/17 민지님이 투표를 만듦 → 11/18 동점으로 결선 자동 생성 → 11/19 결과 확정" (문서 값에서 만든다) */
+/** 기록: 날짜 + 한 줄씩 (11/17 민지님이 투표를 만듦, 11/18 동점이라 결선이 열림, 11/19 결과 확정). 문서 값에서 만든다 */
 function Timeline({ thread, name }: { thread: VoteThread; name: (u: Uid) => string }) {
   const { root, runoff } = thread;
   const events: { at: number; text: string }[] = [{ at: root.createdAt, text: `${name(root.createdBy)}님이 투표를 만듦` }];
   if (root.status === "cancelled") events.push({ at: root.closesAt, text: "만든 사람이 취소함" });
-  if (root.result?.outcome === "tie_runoff") events.push({ at: root.result.finalizedAt, text: "동점으로 결선 자동 생성" });
+  if (root.result?.outcome === "tie_runoff") events.push({ at: root.result.finalizedAt, text: "동점이라 결선이 열림" });
   const final = runoff ?? root;
   if (final.result && final.result.outcome !== "tie_runoff") {
     const o = final.result.outcome;
@@ -357,8 +357,7 @@ function Timeline({ thread, name }: { thread: VoteThread; name: (u: Uid) => stri
       <ol className={styles.timeline}>
         {events.map((e, i) => (
           <li key={i}>
-            {i > 0 ? <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" className={styles.arrow} /> : null}
-            <span className="tabular">{formatMonthDay(e.at)}</span> {e.text}
+            <span className={`tabular ${styles.timelineDate}`}>{formatMonthDay(e.at)}</span> {e.text}
           </li>
         ))}
       </ol>
