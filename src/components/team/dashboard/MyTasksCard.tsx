@@ -98,7 +98,7 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
                     {t.assignedAt ? ` · ${formatMonthDay(t.assignedAt)}` : ""}
                     {(() => {
                       const b = dueBadge(t, now);
-                      return b ? ` · ${b.label.startsWith("마감") ? b.label : `마감 ${b.label}`}` : "";
+                      return b ? ` · ${b.tone === "overdue" ? b.label : `마감 ${b.label}`}` : "";
                     })()}
                   </p>
                   <div className={styles.rowActions}>
