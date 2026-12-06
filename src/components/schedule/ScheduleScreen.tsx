@@ -13,7 +13,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, formatDeadline } from "@/domain/date";
-import { withJosa } from "@/domain/josa";
 import { formatBlock, initialPaint, paintReducer, sameSlots, slotRect } from "@/domain/schedule";
 import type { Schedule, Uid } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -459,7 +458,7 @@ function ConfirmedBanner({ schedule, nameOf }: { schedule: Schedule; nameOf: (u:
     <div className={styles.confirmed} role="status">
       <CircleCheck size={20} strokeWidth={1.75} aria-hidden="true" />
       <div>
-        <p className={styles.confirmedTitle}>{withJosa(formatBlock(c), "으로/로")} 확정했어요</p>
+        <p className={styles.confirmedTitle}>{formatBlock(c)} 회의로 확정했어요</p>
         <p className={styles.confirmedMeta}>
           {nameOf(c.byUid)}님이 {formatDate(c.at)}에 확정 · 회의가 만들어졌어요
         </p>

@@ -170,7 +170,7 @@ function describeScheduleLog(log: LogLike, who: string): string {
     const start = num(d.startHour);
     const end = num(d.endHour);
     if (date && start !== null && end !== null) {
-      return `${who} ${quoted(label, "을/를")} ${formatDayHeader(date)} ${formatHour(start)}~${formatHour(end)}${josa(formatHour(end), "으로/로")} 확정했어요`;
+      return `${who} ${quoted(label, "을/를")} ${formatDayHeader(date)} ${formatHour(start)}~${formatHour(end)} 회의로 확정했어요`;
     }
     return `${who} ${quoted(label, "을/를")} 확정했어요`;
   }

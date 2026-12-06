@@ -10,7 +10,6 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { labelsOf, participationText, STATE_BADGE, TYPE_LABEL } from "@/components/votes/voteText";
-import { josa } from "@/domain/josa";
 import { formatDeadline } from "@/domain/date";
 import { formatDayHeader, formatHour } from "@/domain/schedule";
 import { useAuth } from "@/hooks/useAuth";
@@ -58,8 +57,7 @@ export function VotesCard() {
     const best = sched.best;
     let bestText = "아직 아무도 입력하지 않았어요";
     if (best) {
-      const end = formatHour(best.endHour);
-      bestText = `${formatDayHeader(best.date)} ${formatHour(best.startHour)}~${end}${josa(end, "이/가")} 가장 많이 겹쳐요`;
+      bestText = `가장 많이 겹치는 시간: ${formatDayHeader(best.date)} ${formatHour(best.startHour)}~${formatHour(best.endHour)}`;
     }
     rows.push({
       key: `schedule-${s.id}`,

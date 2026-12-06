@@ -115,7 +115,7 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
     );
     expect(
       describeLog(log("schedule.confirm", U.minji, "schedule", "12월 첫째 주 회의 잡기", { date: "2026-12-03", startHour: 15, endHour: 17 }), nameOf),
-    ).toBe('민지님이 “12월 첫째 주 회의 잡기”를 12/3 (목) 15:00~17:00으로 확정했어요');
+    ).toBe('민지님이 “12월 첫째 주 회의 잡기”를 12/3 (목) 15:00~17:00 회의로 확정했어요');
   });
 
   it("회의 기록은 회의 도메인 문장을 쓴다", () => {

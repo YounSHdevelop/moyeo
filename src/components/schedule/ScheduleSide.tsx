@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { quoted, withJosa } from "@/domain/josa";
+import { quoted } from "@/domain/josa";
 import { blockTimes, formatBlock, type SlotBlock } from "@/domain/schedule";
 import type { Schedule, Uid } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -71,7 +71,7 @@ export function BestSlotsCard({
         place: place ?? "",
       });
       setTarget(null);
-      toast.success(`${withJosa(formatBlock(target), "으로/로")} 확정했어요. 회의가 만들어졌어요.`);
+      toast.success(`${formatBlock(target)} 회의로 확정했어요. 회의 목록에 들어갔어요.`);
     } catch {
       toast.error("확정하지 못했어요");
     } finally {
@@ -130,8 +130,8 @@ export function BestSlotsCard({
         description={
           target
             ? missingNames.length > 0
-              ? `${missingNames.join(", ")}님이 아직 입력 전이에요. ${withJosa(formatBlock(target), "으로/로")} 확정할까요?`
-              : `${withJosa(formatBlock(target), "으로/로")} 확정하면 회의가 만들어져요.`
+              ? `${missingNames.join(", ")}님이 아직 입력 전이에요. ${formatBlock(target)} 회의로 확정할까요?`
+              : `확정하면 ${formatBlock(target)} 회의가 만들어져요.`
             : undefined
         }
         footer={

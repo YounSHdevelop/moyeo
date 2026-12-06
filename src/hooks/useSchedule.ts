@@ -63,7 +63,7 @@ export function useScheduleView(teamId: string, schedule: Schedule | null, membe
 }
 
 /**
- * 대시보드용 (4.4 화면 2 카드 ④ "일정 · 11월 29일 (일) 마감 … 목 15:00~17:00가 가장 많이 겹침 · 4/5명 입력").
+ * 대시보드용 (4.4 화면 2 카드 ④ "일정 · 11월 29일 (일) 마감 … 가장 많이 겹치는 시간: 목 15:00~17:00 · 4/5명 입력").
  * 진행 중인 일정이 없으면 schedule: null.
  */
 export function useOpenSchedule(teamId: string, memberUids: readonly Uid[]) {

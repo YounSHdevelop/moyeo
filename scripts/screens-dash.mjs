@@ -66,7 +66,7 @@ await seed();
   const votes = card(page, "진행 중인 투표");
   await votes.getByText(/내 선택: 중앙도서관 스터디룸 3/).waitFor({ timeout: 8000 }).catch(() => undefined);
   check("윤서: 장소 투표 내 선택 중앙도서관", await votes.getByText(/내 선택: 중앙도서관 스터디룸 3/).isVisible());
-  check("윤서: 일정 4/5명 입력", (await votes.getByText(/목 15:00~17:00이 가장 많이 겹침/).count()) === 1);
+  check("윤서: 일정 4/5명 입력", (await votes.getByText(/가장 많이 겹치는 시간: .*15:00~17:00/).count()) === 1);
   const members = card(page, "팀원 현황");
   check("윤서: 도윤 기한 지남 1 · 수락 대기 1", (await members.getByText("기한 지남 1", { exact: true }).count()) === 1 && (await members.getByText("수락 대기 1", { exact: true }).count()) === 1);
   check("윤서: 도윤 경고 진행 중 링크", (await members.getByRole("link", { name: /경고 진행 중/ }).count()) === 1);
