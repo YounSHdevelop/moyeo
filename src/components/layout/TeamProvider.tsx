@@ -90,7 +90,7 @@ export function TeamProvider({ teamId, children, fallback }: TeamProviderProps) 
 
   // 권한 오류(팀원이 아님 · 나감 · 추방) 또는 없는 팀 → not-found
   const denied = teamState.error?.code === "permission-denied" || (teamState.status === "ready" && !teamState.exists);
-  if (denied) return <NotFoundView />;
+  if (denied) return <NotFoundView hint="초대 링크를 받았다면 그 링크로 들어와 주세요." />;
 
   const broken = teamState.status === "ready" && teamState.exists && !teamState.data; // 문서 형식 오류
   if (teamState.status === "error" || membersState.status === "error" || broken) {
