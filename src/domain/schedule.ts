@@ -125,12 +125,12 @@ export function bestBlocks(s: ScheduleGrid, heat: ReadonlyMap<string, readonly U
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
-/** "2026-12-03" → "목 12/3" (격자 머리말 · 추천 카드) */
+/** "2026-12-03" → "12/3 (목)" (격자 머리말 · 추천 카드) */
 export function formatDayHeader(dateKey: string): string {
   const ms = kstDateKeyToMs(dateKey);
   if (ms === null) return dateKey;
   const p = kstParts(ms);
-  return `${WEEKDAYS[p.weekday]} ${p.month}/${p.day}`;
+  return `${p.month}/${p.day} (${WEEKDAYS[p.weekday]})`;
 }
 
 /** 15 → "15:00" */
@@ -138,9 +138,9 @@ export function formatHour(hour: number): string {
   return `${pad2(hour)}:00`;
 }
 
-/** "목 12/3 · 15:00 ~ 17:00" */
+/** "12/3 (목) 15:00~17:00" */
 export function formatBlock(b: Pick<SlotBlock, "date" | "startHour" | "endHour">): string {
-  return `${formatDayHeader(b.date)} · ${formatHour(b.startHour)} ~ ${formatHour(b.endHour)}`;
+  return `${formatDayHeader(b.date)} ${formatHour(b.startHour)}~${formatHour(b.endHour)}`;
 }
 
 /** 칸의 시작 · 끝 시각 (ms) */

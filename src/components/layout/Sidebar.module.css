@@ -107,7 +107,7 @@
 .active:hover {
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .label {
@@ -141,7 +141,7 @@
   flex-direction: column;
   min-width: 0;
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
 }
 

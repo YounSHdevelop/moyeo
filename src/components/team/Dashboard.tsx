@@ -233,7 +233,7 @@ function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => vo
       return;
     }
     if (Array.from(body).length > NOTICE_MAX) {
-      setError(`공지는 ${NOTICE_MAX}자까지예요.`);
+      setError(`공지는 ${NOTICE_MAX}자까지 쓸 수 있어요.`);
       return;
     }
     if (!user) return;

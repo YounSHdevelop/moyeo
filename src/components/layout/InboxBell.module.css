@@ -60,7 +60,7 @@
   background: none;
   color: var(--color-text-secondary);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 .allRead:hover {

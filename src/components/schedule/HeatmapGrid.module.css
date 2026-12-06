@@ -57,7 +57,7 @@
   align-items: center;
   justify-content: center;
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   transition: background-color var(--motion-fast);
 }
@@ -183,7 +183,7 @@
 .table thead th {
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .table tbody th {

@@ -2,7 +2,7 @@
 // React · Firebase를 import하지 않는다.
 
 export const ERROR_CODES = {
-  BAD_REQUEST: { status: 400, message: "요청 형식이 올바르지 않아요." },
+  BAD_REQUEST: { status: 400, message: "요청을 처리하지 못했어요. 다시 시도해 주세요." },
   UNAUTHENTICATED: { status: 401, message: "로그인이 만료됐어요. 다시 로그인해 주세요." },
   /** 추가: 계정 삭제처럼 최근 로그인이 필요한 작업 (8.4 #13의 401) */
   RECENT_LOGIN_REQUIRED: { status: 401, message: "안전을 위해 다시 로그인한 뒤 시도해 주세요." },
@@ -25,20 +25,20 @@ export const ERROR_CODES = {
   CASE_ACTIVE_EXISTS: { status: 409, message: "이미 진행 중인 경고가 있어요." },
   CASE_COOLDOWN: { status: 409, message: "아직 새 경고를 올릴 수 없어요." },
   CASE_TOO_LATE: { status: 409, message: "발표 3일 전부터는 새 경고를 올릴 수 없어요." },
-  CASE_WRONG_STATE: { status: 409, message: "지금 단계에서는 할 수 없는 작업이에요." },
+  CASE_WRONG_STATE: { status: 409, message: "지금 단계에서는 할 수 없어요." },
   /** 추가(보안 리뷰): 회의 메모를 다른 사람이 먼저 저장함 (내가 읽은 버전이 최신이 아님) */
-  NOTES_CONFLICT: { status: 409, message: "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러오세요." },
+  NOTES_CONFLICT: { status: 409, message: "다른 사람이 먼저 수정했어요. 내 내용을 복사한 뒤 최신 내용을 불러와 주세요." },
   /** 추가(보안 리뷰): 결정 사항을 다른 사람이 먼저 할 일로 만듦 (fields.taskId) */
   DECISION_LINKED: { status: 409, message: "이미 할 일로 만든 결정 사항이에요." },
-  TEAM_TOO_SMALL: { status: 409, message: "추방 투표는 팀원이 4명 이상일 때만 열 수 있어요." },
+  TEAM_TOO_SMALL: { status: 409, message: "내보내기 투표는 팀원이 4명 이상일 때만 열 수 있어요." },
   INVITE_EXPIRED: { status: 410, message: "만료된 초대예요. 팀장에게 새 링크를 받아 주세요." },
   VALIDATION_FAILED: { status: 422, message: "입력을 확인해 주세요." },
-  INVALID_OPTION: { status: 422, message: "없는 선택지예요." },
+  INVALID_OPTION: { status: 422, message: "지금은 없는 선택지예요." },
   CASE_NO_EVIDENCE: { status: 422, message: "경고를 올릴 수 있는 기록이 없어요." },
   RATE_LIMITED: { status: 429, message: "요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요." },
   INTERNAL: { status: 500, message: "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요." },
   /** 추가: Firestore 일시 장애 (8.3의 503) */
-  UNAVAILABLE: { status: 503, message: "잠시 연결이 원활하지 않아요. 잠시 뒤 다시 시도해 주세요." },
+  UNAVAILABLE: { status: 503, message: "연결이 불안정해요. 잠시 뒤 다시 시도해 주세요." },
   /** 브라우저 전용: fetch 자체가 실패 (9.6) */
   NETWORK: { status: 0, message: "연결을 확인해 주세요." },
 } as const satisfies Record<string, { status: number; message: string }>;

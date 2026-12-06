@@ -103,7 +103,7 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 .toggle:hover {
@@ -126,7 +126,7 @@
   background: transparent;
   color: var(--color-primary);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -267,7 +267,7 @@
   background: transparent;
   color: var(--color-text-secondary);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .moreButton:hover {
   background: var(--color-surface);
@@ -514,7 +514,7 @@
   align-items: center;
   gap: var(--space-1);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   min-height: 24px;
 }
 
@@ -526,7 +526,7 @@
 }
 .fields dt {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-secondary);
   padding-top: 2px;
 }
@@ -593,7 +593,7 @@
   padding: 0 var(--space-3);
   border-radius: 4px;
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-secondary);
   cursor: pointer;
 }
@@ -633,7 +633,7 @@
 }
 .declineBox legend {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   padding: 0 var(--space-1);
 }
 
@@ -868,7 +868,7 @@
   color: var(--color-warning-text);
 }
 .confirmBox > p:first-child {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .confirmActions {

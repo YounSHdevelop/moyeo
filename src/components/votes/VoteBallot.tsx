@@ -226,7 +226,7 @@ function AddOptionForm({ teamId, vote, compact }: { teamId: string; vote: Vote; 
   async function save() {
     const e: Record<string, string> = {};
     if (!label.trim()) e.label = "후보 이름을 입력해 주세요.";
-    else if (label.trim().length > 40) e.label = "후보 이름은 40자까지예요.";
+    else if (label.trim().length > 40) e.label = "후보 이름은 40자까지 쓸 수 있어요.";
     if (url.trim() && !/^https:\/\//i.test(url.trim())) e.url = "https:// 로 시작하는 주소만 넣을 수 있어요.";
     setErrors(e);
     if (Object.keys(e).length) return;

@@ -245,19 +245,19 @@
 .table thead th {
   border-top: 0;
   color: var(--color-text-secondary);
-  font-weight: 600;
+  font-weight: 500;
   background: var(--color-surface-muted);
 }
 .table tbody th {
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .taskLink {
-  font-weight: 600;
+  font-weight: 500;
 }
 .nowCell {
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 500;
 }
 .nowOpen {
   color: var(--color-warning-strong);
@@ -405,7 +405,7 @@
   min-height: var(--hit-min);
   display: flex;
   align-items: center;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text);
 }
 .rules ul {

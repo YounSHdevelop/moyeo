@@ -36,7 +36,7 @@ const MEMBERS = ["minji", "seojun", "haeun", "doyun", "me"];
 describe("일정 겹침 · 추천", () => {
   it("격자: 7일 × 10칸", () => {
     expect(gridSlotKeys(S)).toHaveLength(70);
-    expect(formatDayHeader("2026-12-03")).toBe("목 12/3");
+    expect(formatDayHeader("2026-12-03")).toBe("12/3 (목)");
   });
   it("겹침 인원 · 미입력자", () => {
     const heat = computeHeat(S, RESPONSES, MEMBERS);
@@ -59,7 +59,7 @@ describe("일정 겹침 · 추천", () => {
   });
   it("추천: 인원 많은 순 → 같으면 이른 시간, 같은 사람이 이어지는 칸은 한 구간", () => {
     const best = bestBlocks(S, computeHeat(S, RESPONSES, MEMBERS));
-    expect(best.map(formatBlock)).toEqual(["목 12/3 · 15:00 ~ 17:00", "화 12/1 · 13:00 ~ 15:00", "수 12/2 · 18:00 ~ 19:00"]);
+    expect(best.map(formatBlock)).toEqual(["12/3 (목) 15:00~17:00", "12/1 (화) 13:00~15:00", "12/2 (수) 18:00~19:00"]);
     expect(best[0].uids).toEqual(["minji", "seojun", "haeun", "me"]);
   });
   it("아무도 입력하지 않으면 추천 없음", () => {

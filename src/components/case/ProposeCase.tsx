@@ -56,7 +56,7 @@ export function ProposeCaseButton({ targetUid, targetName }: { targetUid: string
     e.preventDefault();
     const n = Array.from(reason.trim()).length;
     if (n < REASON_MIN) return setFieldError(`사유는 ${REASON_MIN}자 이상이에요. 지금 ${n}자예요.`);
-    if (n > REASON_MAX) return setFieldError(`사유는 ${REASON_MAX}자까지예요.`);
+    if (n > REASON_MAX) return setFieldError(`사유는 ${REASON_MAX}자까지 쓸 수 있어요.`);
     setFieldError(null);
     setFormError(null);
     setPending(true);

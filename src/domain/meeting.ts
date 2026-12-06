@@ -2,6 +2,7 @@
 // 회의록 순수 로직 (3.2 E · 4.4 화면 6). React · Firebase import 금지.
 import { z } from "zod";
 import { HOUR, kstDateKeyToMs } from "./date";
+import { quoted, withJosa } from "./josa";
 import { trimmed } from "./schemas";
 import type { Log, Meeting, Ms, Uid } from "./types";
 
@@ -254,27 +255,28 @@ type NameOf = (uid: string | null | undefined) => string;
 export function describeMeetingLog(log: Pick<Log, "type" | "actorUid" | "data" | "targetLabel">, nameOf: NameOf): string {
   const who = log.actorUid === "system" ? "자동 처리로" : `${nameOf(log.actorUid)}님이`;
   const d = log.data;
+  const label = log.targetLabel;
   switch (log.type) {
     case "meeting.create":
-      return `${who} "${log.targetLabel}"을(를) 만들었어요`;
+      return `${who} ${quoted(label, "을/를")} 만들었어요`;
     case "meeting.attendance": {
       const target = typeof d.uid === "string" ? nameOf(d.uid) : "";
-      if (d.kind === "confirm") return `${who} "${log.targetLabel}"에서 ${target}님의 불참을 확인했어요`;
-      if (d.kind === "unconfirm") return `${who} "${log.targetLabel}"에서 ${target}님 불참 확인을 거뒀어요`;
+      if (d.kind === "confirm") return `${who} “${log.targetLabel}”에서 ${target}님의 불참을 확인했어요`;
+      if (d.kind === "unconfirm") return `${who} “${log.targetLabel}”에서 ${target}님 불참 확인을 거뒀어요`;
       const to = d.to === "present" ? "참석" : d.to === "absent" ? "불참" : "미정";
-      if (typeof d.uid === "string" && d.uid === log.actorUid) return `${who} "${log.targetLabel}"에 ${to}(으)로 표시했어요`;
-      return `${who} "${log.targetLabel}"에서 ${target}님을 ${to}(으)로 표시했어요`;
+      if (typeof d.uid === "string" && d.uid === log.actorUid) return `${who} “${log.targetLabel}”에 ${withJosa(to, "으로/로")} 표시했어요`;
+      return `${who} “${log.targetLabel}”에서 ${target}님을 ${withJosa(to, "으로/로")} 표시했어요`;
     }
     case "meeting.edit":
       if (d.fields === "decisions" && typeof d.fromText === "string" && typeof d.toText === "string") {
-        return `${who} "${log.targetLabel}" 결정 사항을 "${d.fromText}"에서 "${d.toText}"(으)로 고쳤어요`;
+        return `${who} “${log.targetLabel}” 결정 사항을 “${d.fromText}”에서 ${quoted(d.toText, "으로/로")} 고쳤어요`;
       }
       if (d.fields === "decisions" && d.action === "delete" && typeof d.fromText === "string") {
-        return `${who} "${log.targetLabel}" 결정 사항 "${d.fromText}"을(를) 지웠어요`;
+        return `${who} “${log.targetLabel}” 결정 사항 ${quoted(d.fromText, "을/를")} 지웠어요`;
       }
-      return `${who} "${log.targetLabel}"을(를) 수정했어요`;
+      return `${who} ${quoted(label, "을/를")} 고쳤어요`;
     default:
-      return `${who} "${log.targetLabel}"을(를) 바꿨어요`;
+      return `${who} ${quoted(label, "을/를")} 바꿨어요`;
   }
 }
 

@@ -184,7 +184,7 @@ export function NotesEditor({ meeting }: { meeting: Meeting }) {
       />
       <div className={styles.notesFooter}>
         <span id="notes-count" className={over ? styles.errorText : styles.muted}>
-          {state.draft.length}/{NOTES_MAX}자{over ? " · 5000자까지예요" : ""}
+          {state.draft.length}/{NOTES_MAX}자{over ? " · 5000자까지 쓸 수 있어요" : ""}
         </span>
         <div className={styles.inlineActions}>
           {state.status === "dirty" ? (

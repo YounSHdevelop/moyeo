@@ -173,13 +173,12 @@ export function formatShortDate(ms: Ms): string {
   return `${p.month}/${p.day} (${WEEKDAYS[p.weekday]})`;
 }
 
-/** "11/25" (요일 없음) */
+/** 좁은 곳용 날짜. 화면의 날짜 표기는 문장 "11월 25일 (수)" · 좁은 곳 "11/25 (수)" 두 가지만 쓴다 */
 export function formatMonthDay(ms: Ms): string {
-  const p = kstParts(ms);
-  return `${p.month}/${p.day}`;
+  return formatShortDate(ms);
 }
 
-/** "11/25 10:12" */
+/** "11/25 (수) 10:12" */
 export function formatShortDateTime(ms: Ms): string {
   return `${formatMonthDay(ms)} ${formatTime(ms)}`;
 }

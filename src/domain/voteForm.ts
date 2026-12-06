@@ -104,21 +104,21 @@ export function validateVoteForm(s: VoteFormState): Record<string, string> {
   const e: Record<string, string> = {};
   const title = s.title.trim();
   if (!title) e.title = "제목을 입력해 주세요.";
-  else if (title.length > 60) e.title = "제목은 60자까지예요.";
-  if (s.description.trim().length > 300) e.description = "설명은 300자까지예요.";
+  else if (title.length > 60) e.title = "제목은 60자까지 쓸 수 있어요.";
+  if (s.description.trim().length > 300) e.description = "설명은 300자까지 쓸 수 있어요.";
   if (s.options.length < VOTE_MIN_OPTIONS) e.options = "선택지는 2개 이상이에요.";
   if (s.options.length > VOTE_MAX_OPTIONS) e.options = "선택지는 10개까지예요.";
   const seen = new Map<string, number>();
   s.options.forEach((o, i) => {
     const label = o.label.trim();
     if (!label) e[`options.${i}.label`] = "선택지를 입력하거나 지워 주세요.";
-    else if (label.length > 40) e[`options.${i}.label`] = "선택지는 40자까지예요.";
+    else if (label.length > 40) e[`options.${i}.label`] = "선택지는 40자까지 쓸 수 있어요.";
     else {
       const norm = label.toLocaleLowerCase("ko");
       if (seen.has(norm)) e[`options.${i}.label`] = "같은 선택지가 이미 있어요.";
       else seen.set(norm, i);
     }
-    if (o.note.trim().length > 60) e[`options.${i}.note`] = "설명은 60자까지예요.";
+    if (o.note.trim().length > 60) e[`options.${i}.note`] = "메모는 60자까지 쓸 수 있어요.";
     if (o.url.trim() && !isHttps(o.url.trim())) e[`options.${i}.url`] = "https:// 로 시작하는 주소만 넣을 수 있어요.";
   });
   return e;

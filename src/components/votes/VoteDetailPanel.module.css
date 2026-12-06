@@ -118,7 +118,7 @@
 }
 
 .missingLabel {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text);
   margin-right: var(--space-1);
 }

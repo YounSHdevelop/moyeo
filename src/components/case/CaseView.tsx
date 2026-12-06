@@ -504,7 +504,7 @@ function DefenseForm({ c, online, pending, onSave }: { c: Case; online: boolean;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (length < 1) return setError("소명을 입력해 주세요.");
-    if (length > DEFENSE_MAX) return setError(`소명은 ${DEFENSE_MAX}자까지예요.`);
+    if (length > DEFENSE_MAX) return setError(`소명은 ${DEFENSE_MAX}자까지 쓸 수 있어요.`);
     setError(null);
     try {
       await onSave(body.trim());

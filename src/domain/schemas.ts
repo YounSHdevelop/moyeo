@@ -1,5 +1,6 @@
 // zod 스키마 (기획서 8.5절) — 요청 본문 · 서버 응답 · Firestore 문서.
 // 스키마 하나에서 타입(z.infer)과 런타임 검증을 함께 얻는다. React · Firebase를 import하지 않는다.
+import { josa } from "./josa";
 import { z } from "zod";
 import type {
   Ballot,
@@ -32,14 +33,14 @@ import type {
 /** 앞뒤 공백을 지운 뒤 길이 검사 (공백만 있는 값은 0자로 취급) */
 export const trimmed = (min: number, max: number, label = "내용") =>
   z
-    .string({ error: `${label}을(를) 입력해 주세요.` })
+    .string({ error: `${label}${josa(label, "을/를")} 입력해 주세요.` })
     .trim()
-    .min(min, min <= 1 ? `${label}을(를) 입력해 주세요.` : `${label}은(는) ${min}자 이상이에요.`)
-    .max(max, `${label}은(는) ${max}자까지예요.`);
+    .min(min, min <= 1 ? `${label}${josa(label, "을/를")} 입력해 주세요.` : `${label}${josa(label, "은/는")} ${min}자 이상 써 주세요.`)
+    .max(max, `${label}${josa(label, "은/는")} ${max}자까지 쓸 수 있어요.`);
 
 export const httpsUrl = z
   .string()
-  .max(2000, "주소는 2000자까지예요.")
+  .max(2000, "주소는 2000자까지 쓸 수 있어요.")
   .refine((v) => {
     try {
       return new URL(v).protocol === "https:";
@@ -55,15 +56,15 @@ export const nicknameField = z
   .string({ error: "이 팀에서 쓸 이름을 입력해 주세요." })
   .trim()
   .min(1, "이 팀에서 쓸 이름을 입력해 주세요.")
-  .max(10, "이름은 10자까지예요.");
-export const roleLabelField = z.string().trim().max(10, "역할 이름은 10자까지예요.");
+  .max(10, "이름은 10자까지 쓸 수 있어요.");
+export const roleLabelField = z.string().trim().max(10, "역할 이름은 10자까지 쓸 수 있어요.");
 export const teamNameField = z
   .string({ error: "팀 이름을 입력해 주세요." })
   .trim()
   .min(1, "팀 이름을 입력해 주세요.")
   .min(2, "팀 이름은 2자 이상이에요.")
-  .max(20, "팀 이름은 20자까지예요.");
-export const courseField = z.string().trim().max(30, "과목은 30자까지예요.");
+  .max(20, "팀 이름은 20자까지 쓸 수 있어요.");
+export const courseField = z.string().trim().max(30, "과목은 30자까지 쓸 수 있어요.");
 
 /* ── 요청 본문: 팀 · 초대 · 계정 (8.4 #3~#13) ──────────── */
 
@@ -146,7 +147,7 @@ export const eligibilityQuery = z.object({ targetUid: uid });
 export type EligibilityQuery = z.infer<typeof eligibilityQuery>;
 
 /** #20 POST …/cases */
-export const proposeCaseBody = z.object({ targetUid: uid, reason: trimmed(20, 300, "사유") });
+export const proposeCaseBody = z.object({ targetUid: uid, reason: trimmed(20, 300, "이유") });
 export type ProposeCaseBody = z.infer<typeof proposeCaseBody>;
 
 /** #22 PUT …/cases/{caseId}/defense */
@@ -576,10 +577,10 @@ export const myCasesResponse = z.object({
  * 브라우저는 이 본문을 보내고, 서버가 권한 · 형식 · 기록(종류 · from/to · 대상 이름)을 만든다. */
 
 /** 브라우저가 미리 정한 문서 ID (패널을 먼저 열 수 있게). 영문 · 숫자 · _ · - 1~64자 */
-const docIdField = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "ID 형식이 맞지 않아요.");
-const orderField = z.number({ error: "순서 값이 필요해요." }).finite("순서 값이 올바르지 않아요.");
+const docIdField = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.");
+const orderField = z.number({ error: "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요." }).finite("문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.");
 const taskStatusField = z.enum(["todo", "doing", "done"]);
-const taskDescription = z.string().trim().max(1000, "설명은 1000자까지예요.");
+const taskDescription = z.string().trim().max(1000, "설명은 1000자까지 쓸 수 있어요.");
 
 /** POST /api/teams/{teamId}/tasks — 만들자마자 완료로는 둘 수 없다 (2차 검수 L4: 완료 수 부풀리기) */
 export const createTaskBody = z.object({
@@ -618,7 +619,7 @@ export const assignTaskBody = z.object({ assigneeUid: uid.nullable() });
 export type AssignTaskBody = z.infer<typeof assignTaskBody>;
 
 /** POST …/tasks/{taskId}/decline */
-export const declineTaskBody = z.object({ reason: trimmed(1, 100, "거절 사유") });
+export const declineTaskBody = z.object({ reason: trimmed(1, 100, "거절하는 이유") });
 export type DeclineTaskBody = z.infer<typeof declineTaskBody>;
 
 /** PUT …/tasks/{taskId}/due — 이미 지난 마감을 바꾸는 팀장은 reason 필수 (2차 검수 N4) */
@@ -629,7 +630,7 @@ export type TaskDueBody = z.infer<typeof taskDueBody>;
 export const leaderActionBody = z
   .object({
     action: z.enum(["reassign", "reopen", "complete"]),
-    reason: trimmed(5, 200, "사유"),
+    reason: trimmed(5, 200, "이유"),
     /** reassign일 때 새 담당 (팀장 본인이면 바로 맡음, 다른 팀원이면 수락 대기) */
     assigneeUid: uid.optional(),
     /** complete일 때 결과 설명 (결과물 링크가 없고 기한이 지났으면 필수) */
@@ -639,7 +640,7 @@ export const leaderActionBody = z
 export type LeaderActionBody = z.infer<typeof leaderActionBody>;
 
 /** POST …/tasks/{taskId}/dispute — 완료에 이의 제기 */
-export const disputeBody = z.object({ reason: trimmed(10, 200, "이의 사유") });
+export const disputeBody = z.object({ reason: trimmed(10, 200, "이의 내용") });
 export type DisputeBody = z.infer<typeof disputeBody>;
 
 /** POST …/tasks/{taskId}/links */
@@ -686,7 +687,7 @@ export type AttendanceBody = z.infer<typeof attendanceBody>;
 
 /** PUT …/meetings/{meetingId}/notes — 내가 읽은 버전(baseVersion)에서 +1로만 저장 */
 export const saveNotesBody = z.object({
-  notes: z.string().max(5000, "메모는 5000자까지예요."),
+  notes: z.string().max(5000, "메모는 5000자까지 쓸 수 있어요."),
   baseVersion: z.number().int().min(0),
 });
 export type SaveNotesBody = z.infer<typeof saveNotesBody>;
@@ -721,7 +722,7 @@ export type CreateScheduleBody = z.infer<typeof createScheduleBody>;
 
 /** PUT …/schedules/{scheduleId}/responses/me — 칸은 "YYYY-MM-DDTHH" */
 export const scheduleResponseBody = z.object({
-  slots: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/, "칸 형식이 맞지 않아요.")).max(200, "칸이 너무 많아요."),
+  slots: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/, "문제가 생겼어요. 새로고침한 뒤 다시 시도해 주세요.")).max(200, "칸이 너무 많아요."),
   none: z.boolean().default(false),
 });
 export type ScheduleResponseBody = z.infer<typeof scheduleResponseBody>;

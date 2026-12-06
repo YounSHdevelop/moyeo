@@ -44,7 +44,7 @@
   margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0;
   padding: 0 var(--space-3);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* 카드 안 상태 */
@@ -134,7 +134,7 @@
 
 .goalLabel {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: 500;
   flex: none;
 }
 
@@ -331,7 +331,7 @@
 
 .myChoice {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-primary);
 }
 
@@ -402,7 +402,7 @@
 
 .countOverdue {
   color: var(--color-warning-strong);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .countOverdue > span[aria-hidden="true"] {
@@ -418,7 +418,7 @@
   min-height: 32px;
   margin-top: var(--space-1);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-warning-text);
   text-decoration: none;
 }
@@ -431,7 +431,7 @@
 .unreadSummary {
   font: var(--text-caption);
   color: var(--color-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .activityList {

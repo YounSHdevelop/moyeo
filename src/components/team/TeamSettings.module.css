@@ -82,7 +82,7 @@
 
 .expired {
   color: var(--color-warning-strong);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .memberList {

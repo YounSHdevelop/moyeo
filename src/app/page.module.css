@@ -150,7 +150,7 @@
 
 .previewLabel {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .previewDday {
@@ -192,7 +192,7 @@
 .previewDone {
   flex-shrink: 0;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .previewWarn {

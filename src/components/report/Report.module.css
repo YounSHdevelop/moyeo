@@ -46,13 +46,13 @@
 .table thead th {
   border-top: 0;
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-secondary);
   background: var(--color-surface-muted);
   white-space: nowrap;
 }
 .table tbody th {
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .numHead {
@@ -68,7 +68,7 @@
 .ratio {
   display: inline-block;
   min-width: 44px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .bar {
   display: inline-block;
@@ -95,7 +95,7 @@
   background: none;
   border: 0;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text);
   cursor: pointer;
   border-radius: var(--radius-sm);
@@ -153,7 +153,7 @@
   font-variant-numeric: tabular-nums;
 }
 .strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .footnote {
   margin-top: var(--space-3);
@@ -228,7 +228,7 @@
   align-items: center;
   gap: var(--space-2);
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .idField input {
   width: 140px;
@@ -283,7 +283,7 @@
   padding-top: var(--space-2);
   border-top: 1px solid #999999;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 @media print {

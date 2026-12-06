@@ -26,7 +26,9 @@ describe("josa", () => {
     expect(josa("회의", "이/가")).toBe("가");
     expect(josa("도서관", "으로/로")).toBe("으로");
     expect(josa("서울", "으로/로")).toBe("로");
-    expect(josa("Firebase", "을/를")).toBe("을(를)");
+    expect(josa("Firebase", "을/를")).toBe("를");
+    expect(josa("Excel", "으로/로")).toBe("로");
+    expect(josa("Zoom", "이/가")).toBe("이");
     expect(josa("어디서 할까?", "을/를")).toBe("를");
     expect(josa("15:00", "으로/로")).toBe("으로");
     expect(josa("발표 자료 3", "이/가")).toBe("이");
@@ -36,29 +38,29 @@ describe("josa", () => {
 describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
   it("할 일 · 의견 기록은 제목과 함께", () => {
     expect(describeLog(log("task.link_add", U.seojun, "task", "Firestore 구조 설계", { title: "컬렉션 구조도", count: 2 }), nameOf)).toBe(
-      '서준님이 "Firestore 구조 설계"에 링크 2개를 올렸어요',
+      '서준님이 “Firestore 구조 설계”에 링크 2개를 올렸어요',
     );
     expect(describeLog(log("comment.add", U.minji, "task", "발표 자료 디자인", { commentId: "c" }), nameOf)).toBe(
-      '민지님이 "발표 자료 디자인"에 의견을 남겼어요',
+      '민지님이 “발표 자료 디자인”에 의견을 남겼어요',
     );
     expect(describeLog(log("task.status", U.haeun, "task", "와이어프레임", { from: "doing", to: "done" }), nameOf)).toBe(
-      '하은님이 "와이어프레임"을 완료했어요',
+      '하은님이 “와이어프레임”을 완료했어요',
     );
   });
 
   it("사건 기록: 사실 중심, 사유 · 소명 내용 없음", () => {
-    const label = "도윤님에 대한 경고";
+    const label = "도윤님 경고";
     expect(describeLog(log("case.propose", U.minji, "case", label, { status: "proposed", targetUid: U.doyun, evidence: 1 }), nameOf)).toBe(
-      "민지님이 도윤님에 대한 경고를 올렸어요",
+      "민지님이 도윤님 경고를 올렸어요",
     );
     expect(describeLog(log("case.second", U.seojun, "case", label, { status: "defense", targetUid: U.doyun }), nameOf)).toBe(
-      "서준님이 도윤님에 대한 경고에 동의했어요",
+      "서준님이 도윤님 경고에 동의했어요",
     );
-    expect(describeLog(log("case.defense", U.doyun, "case", label), nameOf)).toBe("도윤님이 도윤님에 대한 경고에 소명을 남겼어요");
-    expect(describeLog(log("case.resolved", "system", "case", label), nameOf)).toBe("근거가 된 일이 끝나 도윤님에 대한 경고가 풀렸어요");
-    expect(describeLog(log("case.lapsed", "system", "case", label), nameOf)).toBe("기한이 지나 도윤님에 대한 경고가 끝났어요");
-    expect(describeLog(log("case.passed", "system", "case", label), nameOf)).toBe("도윤님에 대한 경고의 추방 투표가 가결됐어요");
-    expect(describeLog(log("case.target_left", "system", "case", label), nameOf)).toBe("대상자가 팀을 나가 도윤님에 대한 경고가 끝났어요");
+    expect(describeLog(log("case.defense", U.doyun, "case", label), nameOf)).toBe("도윤님이 도윤님 경고에 해명을 남겼어요");
+    expect(describeLog(log("case.resolved", "system", "case", label), nameOf)).toBe("근거가 된 일이 끝나 도윤님 경고가 풀렸어요");
+    expect(describeLog(log("case.lapsed", "system", "case", label), nameOf)).toBe("기한이 지나 도윤님 경고가 끝났어요");
+    expect(describeLog(log("case.passed", "system", "case", label), nameOf)).toBe("도윤님 경고의 내보내기 투표가 통과됐어요");
+    expect(describeLog(log("case.target_left", "system", "case", label), nameOf)).toBe("대상자가 팀을 나가 도윤님 경고가 끝났어요");
   });
 
   it("사건 · 추방 문장에 감정 낱말이 없다", () => {
@@ -67,28 +69,28 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
       "case.vote_open", "case.passed", "case.rejected", "case.target_left",
     ];
     for (const t of types) {
-      const s = describeLog(log(t, U.minji, "case", "도윤님에 대한 경고"), nameOf);
+      const s = describeLog(log(t, U.minji, "case", "도윤님 경고"), nameOf);
       expect(s).not.toMatch(/불량|신고|처벌/);
     }
   });
 
   it("투표 기록", () => {
     expect(describeLog(log("vote.create", U.minji, "vote", "이번 주 회의 어디서 할까?", { voteType: "place", round: 1 }), nameOf)).toBe(
-      '민지님이 투표 "이번 주 회의 어디서 할까?"를 만들었어요',
+      '민지님이 투표 “이번 주 회의 어디서 할까?”를 만들었어요',
     );
     expect(describeLog(log("vote.create", "system", "vote", "발표자는 누가 할까?", { voteType: "agenda", round: 2 }), nameOf)).toBe(
-      '"발표자는 누가 할까?"가 동점이라 결선 투표가 열렸어요',
+      '“발표자는 누가 할까?”가 동점이라 결선 투표가 열렸어요',
     );
     expect(describeLog(log("vote.close", "system", "vote", "첫 회의 장소", { outcome: "decided", winner: "중앙도서관 스터디룸 3" }), nameOf)).toBe(
-      '"첫 회의 장소"가 마감됐어요 · 결과 "중앙도서관 스터디룸 3"',
+      '“첫 회의 장소”는 “중앙도서관 스터디룸 3”으로 정해졌어요',
     );
     expect(describeLog(log("vote.close", "system", "vote", "도윤님 추방 투표", { outcome: "rejected", winner: null }), nameOf)).toBe(
-      '"도윤님 추방 투표"가 부결로 마감됐어요',
+      '“도윤님 내보내기 투표”가 통과되지 않았어요',
     );
     expect(describeLog(log("vote.option_add", U.haeun, "vote", "회의 장소", { optionId: "o", label: "카페" }), nameOf)).toBe(
-      '하은님이 "회의 장소"에 선택지 "카페"를 더했어요',
+      '하은님이 “회의 장소”에 선택지 “카페”를 더했어요',
     );
-    expect(describeLog(log("vote.cancel", U.minji, "vote", "회의 장소"), nameOf)).toBe('민지님이 투표 "회의 장소"를 취소했어요');
+    expect(describeLog(log("vote.cancel", U.minji, "vote", "회의 장소"), nameOf)).toBe('민지님이 투표 “회의 장소”를 취소했어요');
   });
 
   it("팀 · 팀원 · 공지 · 일정 기록", () => {
@@ -109,17 +111,17 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
       describeLog(log("team.delete_request", U.minji, "team", "웹프 3조", { deleteAfter: kstMs(2026, 11, 29, 14, 30) }), nameOf),
     ).toBe("민지님이 팀 삭제를 요청했어요 (11월 29일 (일) 14:30에 삭제)");
     expect(describeLog(log("schedule.create", U.minji, "schedule", "12월 첫째 주 회의 잡기", { days: 7 }), nameOf)).toBe(
-      '민지님이 일정 "12월 첫째 주 회의 잡기"를 만들었어요',
+      '민지님이 일정 “12월 첫째 주 회의 잡기”를 만들었어요',
     );
     expect(
       describeLog(log("schedule.confirm", U.minji, "schedule", "12월 첫째 주 회의 잡기", { date: "2026-12-03", startHour: 15, endHour: 17 }), nameOf),
-    ).toBe('민지님이 "12월 첫째 주 회의 잡기"를 목 12/3 15:00~17:00으로 확정했어요');
+    ).toBe('민지님이 “12월 첫째 주 회의 잡기”를 12/3 (목) 15:00~17:00으로 확정했어요');
   });
 
   it("회의 기록은 회의 도메인 문장을 쓴다", () => {
-    expect(describeLog(log("meeting.create", U.minji, "meeting", "5차 회의"), nameOf)).toBe('민지님이 "5차 회의"를 만들었어요');
-    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "todo", to: "doing" }), nameOf)).toBe('나님이 "로그인"을 진행 중으로 옮겼어요');
-    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "done", to: "todo" }), nameOf)).toBe('나님이 "로그인"을 완료에서 할 일로 되돌렸어요');
+    expect(describeLog(log("meeting.create", U.minji, "meeting", "5차 회의"), nameOf)).toBe('민지님이 “5차 회의”를 만들었어요');
+    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "todo", to: "doing" }), nameOf)).toBe('나님이 “로그인”을 진행 중으로 옮겼어요');
+    expect(describeLog(log("task.status", U.me, "task", "로그인", { from: "done", to: "todo" }), nameOf)).toBe('나님이 “로그인”을 완료에서 할 일로 되돌렸어요');
   });
 });
 

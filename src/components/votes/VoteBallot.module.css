@@ -195,12 +195,12 @@
 
 .compact .label {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .compact .count {
   font: var(--text-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .addCompact {

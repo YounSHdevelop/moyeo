@@ -153,9 +153,9 @@ describe("기록 문구", () => {
     const log = (type: string, actorUid: string, data = {}) => ({ type, actorUid, data, targetLabel: "발표 자료 디자인" }) as never;
     expect(describeTaskLog(log("task.create", U.minji, { assigneeUid: U.haeun }), name)).toBe("민지님이 만들고 하은님에게 배정했어요");
     expect(describeTaskLog(log("task.accept", U.haeun), name)).toBe("하은님이 수락했어요");
-    expect(describeTaskLog(log("task.status", U.haeun, { from: "todo", to: "doing" }), name)).toBe("하은님이 진행 중(으)로 옮겼어요");
-    expect(describeTaskLog(log("task.status", U.haeun, { from: "doing", to: "done" }), name, true)).toBe('하은님이 "발표 자료 디자인"을(를) 완료했어요');
-    expect(describeTaskLog(log("task.link_add", U.haeun, { count: 2 }), name, true)).toBe('하은님이 "발표 자료 디자인"에 링크 2개를 올렸어요');
+    expect(describeTaskLog(log("task.status", U.haeun, { from: "todo", to: "doing" }), name)).toBe("하은님이 진행 중으로 옮겼어요");
+    expect(describeTaskLog(log("task.status", U.haeun, { from: "doing", to: "done" }), name, true)).toBe('하은님이 “발표 자료 디자인”을 완료했어요');
+    expect(describeTaskLog(log("task.link_add", U.haeun, { count: 2 }), name, true)).toBe('하은님이 “발표 자료 디자인”에 링크 2개를 올렸어요');
   });
 });
 

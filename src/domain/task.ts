@@ -1,6 +1,7 @@
 // src/domain/task.ts
 // 역할분담(칸반) 순수 로직 (3.2 C · 4.4 화면 3). React · Firebase import 금지.
 import { z } from "zod";
+import { quoted, withJosa } from "./josa";
 import { DAY, HOUR, isOverdue, overdueDays, dDayLabel, daysUntil, formatMonthDay, formatShortDateTime } from "./date";
 import { httpsUrl, trimmed } from "./schemas";
 import type {
@@ -46,7 +47,7 @@ export type DeclineReason = (typeof DECLINE_REASONS)[number];
 /* ── 입력 검증 (zod) ──────────────────────────────────── */
 
 export const taskTitleField = trimmed(1, TITLE_MAX, "제목");
-export const taskDescriptionField = z.string().trim().max(DESCRIPTION_MAX, `설명은 ${DESCRIPTION_MAX}자까지예요.`);
+export const taskDescriptionField = z.string().trim().max(DESCRIPTION_MAX, `설명은 ${DESCRIPTION_MAX}자까지 쓸 수 있어요.`);
 export const commentBodyField = trimmed(1, COMMENT_MAX, "의견");
 
 /** 링크 첨부 입력 (C6): https만, 2000자, 제목 1~60자 */
@@ -658,9 +659,9 @@ const statusName = (v: unknown) => (typeof v === "string" && v in STATUS_LABEL ?
 export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "targetLabel">, nameOf: NameOf, withTarget = false): string {
   const who = log.actorUid === "system" ? "자동 처리로" : `${nameOf(log.actorUid)}님이`;
   const d = log.data;
-  const t = withTarget ? `"${log.targetLabel}"` : "";
+  const t = withTarget ? `“${log.targetLabel}”` : "";
   const on = withTarget ? `${t}에 ` : "";
-  const obj = withTarget ? `${t}을(를) ` : "";
+  const obj = withTarget ? `${quoted(log.targetLabel, "을/를")} ` : "";
   switch (log.type) {
     case "task.create": {
       const a = typeof d.assigneeUid === "string" ? d.assigneeUid : null;
@@ -673,9 +674,9 @@ export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "t
       if (d.to === "done") return `${who} ${obj}완료했어요`;
       if (d.from === "done") {
         const why = typeof d.reason === "string" && d.reason ? ` (${d.reason})` : "";
-        return `${who} ${obj}완료에서 ${statusName(d.to)}(으)로 되돌렸어요${why}`;
+        return `${who} ${obj}완료에서 ${withJosa(statusName(d.to), "으로/로")} 되돌렸어요${why}`;
       }
-      return `${who} ${obj}${statusName(d.to)}(으)로 옮겼어요`;
+      return `${who} ${obj}${withJosa(statusName(d.to), "으로/로")} 옮겼어요`;
     case "task.assign": {
       const to = typeof d.to === "string" ? d.to : null;
       if (d.restored === true && to) return `${nameOf(to)}님이 팀에 돌아와 ${obj}다시 맡았어요 (나갈 때의 담당 · 수락 그대로)`;
@@ -691,7 +692,7 @@ export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "t
       const from = typeof d.from === "number" ? formatMonthDay(d.from) : "없음";
       const to = typeof d.to === "number" ? formatMonthDay(d.to) : "없음";
       const why = typeof d.reason === "string" && d.reason ? ` (${d.reason})` : "";
-      return `${who} ${on}마감을 ${from}에서 ${to}(으)로 바꿨어요${why}`;
+      return `${who} ${on}마감을 ${from}에서 ${withJosa(to, "으로/로")} 바꿨어요${why}`;
     }
     case "task.leader_act": {
       const why = typeof d.reason === "string" && d.reason ? ` (${d.reason})` : "";

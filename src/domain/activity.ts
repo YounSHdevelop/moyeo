@@ -6,12 +6,13 @@
 // 브라우저 서비스(src/services/*.ts)가 쓰는 값에 맞춘다.
 //
 // 사건 기록은 대상자 보호 원칙(3.4)을 따른다: 사유 · 소명 내용은 기록 data에 없고 문장에도 넣지 않는다.
-// "도윤님에 대한 경고"처럼 사실 중심 낱말만 쓴다.
+// "도윤님 경고"처럼 사실 중심 낱말만 쓴다.
 import { formatDateTime, isOverdue } from "./date";
 import { describeMeetingLog } from "./meeting";
 import { isCommitted } from "./report";
 import { formatDayHeader, formatHour } from "./schedule";
 import { describeTaskLog } from "./task";
+import { josa, quoted } from "./josa";
 import type { Log, Ms, Task, Uid } from "./types";
 
 export type NameOf = (uid: string | null | undefined) => string;
@@ -19,41 +20,10 @@ export type NameOf = (uid: string | null | undefined) => string;
 /** 대시보드에서 처음 불러올 기록 수 · "더 보기" 한 번에 더 불러올 수 (B6) */
 export const ACTIVITY_PAGE = 30;
 
-/* ── 조사 (을/를 · 이/가 · 은/는 · 과/와 · (으)로) ───────────── */
-
-type JosaPair = "을/를" | "이/가" | "은/는" | "과/와" | "으로/로";
-
-/** 마지막 글자의 받침으로 조사를 고른다. 한글이 아니면 "을(를)"처럼 둘 다 적는다 */
-export function josa(word: string, pair: JosaPair): string {
-  const [withFinal, withoutFinal] = pair.split("/");
-  // 끝의 문장부호 · 괄호는 건너뛴다 ("할까?" → "까")
-  const last = word.trim().replace(/[^0-9A-Za-z가-힣]+$/, "").slice(-1);
-  const code = last.charCodeAt(0);
-  // 숫자는 읽는 소리로: 0영 1일 2이 3삼 4사 5오 6육 7칠 8팔 9구 (받침: ㅇ ㄹ - ㅁ - - ㄱ ㄹ ㄹ -)
-  const DIGIT_FINAL = [21, 8, 0, 16, 0, 0, 1, 8, 8, 0];
-  let final: number;
-  if (/[0-9]/.test(last)) final = DIGIT_FINAL[Number(last)];
-  else if (last && code >= 0xac00 && code <= 0xd7a3) final = (code - 0xac00) % 28;
-  else return pair === "으로/로" ? "(으)로" : `${withFinal}(${withoutFinal})`;
-  if (pair === "으로/로") return final === 0 || final === 8 ? "로" : "으로"; // ㄹ 받침은 "로"
-  return final === 0 ? withoutFinal : withFinal;
-}
-
-/** 따옴표로 감싼 제목 + 조사: "와이어프레임"을 */
-const quoted = (label: string, pair: JosaPair) => `"${label}"${josa(label, pair)}`;
+export { josa } from "./josa";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
-/** 다른 도메인 문장의 "을(를)" · "(으)로"를 앞 글자에 맞게 하나로 고른다 */
-export function fixJosa(sentence: string): string {
-  return sentence
-    .replace(/"([^"]+)"(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, (_m, word: string, pair: string) => {
-      const p = (pair === "을(를)" ? "을/를" : pair === "이(가)" ? "이/가" : pair === "은(는)" ? "은/는" : "과/와") as JosaPair;
-      return `"${word}"${josa(word, p)}`;
-    })
-    .replace(/([가-힣])\(으\)로/g, (_m, ch: string) => `${ch}${josa(ch, "으로/로")}`);
-}
 
 /* ── 기록 → 문장 ─────────────────────────────────────── */
 
@@ -66,9 +36,14 @@ const TEAM_FIELD_LABEL: Record<string, string> = {
   weeklyGoal: "이번 주 목표",
 };
 
+/** 예전 기록에 저장된 이름을 지금 화면 용어로: "도윤님에 대한 경고" → "도윤님 경고", "추방 투표" → "내보내기 투표" */
+export function displayLabel(label: string): string {
+  return label.replace(/님에 대한 경고/g, "님 경고").replace(/추방 투표/g, "내보내기 투표");
+}
+
 function describeVoteLog(log: LogLike, who: string): string {
   const d = log.data;
-  const label = log.targetLabel;
+  const label = displayLabel(log.targetLabel);
   const kick = d.voteType === "kick" || d.type === "kick";
   switch (log.type) {
     case "vote.create":
@@ -77,15 +52,15 @@ function describeVoteLog(log: LogLike, who: string): string {
       return `${who} 투표 ${quoted(label, "을/를")} 만들었어요`;
     case "vote.option_add": {
       const option = str(d.label);
-      return option ? `${who} "${label}"에 선택지 ${quoted(option, "을/를")} 더했어요` : `${who} "${label}"에 선택지를 더했어요`;
+      return option ? `${who} “${label}”에 선택지 ${quoted(option, "을/를")} 더했어요` : `${who} “${label}”에 선택지를 더했어요`;
     }
     case "vote.close": {
       const winner = str(d.winner);
       switch (d.outcome) {
         case "decided":
-          return winner ? `${quoted(label, "이/가")} 마감됐어요 · 결과 "${winner}"` : `${quoted(label, "이/가")} 마감됐어요`;
+          return winner ? `${quoted(label, "은/는")} ${quoted(winner, "으로/로")} 정해졌어요` : `${quoted(label, "이/가")} 마감됐어요`;
         case "draw":
-          return winner ? `${quoted(label, "이/가")} 마감됐어요 · 동점이라 추첨으로 "${winner}"` : `${quoted(label, "이/가")} 추첨으로 마감됐어요`;
+          return winner ? `${quoted(label, "은/는")} 동점이라 추첨으로 ${quoted(winner, "으로/로")} 정해졌어요` : `${quoted(label, "이/가")} 추첨으로 마감됐어요`;
         case "tie_runoff":
           return `${quoted(label, "이/가")} 동점으로 마감돼 결선을 열었어요`;
         case "void_quorum":
@@ -93,9 +68,9 @@ function describeVoteLog(log: LogLike, who: string): string {
         case "void_empty":
           return `${quoted(label, "이/가")} 아무도 투표하지 않아 무효가 됐어요`;
         case "passed":
-          return `${quoted(label, "이/가")} 가결로 마감됐어요`;
+          return `${quoted(label, "이/가")} 통과됐어요`;
         case "rejected":
-          return `${quoted(label, "이/가")} 부결로 마감됐어요`;
+          return `${quoted(label, "이/가")} 통과되지 않았어요`;
         default:
           return `${quoted(label, "이/가")} 마감됐어요`;
       }
@@ -109,9 +84,9 @@ function describeVoteLog(log: LogLike, who: string): string {
   }
 }
 
-/** 사건 기록 — 사유 · 소명 내용은 넣지 않는다 (3.4 대상자 보호) */
+/** 경고 기록. 이유 · 해명 내용은 넣지 않는다 (3.4 대상자 보호) */
 function describeCaseLog(log: LogLike, who: string): string {
-  const label = log.targetLabel || "경고";
+  const label = displayLabel(log.targetLabel || "경고");
   const system = log.actorUid === "system";
   switch (log.type) {
     case "case.propose":
@@ -119,20 +94,20 @@ function describeCaseLog(log: LogLike, who: string): string {
     case "case.second":
       return `${who} ${label}에 동의했어요`;
     case "case.defense":
-      return `${who} ${label}에 소명을 남겼어요`;
+      return `${who} ${label}에 해명을 남겼어요`;
     case "case.withdraw":
-      if (log.data.reason === "proposer_left") return `발의한 사람이 팀을 나가 ${label}${josa(label, "이/가")} 철회됐어요`;
-      return `${who} ${label}${josa(label, "을/를")} 철회했어요`;
+      if (log.data.reason === "proposer_left") return `올린 사람이 팀을 나가 ${label}${josa(label, "이/가")} 거둬졌어요`;
+      return `${who} ${label}${josa(label, "을/를")} 거뒀어요`;
     case "case.resolved":
-      return system ? `근거가 된 일이 끝나 ${label}${josa(label, "이/가")} 풀렸어요` : `${who} ${label}${josa(label, "을/를")} 종결했어요`;
+      return system ? `근거가 된 일이 끝나 ${label}${josa(label, "이/가")} 풀렸어요` : `${who} ${label}${josa(label, "을/를")} 끝냈어요`;
     case "case.lapsed":
       return `기한이 지나 ${label}${josa(label, "이/가")} 끝났어요`;
     case "case.vote_open":
-      return `${who} ${label}의 추방 투표를 열었어요`;
+      return `${who} ${label}의 내보내기 투표를 열었어요`;
     case "case.passed":
-      return `${label}의 추방 투표가 가결됐어요`;
+      return `${label}의 내보내기 투표가 통과됐어요`;
     case "case.rejected":
-      return `${label}의 추방 투표가 부결됐어요`;
+      return `${label}의 내보내기 투표가 통과되지 않았어요`;
     case "case.target_left":
       return `대상자가 팀을 나가 ${label}${josa(label, "이/가")} 끝났어요`;
     default:
@@ -164,7 +139,7 @@ function describeTeamLog(log: LogLike, who: string, nameOf: NameOf): string {
     case "member.leave":
       return `${label || nameOf(log.actorUid)}님이 팀을 나갔어요`;
     case "member.removed":
-      return `${label || "팀원"}님이 추방 투표 결과로 팀에서 제외됐어요`;
+      return `${label || "팀원"}님이 내보내기 투표 결과로 팀에서 빠졌어요`;
     case "leader.transfer": {
       const to = str(d.to);
       const toName = to ? nameOf(to) : label;
@@ -204,15 +179,15 @@ function describeScheduleLog(log: LogLike, who: string): string {
 
 /**
  * 기록 한 건 → 문장 (대시보드 최근 활동). 예:
- *  "서준님이 "Firestore 구조 설계"에 링크 2개를 올렸어요"
- *  "민지님이 도윤님에 대한 경고를 올렸어요"
+ *  "서준님이 “Firestore 구조 설계”에 링크 2개를 올렸어요"
+ *  "민지님이 도윤님 경고를 올렸어요"
  * actorUid "system"(시간 경과 같은 자동 처리)은 사람 이름 없이 일어난 일만 적는다.
  */
 export function describeLog(log: LogLike, nameOf: NameOf): string {
   const who = log.actorUid === "system" ? "자동으로" : `${nameOf(log.actorUid)}님이`;
   const t = log.type;
-  if (t.startsWith("task.") || t.startsWith("comment.")) return fixJosa(describeTaskLog(log, nameOf, true));
-  if (t.startsWith("meeting.")) return fixJosa(describeMeetingLog(log, nameOf));
+  if (t.startsWith("task.") || t.startsWith("comment.")) return describeTaskLog(log, nameOf, true);
+  if (t.startsWith("meeting.")) return describeMeetingLog(log, nameOf);
   if (t.startsWith("vote.")) return describeVoteLog(log, who);
   if (t.startsWith("case.")) return describeCaseLog(log, who);
   if (t.startsWith("schedule.")) return describeScheduleLog(log, who);

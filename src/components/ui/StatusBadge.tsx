@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import styles from "./StatusBadge.module.css";
 
 /**
- * neutral: D-n · 마감 · 무효(회색) / soon: D-1(주황 테두리) / overdue: 기한 지남(주황 채움)
- * done: 완료(초록) / pending: 수락 대기(점선) / case: 진행 중 사건(주황) / closed: 마감 · 무효(회색 + 자물쇠)
- * info: 파랑 안내(팀장 · 나 표시 등)
+ * 배지는 보이는 모양이 세 가지뿐이다: 중립(회색) · 강조(파랑) · 경고(연한 주황).
+ * kind는 뜻을 적는 이름이고, 모양은 아래 TONE 표로 정한다.
+ *  중립: neutral(D-n · 마감) · done(완료) · pending(수락 대기) · closed(마감 · 무효)
+ *  강조: info(팀장 · 나)
+ *  경고: soon(D-1) · overdue(마감 지남) · case(진행 중 경고)
  */
 export type BadgeKind = "neutral" | "soon" | "overdue" | "done" | "pending" | "case" | "closed" | "info";
 
@@ -25,8 +27,19 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
+const TONE: Record<BadgeKind, "neutral" | "accent" | "warning"> = {
+  neutral: "neutral",
+  done: "neutral",
+  pending: "neutral",
+  closed: "neutral",
+  info: "accent",
+  soon: "warning",
+  overdue: "warning",
+  case: "warning",
+};
+
 export function StatusBadge({ kind, children, showIcon = true, className }: StatusBadgeProps) {
-  const style = kind === "closed" ? styles.neutral : styles[kind];
+  const style = styles[TONE[kind]];
   return (
     <span className={[styles.badge, style, className ?? ""].filter(Boolean).join(" ")}>
       {showIcon ? ICONS[kind] : null}

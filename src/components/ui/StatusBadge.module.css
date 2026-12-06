@@ -4,9 +4,9 @@
   gap: var(--space-1);
   min-height: 22px;
   padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font: var(--text-caption);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   vertical-align: middle;
@@ -18,40 +18,20 @@
   flex: none;
 }
 
+/* 중립: 회색 */
 .neutral {
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
 }
 
-.soon {
-  background: var(--color-surface);
-  border-color: var(--color-warning-strong);
-  color: var(--color-warning-strong);
-}
-
-.overdue {
-  background: var(--color-warning-strong);
-  color: #ffffff;
-}
-
-.done {
-  background: var(--color-success-bg);
-  color: var(--color-success-text);
-}
-
-.pending {
-  background: var(--color-surface);
-  border: 1px dashed var(--color-border-strong);
-  color: var(--color-text-secondary);
-}
-
-.case {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
-}
-
-.info {
+/* 강조: 파랑 */
+.accent {
   background: var(--color-primary-soft);
   color: var(--color-primary);
+}
+
+/* 경고: 연한 주황 바탕 + 진한 주황 글자 (빨강 · 채운 배지는 쓰지 않는다) */
+.warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
 }
