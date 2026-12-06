@@ -256,10 +256,13 @@ function MyTimeEditor({
   const [confirmNone, setConfirmNone] = useState(false);
   const saveSeq = useRef(0);
   // 떠날 때 쓰는 값: 이벤트 처리기는 마지막 렌더의 값을 읽는다
-  const latest = useRef({ draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid });
+  const isOpen = schedule.status === "open";
+  const latest = useRef({ draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid, isOpen });
   const exitToken = useRef<string | null>(null);
+  // 기다리는 저장 타이머: 떠날 때 keepalive로 보냈으면 취소해 같은 값을 두 번 보내지 않는다
+  const pendingTimer = useRef<number | null>(null);
   useEffect(() => {
-    latest.current = { draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid };
+    latest.current = { draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid, isOpen };
   });
 
   // 토큰은 떠나는 순간 기다릴 수 없으니 칠할 때마다 미리 받아 둔다 (보통은 저장된 값을 바로 준다)
@@ -279,8 +282,17 @@ function MyTimeEditor({
   useEffect(() => {
     function flushOnExit() {
       const l = latest.current;
-      if (sameSlots(l.draft, l.saved) || !exitToken.current) return;
-      saveMySlotsOnExit(l.teamId, l.scheduleId, exitToken.current, [...l.draft]);
+      // 확정된 일정은 더 칠할 수 없다 (보내면 오류만 난다)
+      if (!l.isOpen || sameSlots(l.draft, l.saved) || !exitToken.current) return;
+      const slots = [...l.draft];
+      saveMySlotsOnExit(l.teamId, l.scheduleId, exitToken.current, slots);
+      if (pendingTimer.current !== null) {
+        window.clearTimeout(pendingTimer.current);
+        pendingTimer.current = null;
+      }
+      // 보낸 값을 저장된 값으로 맞춰 둔다 (돌아와도, 화면을 닫아도 다시 보내지 않게)
+      latest.current = { ...l, saved: new Set(slots) };
+      dispatch({ type: "SAVED", slots });
     }
     function onVisibility() {
       if (document.visibilityState === "hidden") flushOnExit();
@@ -297,7 +309,7 @@ function MyTimeEditor({
   useEffect(
     () => () => {
       const l = latest.current;
-      if (sameSlots(l.draft, l.saved)) return;
+      if (!l.isOpen || sameSlots(l.draft, l.saved)) return;
       saveMySlots(l.teamId, l.scheduleId, l.uid, [...l.draft]).catch(() => toast.error("마지막으로 칠한 시간을 저장하지 못했어요"));
     },
     [toast],
@@ -313,6 +325,7 @@ function MyTimeEditor({
     if (state.mode !== "idle" || sameSlots(state.draft, state.saved)) return;
     const slots = [...state.draft];
     const timer = window.setTimeout(() => {
+      pendingTimer.current = null;
       const seq = (saveSeq.current += 1);
       setSaving(true);
       saveMySlots(teamId, schedule.id, uid, slots)
@@ -330,7 +343,11 @@ function MyTimeEditor({
           if (seq === saveSeq.current) setSaving(false);
         });
     }, 400);
-    return () => window.clearTimeout(timer);
+    pendingTimer.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (pendingTimer.current === timer) pendingTimer.current = null;
+    };
   }, [state.mode, state.draft, state.saved, teamId, schedule.id, uid, toast]);
 
   async function markNone() {
