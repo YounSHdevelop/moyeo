@@ -170,7 +170,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     expect(es.availableAt).toBeLessThan(T0 + 14 * DAY + MINUTE);
     const ps = await propose(f, f.u.s);
     expect(ps.status).toBe(403);
-    expect(ps.error?.message).toContain("이의");
+    expect(ps.error?.message).toContain("완료 취소에 참여해서");
     // 관계없는 민지는 발의 가능, 동의한 하은은 재청 불가, 관계없는 서준… 은 이의를 올렸으므로 불가
     const pp = await propose(f, f.u.p);
     expect(pp.status).toBe(201);
@@ -247,7 +247,7 @@ describe.skipIf(!EMULATOR)("3차 확인 회귀 (API)", () => {
     const el = await elig(f, f.u.s);
     expect(el.evidence.map((e) => e.refId)).toEqual(["k7"]);
     expect(el.notes.join("|")).toContain("팀장이 바꿨어요");
-    expect(el.notes.join("|")).toContain(`원래 기한 ${formatMonthDay(endOfKstDay(T0 - 3 * DAY))}`);
+    expect(el.notes.join("|")).toContain(`원래 마감 ${formatMonthDay(endOfKstDay(T0 - 3 * DAY))}`);
   });
 
   it("M3 나간 사이 마감을 과거로 → 재가입하면 24시간 유예 + 복원 알림 / 나가기 전에 이미 근거였던 일은 그대로(N1)", async () => {
