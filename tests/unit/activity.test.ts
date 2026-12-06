@@ -58,7 +58,7 @@ describe("describeLog — 원고 4.4 화면 2 최근 활동 예시", () => {
     );
     expect(describeLog(log("case.defense", U.doyun, "case", label), nameOf)).toBe("도윤님이 도윤님 경고에 해명을 남겼어요");
     expect(describeLog(log("case.resolved", "system", "case", label), nameOf)).toBe("근거가 된 일이 끝나 도윤님 경고가 풀렸어요");
-    expect(describeLog(log("case.lapsed", "system", "case", label), nameOf)).toBe("기한이 지나 도윤님 경고가 끝났어요");
+    expect(describeLog(log("case.lapsed", "system", "case", label), nameOf)).toBe("기한이 지나 도윤님 경고가 사라졌어요");
     expect(describeLog(log("case.passed", "system", "case", label), nameOf)).toBe("도윤님 경고의 내보내기 투표가 통과됐어요");
     expect(describeLog(log("case.target_left", "system", "case", label), nameOf)).toBe("대상자가 팀을 나가 도윤님 경고가 끝났어요");
   });

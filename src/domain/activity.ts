@@ -101,7 +101,7 @@ function describeCaseLog(log: LogLike, who: string): string {
     case "case.resolved":
       return system ? `근거가 된 일이 끝나 ${label}${josa(label, "이/가")} 풀렸어요` : `${who} ${label}${josa(label, "을/를")} 끝냈어요`;
     case "case.lapsed":
-      return `기한이 지나 ${label}${josa(label, "이/가")} 끝났어요`;
+      return `기한이 지나 ${label}${josa(label, "이/가")} 사라졌어요`;
     case "case.vote_open":
       return `${who} ${label}의 내보내기 투표를 열었어요`;
     case "case.passed":

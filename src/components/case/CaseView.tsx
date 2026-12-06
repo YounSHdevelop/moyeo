@@ -266,7 +266,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
     <PageBody>
       <TeamPageTitle page={isTarget ? "내 경고" : `${c.targetNickname}님 경고`} />
       <ButtonLink href={`/teams/${teamId}/report`} variant="ghost" size="sm" className={styles.backLink} icon={<ArrowLeft {...ICON} aria-hidden="true" />}>
-        기여도 리포트로 돌아가기
+        기여도 리포트 보기
       </ButtonLink>
       <PageHeader
         eyebrow={team.name}
@@ -409,7 +409,7 @@ function CaseBody({ c, vote, tasks, votes, meetings, now, uid, nameOf, syncing, 
 
               {active && !isTarget && !actions.isDriver && !actions.canSecond && !actions.secondBlockedReason ? (
                 <p className={styles.help}>
-                  {c.status === "voting" ? "투표는 왼쪽 내보내기 투표 칸에서 할 수 있어요." : "경고를 올린 사람과 동의한 사람만 다음 단계로 넘길 수 있어요."}
+                  {c.status === "voting" ? "투표는 이 화면의 내보내기 투표 칸에서 할 수 있어요." : "경고를 올린 사람과 동의한 사람만 다음 단계로 넘길 수 있어요."}
                 </p>
               ) : null}
               {active && c.status === "proposed" && isTarget ? <p className={styles.help}>다른 팀원 1명이 동의해야 경고가 시작돼요.</p> : null}

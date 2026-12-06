@@ -135,7 +135,7 @@ export function caseOutcomeText(
       const done = resolvedByTasks(c, tasks);
       return done !== null
         ? `${shortDateTime(done)}에 근거가 된 할 일을 완료해 경고가 풀렸어요.${until}`
-        : `${shortDateTime(at)}에 검토 기간에서 경고를 끝냈어요.${until}`;
+        : `${shortDateTime(at)}에 검토 기간에 경고를 끝냈어요.${until}`;
     }
     case "rejected":
       return `내보내기 투표가 통과되지 않았어요.${until}`;
