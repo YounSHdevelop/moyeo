@@ -649,7 +649,7 @@ function StatusField({ task, disabled, onChange }: { task: Task; disabled: boole
           );
         })}
       </div>
-      {block && task.status !== "done" ? <p className={styles.muted}>{block}</p> : null}
+      {block && task.status !== "done" && !task.caseLock ? <p className={styles.muted}>{block}</p> : null}
     </div>
   );
 }
