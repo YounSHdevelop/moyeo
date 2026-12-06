@@ -25,6 +25,22 @@ describe("josa (받침 판별)", () => {
     expect(finalOf("")).toBe(0);
   });
 
+  it("대문자 약어는 글자 이름으로, 단어는 흔한 읽기로", () => {
+    expect(josa("PPT", "을/를")).toBe("를");
+    expect(josa("DB", "이/가")).toBe("가");
+    expect(josa("MVP", "은/는")).toBe("는");
+    expect(josa("URL", "을/를")).toBe("을");
+    expect(josa("URL", "으로/로")).toBe("로");
+    expect(josa("발표 PPT", "이/가")).toBe("가");
+    expect(josa("PM", "이/가")).toBe("이");
+    expect(josa("UI", "으로/로")).toBe("로");
+    expect(josa("Meeting", "이/가")).toBe("이");
+    expect(josa("Meeting", "으로/로")).toBe("으로");
+    expect(josa("Google", "을/를")).toBe("을");
+    expect(josa("Google", "으로/로")).toBe("로");
+    expect(josa("Notion", "이/가")).toBe("이");
+  });
+
   it("단어 · 따옴표와 함께", () => {
     expect(withJosa("팀 이름", "을/를")).toBe("팀 이름을");
     expect(quoted("자료 조사", "이/가")).toBe("“자료 조사”가");
