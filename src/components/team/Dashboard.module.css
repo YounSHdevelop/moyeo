@@ -17,6 +17,8 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-5);
+  /* 같은 행 카드를 억지로 같은 높이로 늘리지 않는다 (빈 면 줄이기) */
+  align-items: start;
 }
 
 .wide {
@@ -28,7 +30,6 @@
 }
 
 .card {
-  min-height: 220px;
   display: flex;
   flex-direction: column;
 }

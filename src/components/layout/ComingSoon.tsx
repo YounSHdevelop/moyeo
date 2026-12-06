@@ -13,7 +13,7 @@ export function ComingSoon({ title }: { title: string }) {
       <TeamPageTitle page={title} />
       <PageHeader title={title} />
       <Card>
-        <EmptyState icon={<Construction size={20} strokeWidth={1.75} />} title="준비 중인 화면이에요" description="곧 이 자리에서 쓸 수 있어요." />
+        <EmptyState icon={<Construction size={20} strokeWidth={1.75} />} title="준비 중인 화면이에요"  />
       </Card>
     </PageBody>
   );

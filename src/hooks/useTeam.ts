@@ -26,7 +26,7 @@ export function useTeam(): TeamContextValue {
   return ctx;
 }
 
-/** 닉네임 표시: 없는 사람은 "알 수 없는 사용자" */
+/** 닉네임 표시: 없는 사람(계정 삭제)은 "탈퇴한 사용자" */
 export function displayName(member: Member | undefined): string {
-  return member?.nickname ?? "알 수 없는 사용자";
+  return member?.nickname ?? "탈퇴한 사용자";
 }

@@ -1,23 +1,45 @@
-// 랜딩 (S1, SSG) — 정적 소개
+// 랜딩 (S1, SSG): 정적 소개. 기능 카드 대신 실제 화면 조각(시간 겹침 격자 · 역할분담 · 리포트 한 줄)을 순서대로 보여 준다
 import { CalendarClock, FileChartColumn, Kanban, LayoutDashboard, NotebookPen, Vote, Settings } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Logo } from "@/components/layout/Logo";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: { absolute: "모여 — 대학 팀플을 기록으로 남기는 곳" },
+  title: { absolute: "모여: 대학 팀플을 기록으로 남기는 곳" },
 };
 
 const PREVIEW_MENU = [
   { label: "대시보드", Icon: LayoutDashboard, active: true },
   { label: "역할분담", Icon: Kanban },
-  { label: "일정 · 장소", Icon: CalendarClock },
+  { label: "일정과 장소", Icon: CalendarClock },
   { label: "투표", Icon: Vote },
   { label: "회의록", Icon: NotebookPen },
   { label: "기여도 리포트", Icon: FileChartColumn },
   { label: "팀 설정", Icon: Settings },
+];
+
+// 시간 겹침 격자 예시 (5명 중 가능한 사람 수). 목 15~17시가 모두 되는 시간
+const DAYS = ["월", "화", "수", "목", "금"];
+const HOURS = ["13:00", "14:00", "15:00", "16:00", "17:00"];
+const HEAT = [
+  [1, 2, 0, 3, 1],
+  [2, 3, 1, 4, 2],
+  [1, 4, 2, 5, 3],
+  [0, 3, 2, 5, 2],
+  [0, 1, 1, 3, 4],
+];
+/** 사람 수 → 격자 색 단계 (실제 일정 화면과 같은 5단계) */
+const LEVEL = [0, 1, 1, 2, 3, 4];
+const BEST = (row: number, col: number) => col === 3 && (row === 2 || row === 3);
+
+// 리포트 한 줄 예시 (팀원 · 맡은 일 완료 · 회의 참석 · 투표 참여)
+const REPORT = [
+  ["민지", "3/3", "4/4", "5/5"],
+  ["하은", "2/2", "4/4", "5/5"],
+  ["도윤", "0/1", "1/4", "1/5"],
 ];
 
 export default function LandingPage() {
@@ -33,15 +55,13 @@ export default function LandingPage() {
       <main id="main" className={styles.main}>
         <section className={styles.hero} aria-labelledby="hero-title">
           <div>
-            <p className={styles.eyebrow}>대학 팀플 모임 서비스</p>
             <h1 id="hero-title" className={styles.title}>
               팀플, 말로 하지 말고
               <br />
               기록으로 남겨요
             </h1>
             <p className={styles.lead}>
-              모일 시간과 장소를 정하고, 할 일을 나눠 맡고, 회의에서 정한 것을 바로 할 일로. 누가 무엇을 했는지는 고칠 수 없는 기록으로 남아
-              기여도 리포트가 돼요.
+              회의에서 정한 일은 바로 할 일이 돼요. 누가 무엇을 했는지는 기록으로 남아 리포트가 돼요.
             </p>
             <div className={styles.ctaRow}>
               <ButtonLink href="/login">구글로 시작하기</ButtonLink>
@@ -49,7 +69,7 @@ export default function LandingPage() {
                 어떤 정보가 저장되나요?
               </ButtonLink>
             </div>
-            <p className={styles.ctaNote}>무료 · 설치 없음 · 팀원은 초대 링크 하나로 들어와요</p>
+            <p className={styles.ctaNote}>팀원은 초대 링크 하나로 들어와요</p>
           </div>
 
           <figure className={styles.preview} aria-label="대시보드 화면 예시: 웹프 3조, 발표까지 D-14, 진행률 46%">
@@ -64,8 +84,8 @@ export default function LandingPage() {
             </div>
             <div className={styles.previewBody} aria-hidden="true">
               <div className={styles.previewHead}>
-                <span className={styles.previewHeadSmall}>고급웹프로그래밍 · 텀프로젝트</span>
-                <span className={styles.previewHeadTitle}>웹프 3조 대시보드</span>
+                <span className={styles.previewHeadSmall}>웹프 3조</span>
+                <span className={styles.previewHeadTitle}>대시보드</span>
               </div>
               <div className={[styles.previewCard, styles.previewWide].join(" ")}>
                 <span>최종 발표 · 12월 10일 (목)</span>
@@ -97,8 +117,8 @@ export default function LandingPage() {
               </div>
               <div className={styles.previewCard}>
                 <span className={styles.previewLabel}>팀원 현황</span>
-                <span>민지 · 완료 2</span>
-                <span>서준 · 진행 1 · 완료 2</span>
+                <span>민지 · 완료 2개</span>
+                <span>서준 · 진행 1개 · 완료 2개</span>
               </div>
               <div className={[styles.previewCard, styles.previewFull].join(" ")}>
                 <span className={styles.previewLabel}>최근 활동</span>
@@ -108,46 +128,117 @@ export default function LandingPage() {
           </figure>
         </section>
 
-        <section className={styles.features} aria-labelledby="features-title">
-          <div className={styles.featuresInner}>
-            <h2 id="features-title" className={styles.featuresTitle}>
-              팀플에 필요한 세 가지
+        <section className={styles.flow} aria-labelledby="flow-title">
+          <div className={styles.flowInner}>
+            <h2 id="flow-title" className={styles.flowTitle}>
+              팀플에서 실제로 하는 일 순서대로
             </h2>
-            <ul className={styles.featureGrid}>
-              <li className={styles.feature}>
-                <span className={styles.featureIcon} aria-hidden="true">
-                  <CalendarClock size={20} strokeWidth={1.75} />
-                </span>
-                <h3 className={styles.featureTitle}>정하기</h3>
-                <p className={styles.featureText}>가능한 시간을 칠하면 겹치는 시간이 보여요. 장소 · 안건은 투표로 정해요.</p>
-                <ul className={styles.featureList}>
-                  <li>시간 겹쳐 보기 · 추천 시간</li>
-                  <li>익명 · 기명 투표, 마감 · 결선</li>
-                </ul>
+            <ol className={styles.steps}>
+              <li className={styles.step}>
+                <div className={styles.stepText}>
+                  <span className={styles.stepNo}>1</span>
+                  <h3 className={styles.stepTitle}>모일 시간 맞추기</h3>
+                  <p className={styles.stepBody}>각자 되는 시간을 칠하면 겹치는 시간이 진하게 보여요. 장소는 투표로 정해요.</p>
+                </div>
+                <figure className={styles.shot} aria-label="일정과 장소 화면 예시: 목요일 15:00~17:00에 5명 모두 돼요">
+                  <div className={styles.heat} aria-hidden="true">
+                    <span />
+                    {DAYS.map((d) => (
+                      <span key={d} className={styles.heatDay}>
+                        {d}
+                      </span>
+                    ))}
+                    {HOURS.map((h, r) => (
+                      <Fragment key={h}>
+                        <span className={styles.heatHour}>{h}</span>
+                        {HEAT[r].map((n, c) => (
+                          <span
+                            key={c}
+                            className={[styles.heatCell, styles[`heat${LEVEL[n]}`], BEST(r, c) ? styles.heatBest : ""].filter(Boolean).join(" ")}
+                          />
+                        ))}
+                      </Fragment>
+                    ))}
+                  </div>
+                  <figcaption className={styles.shotCaption}>
+                    <strong>12/3 (목) 15:00~17:00</strong>
+                    <span>5/5명 가능</span>
+                  </figcaption>
+                </figure>
               </li>
-              <li className={styles.feature}>
-                <span className={styles.featureIcon} aria-hidden="true">
-                  <Kanban size={20} strokeWidth={1.75} />
-                </span>
-                <h3 className={styles.featureTitle}>맡기</h3>
-                <p className={styles.featureText}>할 일을 보드에 올리고 담당 · 마감을 정해요. 배정은 수락해야 확정돼요.</p>
-                <ul className={styles.featureList}>
-                  <li>칸반 보드 · 수락 / 거절</li>
-                  <li>결과물 링크와 의견</li>
-                </ul>
+
+              <li className={styles.step}>
+                <div className={styles.stepText}>
+                  <span className={styles.stepNo}>2</span>
+                  <h3 className={styles.stepTitle}>할 일 나눠 맡기</h3>
+                  <p className={styles.stepBody}>할 일마다 담당과 마감을 정해요. 담당자가 수락해야 맡은 일로 세요.</p>
+                </div>
+                <figure className={styles.shot} aria-label="역할분담 화면 예시: 진행 중 2개, 완료 1개">
+                  <div className={styles.board} aria-hidden="true">
+                    <div className={styles.column}>
+                      <span className={styles.columnHead}>
+                        진행 중 <span className={styles.columnCount}>2</span>
+                      </span>
+                      <span className={styles.task}>
+                        <span className={styles.taskTitle}>로그인 화면 구현</span>
+                        <span className={styles.taskMeta}>
+                          <span className={[styles.avatar, styles.avatar4].join(" ")}>윤</span>
+                          윤서 · 마감 D-1
+                        </span>
+                      </span>
+                      <span className={styles.task}>
+                        <span className={styles.taskTitle}>발표 대본 초안</span>
+                        <span className={styles.taskMeta}>
+                          <span className={[styles.avatar, styles.avatar0].join(" ")}>민</span>
+                          민지 · <span className={styles.taskPending}>수락 대기</span>
+                        </span>
+                      </span>
+                    </div>
+                    <div className={styles.column}>
+                      <span className={styles.columnHead}>
+                        완료 <span className={styles.columnCount}>1</span>
+                      </span>
+                      <span className={styles.task}>
+                        <span className={styles.taskTitle}>와이어프레임</span>
+                        <span className={styles.taskMeta}>
+                          <span className={[styles.avatar, styles.avatar2].join(" ")}>하</span>
+                          하은 · 결과물 링크 2개
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </figure>
               </li>
-              <li className={styles.feature}>
-                <span className={styles.featureIcon} aria-hidden="true">
-                  <NotebookPen size={20} strokeWidth={1.75} />
-                </span>
-                <h3 className={styles.featureTitle}>남기기</h3>
-                <p className={styles.featureText}>회의 참석과 결정, 할 일의 변화가 고칠 수 없는 기록으로 쌓여요.</p>
-                <ul className={styles.featureList}>
-                  <li>회의록 → 할 일 바로 만들기</li>
-                  <li>교수님 제출용 기여도 리포트</li>
-                </ul>
+
+              <li className={styles.step}>
+                <div className={styles.stepText}>
+                  <span className={styles.stepNo}>3</span>
+                  <h3 className={styles.stepTitle}>기록을 리포트로 내기</h3>
+                  <p className={styles.stepBody}>맡은 일, 회의 참석, 투표 참여를 점수 없이 그대로 세요. 교수님께 낼 PDF로도 저장할 수 있어요.</p>
+                </div>
+                <figure className={styles.shot} aria-label="기여도 리포트 예시: 팀원별 맡은 일 완료, 회의 참석, 투표 참여">
+                  <table className={styles.report} aria-hidden="true">
+                    <thead>
+                      <tr>
+                        <th>팀원</th>
+                        <th>맡은 일 완료</th>
+                        <th>회의 참석</th>
+                        <th>투표 참여</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {REPORT.map((r) => (
+                        <tr key={r[0]}>
+                          {r.map((v, i) => (
+                            <td key={i}>{v}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </figure>
               </li>
-            </ul>
+            </ol>
           </div>
         </section>
 
@@ -157,10 +248,10 @@ export default function LandingPage() {
               점수를 매기지 않아요
             </h2>
             <p className={styles.principlesText}>
-              모여는 순위나 등급 대신 있었던 일을 그대로 보여 줘요. 팀원을 내보내는 기능도 정해진 절차(기록 근거 · 소명 · 전원 동의) 하나뿐이에요.
+              모여는 순위나 등급 대신 있었던 일을 그대로 보여 줘요. 팀원을 내보내는 방법도 정해진 절차(기록 근거, 해명, 전원 동의) 하나뿐이에요.
             </p>
           </div>
-          <ButtonLink href="/login">팀 만들기</ButtonLink>
+          <ButtonLink href="/login">구글로 시작하기</ButtonLink>
         </section>
       </main>
 

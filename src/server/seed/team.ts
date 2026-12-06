@@ -73,7 +73,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     { uid: uid.seojun, nickname: "서준", roleLabel: "백엔드", colorIndex: 1, joinedAt: kst("2026-11-03T10:20") },
     { uid: uid.haeun, nickname: "하은", roleLabel: "디자인", colorIndex: 2, joinedAt: kst("2026-11-03T11:05") },
     { uid: uid.doyun, nickname: "도윤", roleLabel: "조사", colorIndex: 3, joinedAt: kst("2026-11-03T13:40") },
-    { uid: uid.me, nickname: "나", roleLabel: "프론트", colorIndex: 4, joinedAt: kst("2026-11-03T15:10") },
+    { uid: uid.me, nickname: "윤서", roleLabel: "프론트", colorIndex: 4, joinedAt: kst("2026-11-03T15:10") },
   ];
   const web3: Team = {
     id: ctx.teamId.web3,
@@ -100,7 +100,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
   };
 
   const db2Members: SeedMember[] = [
-    { uid: uid.me, nickname: "나", roleLabel: "ERD", colorIndex: 0, joinedAt: kst("2026-11-05T19:00") },
+    { uid: uid.me, nickname: "윤서", roleLabel: "ERD", colorIndex: 0, joinedAt: kst("2026-11-05T19:00") },
     { uid: uid.seojun, nickname: "서준", roleLabel: "SQL", colorIndex: 1, joinedAt: kst("2026-11-05T19:30") },
   ];
   const db2: Team = {

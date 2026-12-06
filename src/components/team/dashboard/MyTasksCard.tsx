@@ -1,7 +1,7 @@
 "use client";
 
 // ③ 내 할 일 (3.2 B3): 수락 대기 맨 위(수락 / 거절 버튼), 그다음 마감 가까운 순, 완료는 뒤.
-import { Check, ChevronRight, ListTodo } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -9,7 +9,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge, type BadgeKind } from "@/components/ui/StatusBadge";
-import { josa } from "@/domain/activity";
+import { quoted } from "@/domain/josa";
 import { formatMonthDay } from "@/domain/date";
 import { DECLINE_REASONS, dueBadge, myTasks, type DueTone } from "@/domain/task";
 import type { Task } from "@/domain/types";
@@ -21,7 +21,6 @@ import { displayName, useTeam } from "@/hooks/useTeam";
 import styles from "../Dashboard.module.css";
 import { CardError, CardLoading } from "./CardStates";
 
-const ICON = { size: 20, strokeWidth: 1.75 } as const;
 /** 카드에 보여 줄 최대 줄 수 (나머지는 "전체 보기") */
 const MAX_ROWS = 5;
 
@@ -46,7 +45,7 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
     setBusy(t.id);
     const ok = await actions.accept(t);
     setBusy(null);
-    if (ok) setMessage(`"${t.title}"${josa(t.title, "을/를")} 수락했어요.`);
+    if (ok) setMessage(`${quoted(t.title, "을/를")} 수락했어요.`);
   };
 
   return (
@@ -73,11 +72,10 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
         <div className={styles.cardBody}>
           <EmptyState
             compact
-            title="맡은 일이 없어요"
-            description="보드에서 하나 맡아 볼까요?"
+            title="아직 맡은 일이 없어요"
             action={
               <ButtonLink href={`${base}/tasks`} variant="secondary">
-                보드 열기
+                역할분담 열기
               </ButtonLink>
             }
           />
@@ -142,7 +140,7 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
           const ok = await actions.decline(t, reason);
           if (ok) {
             setDeclineTask(null);
-            setMessage("배정을 거절했어요. 담당자 없음으로 바뀌었어요.");
+            setMessage("배정을 거절했어요. 담당 없음으로 바뀌었어요.");
           }
           return ok;
         }}
@@ -168,7 +166,7 @@ function DeclineDialog({
       open={task !== null}
       onClose={onClose}
       title="배정을 거절할까요?"
-      description={task ? `"${task.title}" 배정을 거절하면 담당자 없음으로 바뀌어요.` : undefined}
+      description={task ? `“${task.title}” 배정을 거절하면 담당 없음으로 바뀌어요.` : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

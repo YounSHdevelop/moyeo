@@ -40,7 +40,7 @@ export function seedMeetingList(ctx: Pick<SeedContext, "uid">): SeedMeeting[] {
       endAt: "2026-11-10T17:00",
       place: "중앙도서관 스터디룸 3",
       absent: [],
-      notes: "· 주제: 팀플 관리 서비스로 확정\n· 회의는 화 · 금 16시\n· 역할: 민지 기획 · 서준 백엔드 · 하은 디자인 · 도윤 조사 · 나 프론트",
+      notes: "· 주제: 팀플 관리 서비스로 확정\n· 회의는 화 · 금 16시\n· 역할: 민지 기획 · 서준 백엔드 · 하은 디자인 · 도윤 조사 · 윤서 프론트",
       decisions: [],
     },
     {
@@ -70,7 +70,7 @@ export function seedMeetingList(ctx: Pick<SeedContext, "uid">): SeedMeeting[] {
       endAt: "2026-11-20T17:10",
       place: "중앙도서관 스터디룸 3",
       absent: [doyun],
-      notes: "· 화면 구현은 다음 주 금요일까지 1차 완성\n· 발표 자료는 파랑 계열로 통일\n· 도윤 연락 안 됨 → 자료 조사는 일단 기다리기로",
+      notes: "· 화면 구현은 다음 주 금요일까지 1차 완성\n· 발표 자료는 파랑 계열로 통일\n· 도윤 연락 안 됨. 자료 조사는 일단 기다리기로",
       decisions: [
         { id: "m4d1", text: "발표 자료 디자인", assignee: haeun, due: "2026-12-05", taskId: "k7" },
         { id: "m4d2", text: "DB 구조 문서화", assignee: minji, due: "2026-12-02", taskId: "k3" },

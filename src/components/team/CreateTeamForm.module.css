@@ -67,3 +67,14 @@
   color: var(--color-warning-text);
   font: var(--text-small);
 }
+
+.copyDone,
+.copyFailed {
+  min-height: 1.5em;
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.copyFailed {
+  color: var(--color-warning-text);
+}

@@ -12,13 +12,13 @@ import { USE_EMULATORS } from "@/lib/firebase/client";
 import { GoogleMark } from "./GoogleMark";
 import styles from "./LoginPanel.module.css";
 
-/** 에뮬레이터 전용 테스트 계정 (/api/dev/seed가 만든다) */
+/** 에뮬레이터 전용 시연용 계정 (/api/dev/seed가 만든다) */
 export const TEST_ACCOUNTS = [
   { name: "민지", note: "팀장", email: "minji@test.dev", colorIndex: 0 },
   { name: "서준", note: "백엔드", email: "seojun@test.dev", colorIndex: 1 },
   { name: "하은", note: "디자인", email: "haeun@test.dev", colorIndex: 2 },
   { name: "도윤", note: "조사", email: "doyun@test.dev", colorIndex: 3 },
-  { name: "나", note: "프론트", email: "me@test.dev", colorIndex: 4 },
+  { name: "윤서", note: "프론트", email: "me@test.dev", colorIndex: 4 },
 ] as const;
 const TEST_PASSWORD = "moyeo1234";
 
@@ -66,8 +66,8 @@ export function LoginPanel() {
       const code = firebaseCode(e);
       toast.error(
         code === "auth/user-not-found" || code === "auth/invalid-credential"
-          ? "테스트 계정이 없어요. 먼저 예시 데이터(/api/dev/seed)를 넣어 주세요."
-          : "로그인하지 못했어요. 에뮬레이터가 켜져 있는지 확인해 주세요.",
+          ? "시연용 계정이 아직 없어요."
+          : "로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
       );
     } finally {
       setPending(null);
@@ -108,12 +108,12 @@ export function LoginPanel() {
         </div>
       ) : null}
 
-      <p className={styles.info}>가입 시 저장되는 정보: 구글 계정 식별값, 팀에서 쓸 닉네임. 이메일은 팀원에게 보이지 않아요.</p>
+      <p className={styles.info}>저장하는 것은 구글 계정 번호와 팀에서 쓸 이름뿐이에요. 이메일은 팀원에게 보이지 않아요.</p>
 
       {USE_EMULATORS ? (
         <section aria-labelledby="test-accounts" className={styles.testSection}>
           <p className={styles.divider} id="test-accounts">
-            테스트 계정으로 로그인 (에뮬레이터 전용)
+            시연용 계정으로 로그인
           </p>
           <ul className={styles.testList}>
             {TEST_ACCOUNTS.map((a) => (
@@ -128,7 +128,7 @@ export function LoginPanel() {
               </li>
             ))}
           </ul>
-          <p className={styles.testNote}>비밀번호는 모두 {TEST_PASSWORD} — 실제 서비스에서는 보이지 않아요.</p>
+          <p className={styles.testNote}>비밀번호는 모두 {TEST_PASSWORD}예요. 실제 서비스에서는 이 칸이 보이지 않아요.</p>
         </section>
       ) : null}
     </>

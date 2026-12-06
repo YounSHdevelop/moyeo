@@ -2,8 +2,8 @@
 
 // 대시보드 (4.4 화면 2 · 3.2 B1~B6). 머리말 → 경고 진행 배너 → 3열 격자 카드 6개.
 // 할 일은 한 번만 구독해서 D-day 진행률 · 내 할 일 · 팀원 현황이 함께 쓴다(6.9). 카드마다 로딩 · 빈 상태 · 오류를 따로 둔다.
-// 팀 삭제 유예 배너는 TeamShell이 모든 화면 위에 띄운다(4.5) — 여기서 다시 만들지 않는다.
-import { CalendarDays, Megaphone, PencilLine, Plus, Vote } from "lucide-react";
+// 팀 삭제 유예 배너는 TeamShell이 모든 화면 위에 띄운다(4.5). 여기서 다시 만들지 않는다.
+import { PencilLine, Plus, Vote } from "lucide-react";
 import { useState } from "react";
 import { ActiveCaseBanner } from "@/components/case/ActiveCaseBanner";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -28,6 +28,7 @@ import { ActivityCard } from "./dashboard/ActivityCard";
 import { CardError, CardLoading } from "./dashboard/CardStates";
 import { MembersCard } from "./dashboard/MembersCard";
 import { MyTasksCard } from "./dashboard/MyTasksCard";
+import { StartCard } from "./dashboard/StartCard";
 import { VotesCard } from "./dashboard/VotesCard";
 import styles from "./Dashboard.module.css";
 
@@ -42,8 +43,9 @@ export function Dashboard() {
     <PageBody>
       <TeamPageTitle page="대시보드" />
       <PageHeader
-        eyebrow={team.course || "과목 미정"}
-        title={`${team.name} 대시보드`}
+        eyebrow={team.name}
+        title="대시보드"
+        description={team.course || undefined}
         actions={
           active ? (
             <>
@@ -60,6 +62,7 @@ export function Dashboard() {
       <div className={styles.banner}>
         <ActiveCaseBanner />
       </div>
+      <StartCard tasks={tasks} />
       <div className={styles.grid}>
         <DdayCard tasks={tasks} />
         <NoticeCard />
@@ -85,7 +88,7 @@ function DdayCard({ tasks }: { tasks: TasksState }) {
     ) : tasks.status === "error" ? (
       <CardError onRetry={tasks.retry} message="진행률을 불러오지 못했어요" />
     ) : progress.percent === null ? (
-      <p className={styles.progressText}>아직 할 일이 없어요</p>
+      <p className={styles.progressText}>할 일을 만들면 진행률이 보여요</p>
     ) : (
       <>
         <p className={styles.progressText} id="dash-progress-label">
@@ -176,7 +179,7 @@ function NoticeCard() {
         action={
           canEdit && notice ? (
             <Button variant="ghost" className={styles.headerLink} icon={<PencilLine size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setEditing(true)} disabled={!online}>
-              공지 바꾸기
+              공지 고치기
             </Button>
           ) : undefined
         }
@@ -185,14 +188,14 @@ function NoticeCard() {
         <>
           <p className={styles.noticeBy}>
             {displayName(memberById(notice.byUid))}
-            {team.leaderUid === notice.byUid ? "(팀장)" : ""}
+            {team.leaderUid === notice.byUid ? " (팀장)" : ""}
           </p>
           <p className={styles.noticeText}>{notice.text}</p>
           <p className={styles.noticeMeta}>
             <span>{formatDate(notice.at)}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular" aria-live="polite">
-              읽음 {readCount}/{members.length}
+              읽음 {readCount}/{members.length}명
             </span>
           </p>
         </>
@@ -201,11 +204,10 @@ function NoticeCard() {
           <EmptyState
             compact
             title="고정된 공지가 없어요"
-            description="모두가 꼭 봐야 할 안내를 맨 위에 고정할 수 있어요."
             action={
               canEdit ? (
                 <Button variant="secondary" icon={<PencilLine size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setEditing(true)} disabled={!online}>
-                  공지 쓰기
+                  공지 올리기
                 </Button>
               ) : undefined
             }
@@ -239,11 +241,11 @@ function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => vo
     setPending(true);
     try {
       await setPinnedNotice(getClientDb(), teamId, user.uid, body);
-      toast.success("저장했어요.");
+      toast.success(initial ? "공지를 고쳤어요." : "공지를 올렸어요.");
       onClose();
     } catch (e) {
       console.warn("[NoticeDialog] 저장 실패", firestoreErrorCode(e));
-      toast.error(`저장하지 못했어요. 내용은 그대로 두었어요. ${writeErrorHint(e)}`);
+      toast.error(`저장하지 못했어요. ${writeErrorHint(e)}`);
       setPending(false);
     }
   };
@@ -252,15 +254,15 @@ function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => vo
     <Dialog
       open
       onClose={onClose}
-      title={initial ? "공지 바꾸기" : "공지 쓰기"}
-      description="공지를 바꾸면 읽음 수가 처음부터 다시 세어져요. 누가 언제 바꿨는지 기록에 남아요."
+      title={initial ? "공지 고치기" : "공지 올리기"}
+      description={initial ? "공지를 고치면 읽음 수를 처음부터 다시 세요." : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={pending}>
             취소
           </Button>
           <Button loading={pending} onClick={() => void submit()}>
-            고정하기
+            {initial ? "저장" : "공지 올리기"}
           </Button>
         </>
       }

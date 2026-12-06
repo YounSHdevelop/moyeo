@@ -1,6 +1,6 @@
 import "server-only";
 // 투표 7건 (원고 4.4 화면 5 · 화면 4 장소 투표): 마감 5건(그중 "발표자"는 동점 → 결선 → 하은) + 결선 1건 + 진행 중 장소 투표 1건.
-// 투표 참여 수는 원고의 기여도 표와 맞춘다: 민지 · 하은 · 나 5/5, 서준 4/5, 도윤 1/5 (마감된 1차 투표 5건 기준).
+// 투표 참여 수는 원고의 기여도 표와 맞춘다: 민지 · 하은 · 윤서 5/5, 서준 4/5, 도윤 1/5 (마감된 1차 투표 5건 기준).
 import { Timestamp, type WriteBatch } from "firebase-admin/firestore";
 import { DAY, HOUR, startOfKstDay } from "@/domain/date";
 import type { LogType, Vote, VoteOption, VoteOutcome, VoteType } from "@/domain/types";
@@ -95,13 +95,13 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
       title: "발표자는 누가 할까?",
       options: [
         { id: "v4-a", label: "하은" },
-        { id: "v4-b", label: "나" },
+        { id: "v4-b", label: "윤서" },
         { id: "v4-c", label: "민지" },
       ],
       by: "minji",
       createdAt: kst("2026-11-17T16:00"),
       closesAt: kst("2026-11-18T16:00"),
-      // 1차: 하은 2표(민지, 서준) / 나 2표(하은, 나) / 민지 0표 → 동점
+      // 1차: 하은 2표(민지, 서준) / 윤서 2표(하은, 윤서) / 민지 0표 → 동점
       ballots: { minji: ["v4-a"], seojun: ["v4-a"], haeun: ["v4-b"], me: ["v4-b"] },
       allowAddOption: false,
       outcome: "tie_runoff",
@@ -114,12 +114,12 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
       title: "발표자는 누가 할까?",
       options: [
         { id: "v4-a", label: "하은" },
-        { id: "v4-b", label: "나" },
+        { id: "v4-b", label: "윤서" },
       ],
       by: "minji",
       createdAt: kst("2026-11-18T16:00"),
       closesAt: kst("2026-11-19T16:00"),
-      // 결선: 하은 3표 / 나 1표
+      // 결선: 하은 3표 / 윤서 1표
       ballots: { minji: ["v4-a"], seojun: ["v4-a"], me: ["v4-a"], haeun: ["v4-b"] },
       allowAddOption: false,
       outcome: "decided",

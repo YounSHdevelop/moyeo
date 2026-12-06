@@ -1,7 +1,7 @@
 "use client";
 
 // ④ 진행 중인 투표 (3.2 B4) + 열린 일정. 내가 아직 안 한 것 먼저, 그다음 마감 가까운 순.
-// 마감 시각이 지났는데 확정 전이면 "집계 중"(투표 버튼 숨김). 추방 투표는 사건 화면으로 보낸다.
+// 마감 시각이 지났는데 확정 전이면 "집계 중"(투표 버튼 숨김). 내보내기 투표는 경고 화면으로 보낸다.
 import { CalendarClock, Vote as VoteIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -21,7 +21,6 @@ import { useMyBallot, useOpenVotes, type OpenVoteItem } from "@/hooks/useVotes";
 import styles from "../Dashboard.module.css";
 import { CardError, CardLoading } from "./CardStates";
 
-const ICON = { size: 20, strokeWidth: 1.75 } as const;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 interface Row {
@@ -178,7 +177,7 @@ function VoteRow({ item, base, now, teamId }: { item: OpenVoteItem; base: string
       ) : item.needsMyVote ? (
         <div className={styles.rowActions}>
           <ButtonLink href={href} variant="secondary">
-            {kick ? "사건에서 투표하기" : "투표하기"}
+            투표하기
           </ButtonLink>
         </div>
       ) : null}

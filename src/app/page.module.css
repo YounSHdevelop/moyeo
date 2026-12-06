@@ -29,14 +29,8 @@
   align-items: center;
 }
 
-.eyebrow {
-  font: var(--text-body-strong);
-  color: var(--color-primary);
-  margin-bottom: var(--space-3);
-}
-
 .title {
-  font: 700 40px/1.25 var(--font-sans);
+  font: 600 40px/1.25 var(--font-sans);
   letter-spacing: -0.02em;
   margin-bottom: var(--space-4);
 }
@@ -154,7 +148,7 @@
 }
 
 .previewDday {
-  font: 700 28px/1.1 var(--font-sans);
+  font: 600 28px/1.1 var(--font-sans);
   color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
@@ -203,70 +197,242 @@
   color: var(--color-success-text);
 }
 
-.features {
+/* 하는 일 순서대로: 글 왼쪽 + 실제 화면 조각 오른쪽, 세 줄 */
+.flow {
   background: var(--color-bg);
   border-top: var(--border-1);
   border-bottom: var(--border-1);
 }
 
-.featuresInner {
+.flowInner {
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-9) var(--content-gutter);
 }
 
-.featuresTitle {
+.flowTitle {
   font: var(--text-h1);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-7);
 }
 
-.featureGrid {
+.steps {
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.feature {
-  background: var(--color-surface);
-  border: var(--border-1);
-  border-radius: var(--radius-md);
-  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
 }
 
-.featureIcon {
-  display: inline-flex;
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: var(--space-8);
   align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+  padding-top: var(--space-5);
+  border-top: var(--border-1);
 }
 
-.featureTitle {
+.step:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stepNo {
+  font: var(--text-small);
+  font-weight: 500;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepTitle {
   font: var(--text-h2);
 }
 
-.featureText {
+.stepBody {
   color: var(--color-text-secondary);
 }
 
-.featureList {
-  list-style: none;
+.shot {
+  background: var(--color-surface);
+  border: var(--border-1);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+.shotCaption {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
   font: var(--text-small);
   color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-.featureList li::before {
-  content: "· ";
+.shotCaption strong {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+}
+
+/* ① 시간 겹침 격자 (실제 일정 화면과 같은 heat 색) */
+.heat {
+  display: grid;
+  grid-template-columns: 48px repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.heatDay {
+  text-align: center;
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+  padding-bottom: var(--space-1);
+}
+
+.heatHour {
+  font: var(--text-caption);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  align-self: center;
+}
+
+.heatCell {
+  height: 28px;
+  border-radius: 4px;
+}
+
+.heat0 {
+  background: var(--heat-0-bg);
+}
+.heat1 {
+  background: var(--heat-1-bg);
+}
+.heat2 {
+  background: var(--heat-2-bg);
+}
+.heat3 {
+  background: var(--heat-3-bg);
+}
+.heat4 {
+  background: var(--heat-4-bg);
+}
+
+.heatBest {
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text);
+}
+
+/* ② 역할분담 */
+.board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.columnHead {
+  font: var(--text-small);
+  font-weight: 500;
+  color: var(--color-text);
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.columnCount {
+  color: var(--color-text-tertiary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.taskTitle {
+  font: var(--text-body-strong);
+}
+
+.taskMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.taskPending {
+  color: var(--color-warning-text);
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 500;
+}
+.avatar0 {
+  background: var(--avatar-0-bg);
+  color: var(--avatar-0-fg);
+}
+.avatar2 {
+  background: var(--avatar-2-bg);
+  color: var(--avatar-2-fg);
+}
+.avatar4 {
+  background: var(--avatar-4-bg);
+  color: var(--avatar-4-fg);
+}
+
+/* ③ 리포트 한 줄 */
+.report {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.report th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  padding: 0 var(--space-3) var(--space-2);
+  border-bottom: var(--border-1);
+}
+
+.report td {
+  padding: var(--space-3);
+  border-bottom: var(--border-1);
+  color: var(--color-text);
+}
+
+.report tr:last-child td {
+  border-bottom: 0;
+}
+
+.report th:not(:first-child),
+.report td:not(:first-child) {
+  text-align: right;
 }
 
 .principles {
@@ -330,8 +496,9 @@
     grid-template-columns: 1fr;
     padding-top: var(--space-8);
   }
-  .featureGrid {
+  .step {
     grid-template-columns: 1fr;
+    gap: var(--space-4);
   }
   .principles {
     grid-template-columns: 1fr;

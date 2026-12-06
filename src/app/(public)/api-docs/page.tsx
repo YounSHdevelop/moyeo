@@ -6,7 +6,7 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "API 명세",
-  description: "모여 서버 API (OpenAPI 3.1) — 팀 · 초대 · 투표 · 경고 사건",
+  description: "모여 서버 API (OpenAPI 3.1): 팀, 초대, 투표, 경고",
 };
 
 const TOKEN_CURL = `curl -s -X POST \\
@@ -21,7 +21,7 @@ export default function ApiDocsPage() {
         <p className={styles.eyebrow}>OpenAPI 3.1</p>
         <h1 className={styles.title}>모여 API 명세</h1>
         <p className={styles.lead}>
-          팀 가입 · 투표 집계 · 경고 사건처럼 여럿이 얽혀 공정성이 필요한 작업만 서버 API가 맡아요. 성공하면 <code>{"{ data }"}</code>, 실패하면{" "}
+          팀 가입 · 투표 집계 · 경고처럼 여럿이 얽혀 공정성이 필요한 작업만 서버 API가 맡아요. 성공하면 <code>{"{ data }"}</code>, 실패하면{" "}
           <code>{"{ error: { code, message } }"}</code>로 답해요.
         </p>
         <a className={styles.download} href="/openapi.yaml" download>

@@ -3,7 +3,6 @@
 // ⑥ 최근 활동 (3.2 B6): 기록 최신 30건 + "이전 활동 더 보기"(30건씩). 내가 마지막으로 본 뒤 생긴 항목에 점.
 // 화면에는 처음 FIRST_ROWS줄만 보여 준다(4.4 화면 2 목업은 5줄 + 더 보기). 30줄을 다 펼치면 대시보드가 너무 길어진다.
 // 불러오기 실패는 이 카드 안에서만 "다시 시도" (화면 전체가 죽지 않음).
-import { Activity } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -17,7 +16,6 @@ import { useTeam } from "@/hooks/useTeam";
 import styles from "../Dashboard.module.css";
 import { CardError, CardLoading } from "./CardStates";
 
-const ICON = { size: 20, strokeWidth: 1.75 } as const;
 const FIRST_ROWS = 8;
 
 export function ActivityCard() {
@@ -38,7 +36,7 @@ export function ActivityCard() {
       <CardHeader
         id="card-activity"
         title="최근 활동"
-        action={unreadCount > 0 ? <span className={styles.unreadSummary}>새 활동 {unreadCount}건</span> : undefined}
+        action={unreadCount > 0 ? <span className={styles.unreadSummary}>새 활동 {unreadCount}개</span> : undefined}
       />
       <p className="sr-only" role="status" aria-live="polite">
         {announce}

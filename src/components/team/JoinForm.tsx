@@ -28,6 +28,28 @@ export interface JoinFormProps {
 
 type Outcome = "removed" | "full" | "expired" | "pendingDelete" | null;
 
+/** 로그인하러 다녀오는 동안 입력한 이름을 잃지 않게 초대 코드별로 잠시 보관한다 (탭을 닫으면 사라짐) */
+function draftKey(code: string): string {
+  return `moyeo:join-name:${code.toUpperCase()}`;
+}
+
+function readDraft(code: string): string {
+  try {
+    return window.sessionStorage.getItem(draftKey(code)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDraft(code: string, value: string) {
+  try {
+    if (value) window.sessionStorage.setItem(draftKey(code), value);
+    else window.sessionStorage.removeItem(draftKey(code));
+  } catch {
+    // 저장 공간이 막혀 있으면 보관만 건너뛴다
+  }
+}
+
 function firebaseCode(e: unknown): string {
   return typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
 }
@@ -47,6 +69,14 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
 
   const alreadyMember = status === "in" && teams.some((t) => t.id === teamId);
   const checking = status === "loading" || (status === "in" && teamsStatus === "loading");
+
+  // 로그인 확인이 끝난 첫 렌더(브라우저에서만)에 보관해 둔 이름을 되살린다. 서버 렌더와 첫 화면은 뼈대라 hydration 차이가 없다
+  const [restored, setRestored] = useState(false);
+  if (!restored && !checking) {
+    setRestored(true);
+    const saved = readDraft(code);
+    if (saved && !nickname) setNickname(saved);
+  }
 
   if (checking || entered) return <Skeleton count={3} />;
 
@@ -86,8 +116,8 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
       <JoinStateView
         icon={<Ban size={22} strokeWidth={1.75} />}
         title="이 팀에는 다시 들어올 수 없어요"
-        description="경고 · 추방 절차로 팀에서 나가게 된 기록이 있어요."
-        actions={<ButtonLink href="/teams" variant="secondary">내 팀 목록으로</ButtonLink>}
+        description="경고와 내보내기 투표로 팀에서 나간 기록이 있어요."
+        actions={<ButtonLink href="/teams" variant="secondary">내 팀 목록</ButtonLink>}
       />
     );
   }
@@ -124,6 +154,7 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
         }
       }
       const result = await joinByInvite(code, parsed.data);
+      writeDraft(code, "");
       setEntered(true);
       toast.success(result.joined ? `${teamName}에 들어왔어요.` : `이미 ${teamName}의 팀원이에요.`);
       router.push(`/teams/${result.teamId}`);
@@ -154,17 +185,20 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
           <span className={styles.metaItem}>
             <Users size={16} strokeWidth={1.75} aria-hidden="true" />
             <span className="tabular">
-              {memberCount} / {capacity}명
+              {memberCount}/{capacity}명
             </span>
           </span>
         </p>
       </div>
       <form className={styles.form} onSubmit={submit} noValidate>
         <TextField
-          label="이 팀에서 쓸 이름"
+          label="이름"
           help="실명이 아니어도 돼요. 팀원에게만 보여요."
           value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
+          onChange={(e) => {
+            setNickname(e.target.value);
+            writeDraft(code, e.target.value);
+          }}
           maxLength={10}
           showCount
           autoComplete="nickname"
@@ -176,7 +210,7 @@ export function JoinForm({ code, teamId, teamName, course, memberCount, capacity
         </Button>
         {status !== "in" && USE_EMULATORS ? (
           <p className={styles.alt}>
-            <a href={`/login?next=${encodeURIComponent(`/join/${code}`)}`}>테스트 계정으로 로그인하기</a>
+            <a href={`/login?next=${encodeURIComponent(`/join/${code}`)}`}>시연용 계정으로 로그인하기</a>
           </p>
         ) : null}
       </form>

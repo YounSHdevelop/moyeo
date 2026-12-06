@@ -1,8 +1,8 @@
 "use client";
 
 // ⑤ 팀원 현황 (3.2 B5): 팀원별 기한 지남 · 수락 대기 · 할 일 · 진행 · 완료 수.
-// 경고 진행 중인 팀원은 주황 테두리 + 사건 링크. 나간 사람은 목록에서 빠진다(리포트에만 남음).
-import { ChevronRight, Link as LinkIcon, Users } from "lucide-react";
+// 경고 진행 중인 팀원은 주황 테두리 + 경고 링크. 나간 사람은 목록에서 빠진다(리포트에만 남음).
+import { ChevronRight, Link as LinkIcon } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -19,8 +19,6 @@ import { useTeam } from "@/hooks/useTeam";
 import styles from "../Dashboard.module.css";
 import { CardError } from "./CardStates";
 
-const ICON = { size: 20, strokeWidth: 1.75 } as const;
-
 export function MembersCard({ tasks }: { tasks: TasksState }) {
   const { team, teamId, members, me } = useTeam();
   const copyInvite = useCopyInvite();
@@ -35,7 +33,7 @@ export function MembersCard({ tasks }: { tasks: TasksState }) {
         <div className={styles.cardBody}>
           <EmptyState
             compact
-            title="혼자예요. 팀원을 초대해 보세요"
+            title="아직 팀원이 없어요"
             action={
               <Button variant="secondary" icon={<LinkIcon size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => copyInvite(team)}>
                 초대 링크 복사
@@ -92,7 +90,7 @@ export function MembersCard({ tasks }: { tasks: TasksState }) {
                 {activeCase ? (
                   <Link href={`${base}/cases/${encodeURIComponent(activeCase.id)}`} className={styles.caseLink}>
                     <StatusBadge kind="case">경고 진행 중</StatusBadge>
-                    <span>사건 보기</span>
+                    <span>경고 보기</span>
                     <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
                   </Link>
                 ) : null}

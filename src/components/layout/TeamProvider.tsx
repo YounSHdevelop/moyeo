@@ -110,7 +110,7 @@ export function TeamProvider({ teamId, children, fallback }: TeamProviderProps) 
               다시 시도
             </Button>
             <ButtonLink href="/teams" variant="secondary">
-              내 팀 목록으로
+              내 팀 목록
             </ButtonLink>
           </>
         }

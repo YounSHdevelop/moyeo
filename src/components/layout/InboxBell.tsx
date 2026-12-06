@@ -100,7 +100,7 @@ export function InboxBell({
     list[next]?.focus();
   };
 
-  const label = unread > 0 ? `알림 · 안 읽은 알림 ${unread}개` : "알림";
+  const label = unread > 0 ? `알림, 안 읽은 알림 ${unread}개` : "알림";
 
   return (
     <>
@@ -142,7 +142,7 @@ export function InboxBell({
                 <h2 className={styles.title}>
                   알림
                   {unread > 0 ? (
-                    <span className={styles.headCount}> 안 읽음 {unread}</span>
+                    <span className={styles.headCount}> 안 읽음 {unread}개</span>
                   ) : null}
                 </h2>
                 {unread > 0 ? (
@@ -169,8 +169,8 @@ export function InboxBell({
                 </p>
               ) : items.length === 0 ? (
                 <p className={styles.empty} tabIndex={-1} data-inbox-focus>
-                  아직 알림이 없어요. 다른 팀원이 내 할 일 · 참석 기록을 바꾸면
-                  여기에 알려 드려요.
+                  아직 알림이 없어요. 내 할 일이나 참석 기록이 바뀌면 여기에
+                  알림이 와요.
                 </p>
               ) : (
                 <ul className={styles.list}>

@@ -10,7 +10,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { formatInviteCode } from "@/domain/invite";
 import { lookupInvite } from "@/server/teams";
 
-const BELOW = "들어가면 팀의 할 일 · 투표 · 회의록을 볼 수 있어요. 내 활동은 팀 기록에 남아요.";
+const BELOW = "들어가면 팀의 할 일, 투표, 회의록을 볼 수 있어요. 내 활동은 팀 기록에 남아요.";
 
 export async function generateMetadata({ params }: PageProps<"/join/[code]">): Promise<Metadata> {
   const { code } = await params;

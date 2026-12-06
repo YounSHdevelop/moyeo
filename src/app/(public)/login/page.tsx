@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "로그인", robots: { index: false }
 
 export default function LoginPage() {
   return (
-    <CenterCard below="로그인하면 개인정보 처리 안내에 동의한 것으로 봐요.">
+    <CenterCard below="로그인하면 개인정보 처리 안내에 동의하게 돼요.">
       <Suspense fallback={<Skeleton count={4} />}>
         <LoginPanel />
       </Suspense>

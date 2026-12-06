@@ -1,0 +1,100 @@
+/* 시작하기 3단계 카드 (대시보드 맨 위) */
+
+.card {
+  margin-top: var(--space-5);
+}
+
+.count {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-3);
+  row-gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-1);
+  border-radius: var(--radius-md);
+}
+
+.marker {
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+}
+
+.number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font: var(--text-small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font: var(--text-body-strong);
+  color: var(--color-text);
+}
+
+.hint {
+  font: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
+.action,
+.doneLabel {
+  grid-column: 2;
+  align-self: end;
+  justify-self: start;
+}
+
+.doneLabel {
+  font: var(--text-small);
+  color: var(--color-text-tertiary);
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 끝낸 단계: 체크 + 회색 글자 (취소선 없음) */
+.done .marker {
+  color: var(--color-success-text);
+}
+
+.done .title,
+.done .hint {
+  color: var(--color-text-tertiary);
+}
+
+@media (max-width: 1023px) {
+  .steps {
+    grid-template-columns: 1fr;
+  }
+}

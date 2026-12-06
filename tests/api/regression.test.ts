@@ -50,7 +50,7 @@ function resetServerNow() {
 /* ── 준비 ───────────────────────────────────────────────── */
 
 type Key = "p" | "s" | "o" | "t" | "m";
-const NAMES: Record<Key, string> = { p: "민지", s: "서준", o: "하은", t: "도윤", m: "나" };
+const NAMES: Record<Key, string> = { p: "민지", s: "서준", o: "하은", t: "도윤", m: "윤서" };
 let seq = 0;
 
 export interface RegFixture {

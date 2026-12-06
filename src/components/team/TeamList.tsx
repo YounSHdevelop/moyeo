@@ -51,7 +51,7 @@ export function TeamList() {
     <>
       <PageHeader
         title="내 팀"
-        description={`참여 중인 팀 ${teams.length}개`}
+        description={`들어간 팀 ${teams.length}개`}
         actions={
           <ButtonLink href="/teams/new" icon={<Plus size={20} strokeWidth={1.75} aria-hidden="true" />}>
             팀 만들기
@@ -115,7 +115,7 @@ function Onboarding() {
     <div className={styles.onboarding}>
       <div className={styles.onboardingHead}>
         <h1>아직 팀이 없어요</h1>
-        <p className={styles.lead}>팀을 직접 만들거나, 팀장에게 받은 초대 코드로 들어가 보세요.</p>
+        <p className={styles.lead}>팀을 직접 만들거나, 팀장에게 받은 초대 코드로 들어와 주세요.</p>
       </div>
       <div className={styles.choices}>
         <Card className={styles.choice} aria-labelledby="choice-create">

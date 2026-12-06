@@ -37,7 +37,7 @@ export function InviteCodeForm({ id = "invite-code" }: { id?: string }) {
         error={error}
         autoComplete="off"
         spellCheck={false}
-        help="팀장에게 받은 링크나 코드를 붙여넣어 주세요."
+        help="팀장에게 받은 링크나 코드를 붙여 넣어 주세요."
       />
       <Button type="submit" variant="secondary">
         들어가기

@@ -9,7 +9,7 @@ export const SEED_USERS = [
   { key: "seojun", uid: "u-seojun", email: "seojun@test.dev", name: "서준" },
   { key: "haeun", uid: "u-haeun", email: "haeun@test.dev", name: "하은" },
   { key: "doyun", uid: "u-doyun", email: "doyun@test.dev", name: "도윤" },
-  { key: "me", uid: "u-me", email: "me@test.dev", name: "나" },
+  { key: "me", uid: "u-me", email: "me@test.dev", name: "윤서" },
 ] as const;
 
 export type SeedUserKey = (typeof SEED_USERS)[number]["key"];

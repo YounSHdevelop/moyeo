@@ -55,7 +55,7 @@ export const members: Member[] = [
   member(U.minji, "민지", "기획", 0, kstMs(2026, 11, 3, 10, 0)),
   member(U.seojun, "서준", "백엔드", 1, kstMs(2026, 11, 3, 12, 0)),
   member(U.haeun, "하은", "디자인", 2, kstMs(2026, 11, 4, 9, 0)),
-  member(U.me, "나", "프론트", 3, kstMs(2026, 11, 4, 20, 0)),
+  member(U.me, "윤서", "프론트", 3, kstMs(2026, 11, 4, 20, 0)),
   member(U.doyun, "도윤", "조사", 4, kstMs(2026, 11, 5, 11, 0)),
 ];
 
@@ -231,12 +231,12 @@ export const votes: Vote[] = [
   vote({ id: "v2", title: "회의 요일 정하기", options: opts(["a", "화 · 금"], ["b", "월 · 목"]), voted: noDoyun, tally: { a: 3, b: 1 }, closesAt: kstMs(2026, 11, 7, 18, 0) }),
   vote({ id: "v3", title: "첫 회의 장소", type: "place", options: opts(["a", "중앙도서관 스터디룸 3"], ["b", "정문 앞 스터디카페"]), voted: noDoyun, tally: { a: 3, b: 1 }, closesAt: kstMs(2026, 11, 9, 12, 0) }),
   vote({
-    id: "v4", title: "발표자는 누가 할까?", options: opts(["haeun", "하은"], ["me", "나"], ["minji", "민지"]),
+    id: "v4", title: "발표자는 누가 할까?", options: opts(["haeun", "하은"], ["me", "윤서"], ["minji", "민지"]),
     voted: noDoyun, tally: { haeun: 2, me: 2, minji: 0 }, closesAt: kstMs(2026, 11, 18, 18, 0), runoffVoteId: "v4r",
     result: { outcome: "tie_runoff", winnerOptionIds: ["haeun", "me"], finalizedAt: kstMs(2026, 11, 18, 18, 5) },
   }),
   vote({
-    id: "v4r", title: "발표자는 누가 할까?", options: opts(["haeun", "하은"], ["me", "나"]), voted: noDoyun,
+    id: "v4r", title: "발표자는 누가 할까?", options: opts(["haeun", "하은"], ["me", "윤서"]), voted: noDoyun,
     tally: { haeun: 3, me: 1 }, closesAt: kstMs(2026, 11, 19, 18, 5), round: 2, parentVoteId: "v4",
     result: { outcome: "decided", winnerOptionIds: ["haeun"], finalizedAt: kstMs(2026, 11, 19, 18, 10) },
   }),

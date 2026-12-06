@@ -1,6 +1,6 @@
 "use client";
 
-// 내 계정 (S15, 3.2 A9): 로그인한 계정, 참여 중인 팀, 로그아웃, 계정 삭제
+// 내 계정 (S15, 3.2 A9): 로그인한 계정, 내 팀, 로그아웃, 계정 삭제
 import { LogOut, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -78,9 +78,9 @@ export function AccountView() {
         <CardHeader id="account-info" title="로그인한 계정" />
         <dl className={styles.dl}>
           <dt>이메일</dt>
-          <dd>{user?.email ?? "—"}</dd>
+          <dd>{user?.email ?? "없음"}</dd>
           <dt>로그인 방식</dt>
-          <dd>{user?.providerData.some((p) => p.providerId === "google.com") ? "구글" : "테스트 계정 (에뮬레이터)"}</dd>
+          <dd>{user?.providerData.some((p) => p.providerId === "google.com") ? "구글" : "시연용 계정"}</dd>
         </dl>
         <p className={[styles.muted, styles.note].join(" ")}>
           이메일은 팀원에게 보이지 않아요. 팀에서는 팀마다 정한 이름으로 보여요.
@@ -88,11 +88,11 @@ export function AccountView() {
       </Card>
 
       <Card aria-labelledby="account-teams">
-        <CardHeader id="account-teams" title="참여 중인 팀" />
+        <CardHeader id="account-teams" title="내 팀" />
         {status === "loading" ? (
           <Skeleton count={3} />
         ) : teams.length === 0 ? (
-          <EmptyState compact title="참여 중인 팀이 없어요" action={<Link href="/teams">팀 만들기 · 초대 코드로 들어가기</Link>} />
+          <EmptyState compact title="아직 들어간 팀이 없어요" action={<Link href="/teams">팀 만들기</Link>} />
         ) : (
           <ul className={styles.teamList}>
             {teams.map((t) => (
@@ -129,7 +129,7 @@ export function AccountView() {
         <CardHeader id="account-delete" title={<span className={styles.dangerTitle}>계정 삭제</span>} />
         <div className={styles.row}>
           <ul className={styles.list}>
-            <li>참여 중인 모든 팀에서 나가요. 팀장인 팀은 가장 먼저 들어온 팀원에게 넘어가요.</li>
+            <li>들어가 있는 모든 팀에서 나가요. 팀장인 팀은 가장 먼저 들어온 팀원에게 넘어가요.</li>
             <li>팀 기록의 내 이름은 &ldquo;탈퇴한 사용자&rdquo;로 바뀌어요.</li>
             <li>혼자인 팀은 바로 삭제돼요. 되돌릴 수 없어요.</li>
           </ul>
@@ -174,7 +174,7 @@ export function AccountView() {
         {needLogin ? (
           <p role="alert">안전을 위해 다시 로그인한 뒤 시도해 주세요.</p>
         ) : (
-          <TextField label={`확인을 위해 "${CONFIRM_WORD}"를 입력해 주세요`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+          <TextField label={`확인을 위해 “${CONFIRM_WORD}”를 입력해 주세요`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
         )}
       </Dialog>
     </div>

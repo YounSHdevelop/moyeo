@@ -35,7 +35,7 @@ interface NavItem {
 export const TEAM_NAV: readonly NavItem[] = [
   { segment: "", label: "대시보드", Icon: LayoutDashboard },
   { segment: "tasks", label: "역할분담", Icon: Kanban },
-  { segment: "schedule", label: "일정 · 장소", Icon: CalendarClock },
+  { segment: "schedule", label: "일정과 장소", Icon: CalendarClock },
   { segment: "votes", label: "투표", Icon: Vote },
   { segment: "meetings", label: "회의록", Icon: NotebookPen },
   { segment: "report", label: "기여도 리포트", Icon: FileChartColumn },
@@ -52,6 +52,8 @@ export function Sidebar() {
 
   const isActive = (segment: string) => {
     if (segment === "") return pathname === base;
+    // 경고 화면(/cases/…)은 기여도 리포트에서 들어오므로 리포트 메뉴를 켠다
+    if (segment === "report" && pathname.startsWith(`${base}/cases/`)) return true;
     return pathname === `${base}/${segment}` || pathname.startsWith(`${base}/${segment}/`);
   };
   const settingsActive = isActive("settings");

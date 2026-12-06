@@ -1,6 +1,6 @@
 "use client";
 
-// 팀 만들기 (S5, 3.2 A2): 팀 이름 · 과목 · 발표일 · 내 닉네임 → 만든 뒤 초대 링크 복사 안내
+// 팀 만들기 (S5, 3.2 A2): 팀 이름 · 과목 · 발표일 · 내 이름 → 만든 뒤 초대 링크 복사 안내
 import { CircleCheck, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -9,9 +9,9 @@ import { Card } from "@/components/ui/Card";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { josa } from "@/domain/activity";
 import { dueAtFromDateKey, kstDateKey } from "@/domain/date";
 import { INVITE_TTL_MS } from "@/domain/invite";
+import { withJosa } from "@/domain/josa";
 import { createTeamBody } from "@/domain/schemas";
 import { inviteUrl } from "@/hooks/useCopyInvite";
 import { useNow } from "@/hooks/useNow";
@@ -30,6 +30,7 @@ export function CreateTeamForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<{ teamId: string; inviteCode: string; name: string } | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
   const now = useNow(60_000);
   const today = kstDateKey(now);
 
@@ -64,8 +65,7 @@ export function CreateTeamForm() {
     setPending(true);
     try {
       const result = await createTeam(parsed.data);
-      setCreated({ ...result, name: parsed.data.name });
-      toast.success("팀을 만들었어요.");
+      setCreated({ ...result, name: parsed.data.name }); // 완료 화면 제목이 "…을 만들었어요"라 토스트는 띄우지 않는다
     } catch (err) {
       if (err instanceof ApiError && err.code === "VALIDATION_FAILED" && err.fields) {
         setErrors({
@@ -87,6 +87,14 @@ export function CreateTeamForm() {
 
   if (created) {
     const url = inviteUrl(created.inviteCode);
+    async function copyLink() {
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopyState("done");
+      } catch {
+        setCopyState("failed");
+      }
+    }
     return (
       <div className={styles.wrap}>
         <Card>
@@ -94,31 +102,27 @@ export function CreateTeamForm() {
             <span className={styles.doneIcon} aria-hidden="true">
               <CircleCheck size={22} strokeWidth={1.75} />
             </span>
-            <h1>
-              {created.name}
-              {josa(created.name, "을/를")} 만들었어요
-            </h1>
-            <p>팀원에게 아래 초대 링크를 보내 주세요. 링크는 {Math.round(INVITE_TTL_MS / 86_400_000)}일 뒤 만료되고, 팀 설정에서 다시 발급할 수 있어요.</p>
+            <h1>{withJosa(created.name, "을/를")} 만들었어요</h1>
+            <p>
+              팀원에게 초대 링크를 보내 주세요. 링크는 {Math.round(INVITE_TTL_MS / 86_400_000)}일 뒤 만료되고, 팀 설정에서 다시 만들 수 있어요.
+            </p>
             <div className={styles.linkBox}>
               <span className={styles.linkText}>{url}</span>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Copy size={16} strokeWidth={1.75} aria-hidden="true" />}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    toast.success("링크를 복사했어요. 단톡에 붙여넣어 보세요.");
-                  } catch {
-                    toast.error("복사하지 못했어요. 주소를 직접 선택해 복사해 주세요.");
-                  }
-                }}
-              >
-                복사
-              </Button>
             </div>
+            <p className={copyState === "failed" ? styles.copyFailed : styles.copyDone} aria-live="polite">
+              {copyState === "done"
+                ? "복사했어요. 단톡방에 붙여 넣어 주세요."
+                : copyState === "failed"
+                  ? "복사하지 못했어요. 위 주소를 직접 선택해 복사해 주세요."
+                  : ""}
+            </p>
             <div className={styles.actions}>
-              <ButtonLink href={`/teams/${created.teamId}`}>팀으로 가기</ButtonLink>
+              <ButtonLink href={`/teams/${created.teamId}`} variant="secondary">
+                팀으로 가기
+              </ButtonLink>
+              <Button icon={<Copy size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={copyLink}>
+                초대 링크 복사
+              </Button>
             </div>
           </div>
         </Card>
@@ -160,7 +164,7 @@ export function CreateTeamForm() {
           />
           <TextField
             id="team-date"
-            label="발표 · 마감일"
+            label="발표일"
             optional
             type="date"
             min={today}
@@ -171,7 +175,7 @@ export function CreateTeamForm() {
           />
           <TextField
             id="team-nickname"
-            label="이 팀에서 쓸 내 이름"
+            label="내 이름"
             value={fields.nickname}
             onChange={set("nickname")}
             maxLength={10}

@@ -1,6 +1,6 @@
 "use client";
 
-// 팀 설정 (S14): 팀 정보, 내 이름, 초대 링크(복사 · 재발급 · 만료일), 팀원 목록, 팀장 위임, 나가기, 삭제 / 취소
+// 팀 설정 (S14): 팀 정보, 내 이름, 초대 링크(복사 · 새로 만들기 · 만료일), 팀원 목록, 팀장 위임, 나가기, 삭제 / 취소
 import { Copy, Crown, DoorOpen, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -13,7 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
-import { josa } from "@/domain/activity";
+import { quoted } from "@/domain/josa";
 import { TEAM_CAPACITY } from "@/domain/invite";
 import { dueAtFromDateKey, formatDate, formatDateTime, kstDateKey } from "@/domain/date";
 import { nicknameField, roleLabelField, teamNameField, courseField } from "@/domain/schemas";
@@ -94,16 +94,16 @@ function TeamInfoSection() {
           <TextField label="팀 이름" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} showCount error={errors.name ?? fieldErrors?.name} disabled={locked} />
           <div className={styles.twoCol}>
             <TextField label="과목" optional value={course} onChange={(e) => setCourse(e.target.value)} maxLength={30} error={errors.course ?? fieldErrors?.course} disabled={locked} />
-            <TextField label="발표 · 마감일" optional type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date ?? fieldErrors?.dueAt} disabled={locked} />
+            <TextField label="발표일" optional type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date ?? fieldErrors?.dueAt} disabled={locked} />
           </div>
           {serverError && serverError.code !== "VALIDATION_FAILED" ? (
             <p className={styles.pending} role="alert">
-              저장하지 못했어요. 내용은 그대로 두었어요. ({serverError.message})
+              저장하지 못했어요. {serverError.message}
             </p>
           ) : null}
           <div className={styles.formActions}>
             <Button type="submit" loading={save.pending} disabled={locked}>
-              저장
+              팀 정보 저장
             </Button>
           </div>
         </form>
@@ -113,8 +113,8 @@ function TeamInfoSection() {
             <dt>팀 이름</dt>
             <dd>{team.name}</dd>
             <dt>과목</dt>
-            <dd>{team.course || "—"}</dd>
-            <dt>발표 · 마감일</dt>
+            <dd>{team.course || "정하지 않았어요"}</dd>
+            <dt>발표일</dt>
             <dd>{team.dueAt !== null ? formatDate(team.dueAt) : "정하지 않았어요"}</dd>
             <dt>팀장</dt>
             <dd>{displayName(memberById(team.leaderUid))}</dd>
@@ -148,7 +148,7 @@ function ProfileSection() {
   const err = save.error;
   return (
     <Card aria-labelledby="profile-title">
-      <CardHeader id="profile-title" title="이 팀에서 내 이름" />
+      <CardHeader id="profile-title" title="내 이름" />
       <form className={styles.form} onSubmit={submit} noValidate aria-labelledby="profile-title">
         <div className={styles.twoCol}>
           <TextField
@@ -173,12 +173,12 @@ function ProfileSection() {
         </div>
         {err && err.code !== "NICKNAME_TAKEN" && err.code !== "VALIDATION_FAILED" ? (
           <p className={styles.pending} role="alert">
-            저장하지 못했어요. 내용은 그대로 두었어요. ({err.message})
+            저장하지 못했어요. {err.message}
           </p>
         ) : null}
         <div className={styles.formActions}>
           <Button type="submit" loading={save.pending}>
-            저장
+            이름 저장
           </Button>
         </div>
       </form>
@@ -210,7 +210,7 @@ function InviteSection() {
       <div className={styles.rowBetween}>
         <p className={styles.note}>
           {expired ? (
-            <span className={styles.expired}>만료된 링크예요. {isLeader ? "새로 발급해 주세요." : "팀장에게 재발급을 부탁해 주세요."}</span>
+            <span className={styles.expired}>만료된 링크예요. {isLeader ? "새로 만들어 주세요." : "팀장에게 새 링크를 부탁해 주세요."}</span>
           ) : (
             <>{formatDateTime(team.inviteExpiresAt)}까지 쓸 수 있어요.</>
           )}{" "}
@@ -218,14 +218,14 @@ function InviteSection() {
         </p>
         {isLeader ? (
           <Button variant="secondary" size="sm" icon={<RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setConfirmOpen(true)}>
-            새로 발급
+            새 링크 만들기
           </Button>
         ) : null}
       </div>
       <Dialog
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title="초대 링크를 새로 발급할까요?"
+        title="초대 링크를 새로 만들까요?"
         description="지금 링크는 바로 쓸 수 없게 돼요. 새 링크는 7일 동안 쓸 수 있어요."
         footer={
           <>
@@ -242,7 +242,7 @@ function InviteSection() {
                 }
               }}
             >
-              새로 발급
+              새로 만들기
             </Button>
           </>
         }
@@ -262,7 +262,7 @@ function MembersSection() {
         title="팀원"
         action={
           <span className={styles.count}>
-            {members.length} / {TEAM_CAPACITY}명
+            {members.length}/{TEAM_CAPACITY}명
           </span>
         }
       />
@@ -285,7 +285,7 @@ function MembersSection() {
                 ) : null}
               </span>
               <span className={styles.memberSub}>
-                {m.roleLabel || "역할 미정"} · {formatDate(m.joinedAt)} 합류
+                {m.roleLabel || "역할 미정"} · {formatDate(m.joinedAt)} 들어옴
               </span>
             </span>
           </li>
@@ -310,7 +310,7 @@ function LeaderSection() {
   return (
     <Card aria-labelledby="leader-title">
       <CardHeader id="leader-title" title="팀장 넘기기" />
-      <p className={styles.note}>팀장은 팀 정보 · 초대 링크 · 삭제 같은 설정만 관리해요. 팀원을 내보내는 권한은 없어요.</p>
+      <p className={styles.note}>팀장은 팀 정보, 초대 링크, 삭제 같은 설정만 관리해요. 팀원을 내보내는 권한은 없어요.</p>
       <div className={styles.inline}>
         <div className={styles.selectField}>
           <label htmlFor="leader-to" className={styles.selectLabel}>
@@ -377,7 +377,7 @@ function LeaveSection() {
         <p className={styles.note}>
           {last
             ? "마지막 팀원은 나갈 수 없어요. 팀을 삭제해 주세요."
-            : "나가면 이 팀을 더는 볼 수 없어요. 맡던 미완료 일은 담당자 없음으로 바뀌고, 내 기록은 팀에 남아요."}
+            : "나가면 이 팀을 더는 볼 수 없어요. 맡던 미완료 일은 담당 없음으로 바뀌고, 내 기록은 팀에 남아요."}
         </p>
         <Button variant="secondary" icon={<DoorOpen {...ICON} />} onClick={() => setOpen(true)} disabled={last}>
           팀 나가기
@@ -477,7 +477,7 @@ function DeleteSection() {
         <p className={styles.note}>
           {alone
             ? "혼자인 팀이라 바로 삭제돼요. 지운 뒤에는 되살릴 수 없어요."
-            : "요청하면 72시간 뒤에 팀과 모든 기록이 지워져요. 그 사이 팀원 누구나 취소할 수 있어요."}
+            : "요청하면 3일 뒤에 팀과 모든 기록이 지워져요. 그 사이 팀원 누구나 취소할 수 있어요."}
         </p>
         <Button variant="danger" icon={<Trash2 {...ICON} />} onClick={() => setOpen(true)}>
           팀 삭제
@@ -495,7 +495,7 @@ function DeleteSection() {
         description={
           alone
             ? "할 일 · 투표 · 회의록 · 기록이 모두 지워지고 되살릴 수 없어요."
-            : "72시간 뒤 할 일 · 투표 · 회의록 · 기록이 모두 지워지고 되살릴 수 없어요. 그동안 모든 팀원에게 안내 띠가 보여요."
+            : "3일 뒤 할 일 · 투표 · 회의록 · 기록이 모두 지워지고 되살릴 수 없어요."
         }
         footer={
           <>
@@ -524,7 +524,7 @@ function DeleteSection() {
         }
       >
         <TextField
-          label={`확인을 위해 팀 이름 "${team.name}"${josa(team.name, "을/를")} 입력해 주세요`}
+          label={`확인을 위해 팀 이름 ${quoted(team.name, "을/를")} 입력해 주세요`}
           value={confirmName}
           onChange={(e) => setConfirmName(e.target.value)}
           autoComplete="off"

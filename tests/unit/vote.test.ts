@@ -100,7 +100,7 @@ describe("결과 판정 decide", () => {
     expect(r.winnerOptionIds).toEqual(["a"]);
   });
 
-  it("4.4 v4: 1차 하은 2 · 나 2 동점 → 결선, 결선 하은 3 · 나 1 → 하은", () => {
+  it("4.4 v4: 1차 하은 2 · 윤서 2 동점 → 결선, 결선 하은 3 · 윤서 1 → 하은", () => {
     const first = decide(v("v4"), { haeun: 2, me: 2, minji: 0 });
     expect(first.outcome).toBe("tie_runoff");
     expect(first.winnerOptionIds).toEqual(["haeun", "me"]);
