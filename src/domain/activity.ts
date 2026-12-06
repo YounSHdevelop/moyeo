@@ -258,12 +258,12 @@ export function memberStatusCounts(
   return c;
 }
 
-/** 현황 한 줄 조각: [{ key, label: "기한 지남 1" }, …] (0인 칸은 뺀다) */
+/** 현황 한 줄 조각: [{ key, label: "마감 지남 1" }, …] (0인 칸은 뺀다) */
 export function memberStatusParts(c: MemberStatusCounts): { key: keyof MemberStatusCounts; label: string; count: number }[] {
   const order: [keyof MemberStatusCounts, string][] = [
-    ["overdue", "기한 지남"],
+    ["overdue", "마감 지남"],
     ["pending", "수락 대기"],
-    ["todo", "할 일"],
+    ["todo", "시작 전"],
     ["doing", "진행"],
     ["done", "완료"],
   ];

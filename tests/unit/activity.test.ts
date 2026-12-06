@@ -148,11 +148,11 @@ describe("memberStatusCounts — 원고 4.4 팀원 현황", () => {
   const parts = (uid: string) => memberStatusParts(memberStatusCounts(uid, tasks, NOW)).map((p) => p.label).join(" · ");
 
   it("예시 다섯 명", () => {
-    expect(parts(U.minji)).toBe("할 일 1 · 완료 2");
+    expect(parts(U.minji)).toBe("시작 전 1 · 완료 2");
     expect(parts(U.seojun)).toBe("진행 1 · 완료 2");
     expect(parts(U.haeun)).toBe("진행 1 · 완료 1");
-    expect(parts(U.me)).toBe("할 일 1 · 진행 1 · 완료 1");
-    expect(parts(U.doyun)).toBe("기한 지남 1 · 수락 대기 1");
+    expect(parts(U.me)).toBe("시작 전 1 · 진행 1 · 완료 1");
+    expect(parts(U.doyun)).toBe("마감 지남 1 · 수락 대기 1");
   });
 
   it("수락 대기는 기한이 지나도 기한 지남으로 세지 않는다 · 보관은 빠진다", () => {

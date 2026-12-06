@@ -2,6 +2,7 @@
 
 // 일정과 장소 (S8, 4.4 화면 4): 왼쪽 시간 격자(내 시간 칠하기 / 모두 겹쳐 보기), 오른쪽 추천 시간 · 장소 투표 카드.
 import { CalendarPlus, Check, CircleAlert, Copy, RotateCw, List, Grid3x3, CircleCheck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
@@ -29,12 +30,15 @@ export function ScheduleScreen() {
   const { teamId, team } = useTeam();
   const { schedules, status, retry } = useSchedules(teamId);
   const schedule = useMemo(() => pickCurrentSchedule(schedules), [schedules]);
-  const [creating, setCreating] = useState(false);
+  const searchParams = useSearchParams();
+  // 대시보드 시작하기 카드에서 "?new=1"로 오면 일정 만들기 창을 바로 연다
+  const [creating, setCreating] = useState(() => searchParams.get("new") === "1");
   const canCreate = team.status === "active";
+  const canOpenNew = canCreate && status === "ready" && (!schedule || schedule.status !== "open");
 
   // 진행 중인 일정이 없을 때만 새 일정을 만든다 (주 버튼은 제목 줄)
   const newButton =
-    canCreate && status === "ready" && (!schedule || schedule.status !== "open") ? (
+    canOpenNew ? (
       <Button icon={<CalendarPlus size={20} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setCreating(true)}>
         일정 만들기
       </Button>
@@ -80,7 +84,7 @@ export function ScheduleScreen() {
       <TeamPageTitle page="일정과 장소" />
       <PageHeader eyebrow={team.name} title="일정과 장소" description="각자 되는 시간을 칠하면 가장 많이 겹치는 시간이 보여요" actions={newButton} />
       {body}
-      <Dialog open={creating} onClose={() => setCreating(false)} title="일정 만들기" description="7일 동안 되는 시간을 팀원이 각자 칠해요.">
+      <Dialog open={creating && canOpenNew} onClose={() => setCreating(false)} title="일정 만들기" description="7일 동안 되는 시간을 팀원이 각자 칠해요.">
         {creating ? <NewScheduleForm onDone={() => setCreating(false)} /> : null}
       </Dialog>
     </PageBody>
@@ -400,7 +404,7 @@ function MissingRow({ names }: { names: string[] }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      toast.success("링크를 복사했어요. 단톡에 붙여넣어 보세요.");
+      toast.success("링크를 복사했어요. 단톡방에 붙여 넣어 주세요.");
     } catch {
       toast.error("복사하지 못했어요");
     }
