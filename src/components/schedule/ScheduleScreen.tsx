@@ -1,7 +1,7 @@
 "use client";
 
-// 일정 · 장소 (S8, 4.4 화면 4): 왼쪽 시간 격자(내 시간 칠하기 / 모두 겹쳐 보기), 오른쪽 추천 시간 · 장소 투표 카드.
-import { CalendarClock, CalendarPlus, CircleAlert, Copy, RotateCw, Table2, Grid3x3, CircleCheck } from "lucide-react";
+// 일정과 장소 (S8, 4.4 화면 4): 왼쪽 시간 격자(내 시간 칠하기 / 모두 겹쳐 보기), 오른쪽 추천 시간 · 장소 투표 카드.
+import { CalendarPlus, Check, CircleAlert, Copy, RotateCw, List, Grid3x3, CircleCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
@@ -12,13 +12,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, formatDeadline } from "@/domain/date";
+import { withJosa } from "@/domain/josa";
 import { formatBlock, initialPaint, paintReducer, sameSlots, slotRect } from "@/domain/schedule";
 import type { Schedule, Uid } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useNow } from "@/hooks/useNow";
 import { pickCurrentSchedule, useScheduleView, useSchedules, type ScheduleView } from "@/hooks/useSchedule";
 import { displayName, useTeam } from "@/hooks/useTeam";
-import { saveMySlots } from "@/services/scheduleService";
+import { prepareExitToken, saveMySlots, saveMySlotsOnExit } from "@/services/scheduleService";
 import { HeatLegend, HeatmapGrid, HeatTable, type GridMode } from "./HeatmapGrid";
 import { NewScheduleForm } from "./NewScheduleForm";
 import { BestSlotsCard, PlaceVoteCard } from "./ScheduleSide";
@@ -31,11 +32,13 @@ export function ScheduleScreen() {
   const [creating, setCreating] = useState(false);
   const canCreate = team.status === "active";
 
-  const newButton = canCreate ? (
-    <Button variant="secondary" icon={<CalendarPlus size={20} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setCreating(true)}>
-      새 일정 잡기
-    </Button>
-  ) : null;
+  // 진행 중인 일정이 없을 때만 새 일정을 만든다 (주 버튼은 제목 줄)
+  const newButton =
+    canCreate && status === "ready" && (!schedule || schedule.status !== "open") ? (
+      <Button icon={<CalendarPlus size={20} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setCreating(true)}>
+        일정 만들기
+      </Button>
+    ) : null;
 
   let body;
   if (status === "loading") {
@@ -65,18 +68,7 @@ export function ScheduleScreen() {
   } else if (!schedule) {
     body = (
       <Card>
-        <EmptyState
-          icon={<CalendarClock size={20} strokeWidth={1.75} />}
-          title="회의 시간을 맞춰 볼까요?"
-          description="일주일 중 되는 시간을 각자 칠하면, 가장 많이 겹치는 시간을 찾아 드려요."
-          action={
-            canCreate ? (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                새 일정 잡기
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState title="아직 만든 일정이 없어요" />
       </Card>
     );
   } else {
@@ -85,15 +77,10 @@ export function ScheduleScreen() {
 
   return (
     <PageBody>
-      <TeamPageTitle page="일정 · 장소" />
-      <PageHeader
-        eyebrow="일정 · 장소"
-        title={schedule?.title ?? "일정 · 장소"}
-        description="시간은 칸을 칠하고, 장소는 오른쪽에서 투표해요"
-        actions={schedule && schedule.status !== "open" ? newButton : null}
-      />
+      <TeamPageTitle page="일정과 장소" />
+      <PageHeader eyebrow={team.name} title="일정과 장소" description="각자 되는 시간을 칠하면 가장 많이 겹치는 시간이 보여요" actions={newButton} />
       {body}
-      <Dialog open={creating} onClose={() => setCreating(false)} title="새 일정 잡기" description="7일 동안 되는 시간을 팀원이 각자 칠해요.">
+      <Dialog open={creating} onClose={() => setCreating(false)} title="일정 만들기" description="7일 동안 되는 시간을 팀원이 각자 칠해요.">
         {creating ? <NewScheduleForm onDone={() => setCreating(false)} /> : null}
       </Dialog>
     </PageBody>
@@ -120,14 +107,14 @@ function ScheduleBoard({ schedule }: { schedule: Schedule }) {
         <div className={styles.gridHead}>
           <div className={styles.gridTitles}>
             <h2 id="grid-title" className={styles.cardTitle}>
-              가능한 시간
+              {schedule.title}
             </h2>
             <p className={styles.gridMeta}>
               <span className="tabular">
-                {members.length}명 중 {view.status === "ready" ? view.responded : "–"}명 입력
+                {view.status === "ready" ? view.responded : "–"}/{members.length}명 입력
               </span>
               <span aria-hidden="true"> · </span>
-              {open ? (now >= schedule.closesAt ? "입력 기한 지남" : formatDeadline(schedule.closesAt, now)) : "확정됨"}
+              {open ? (now >= schedule.closesAt ? "입력 마감 지남" : formatDeadline(schedule.closesAt, now)) : "확정됨"}
             </p>
           </div>
           {open ? (
@@ -157,23 +144,23 @@ function ScheduleBoard({ schedule }: { schedule: Schedule }) {
             }
           />
         ) : mode === "paint" && open ? (
-          <MyTimeEditor schedule={schedule} uid={uid} myResponse={myResponse} view={view} nameOf={nameOf} />
+          <MyTimeEditor schedule={schedule} uid={uid} myResponse={myResponse} view={view} total={members.length} nameOf={nameOf} />
         ) : (
-          <OverlapView schedule={schedule} view={view} nameOf={nameOf} asTable={asTable} onPaint={open ? () => setMode("paint") : undefined} />
+          <OverlapView schedule={schedule} view={view} total={members.length} nameOf={nameOf} asTable={asTable} onPaint={open ? () => setMode("paint") : undefined} />
         )}
 
         <div className={styles.gridFoot}>
           {mode === "overlap" || !open ? (
             <>
-              <HeatLegend responded={Math.max(view.responded, 1)} />
+              <HeatLegend total={members.length} />
               <Button
                 variant="ghost"
                 size="sm"
                 aria-pressed={asTable}
-                icon={asTable ? <Grid3x3 size={16} strokeWidth={1.75} aria-hidden="true" /> : <Table2 size={16} strokeWidth={1.75} aria-hidden="true" />}
+                icon={asTable ? <Grid3x3 size={16} strokeWidth={1.75} aria-hidden="true" /> : <List size={16} strokeWidth={1.75} aria-hidden="true" />}
                 onClick={() => setAsTable((v) => !v)}
               >
-                {asTable ? "격자로 보기" : "표로 보기"}
+                {asTable ? "격자로 보기" : "목록으로 보기"}
               </Button>
             </>
           ) : null}
@@ -192,12 +179,15 @@ function ScheduleBoard({ schedule }: { schedule: Schedule }) {
 function OverlapView({
   schedule,
   view,
+  total,
   nameOf,
   asTable,
   onPaint,
 }: {
   schedule: Schedule;
   view: ScheduleView;
+  /** 히트맵 단계 분모 = 팀 인원 (범례와 같은 기준) */
+  total: number;
   nameOf: (u: Uid) => string;
   asTable: boolean;
   onPaint?: () => void;
@@ -205,10 +195,10 @@ function OverlapView({
   if (asTable) return <HeatTable schedule={schedule} heat={view.heat} nameOf={nameOf} caption="시간대별 가능한 인원과 이름" />;
   return (
     <div className={styles.gridWrap}>
-      <HeatmapGrid schedule={schedule} mode="overlap" label="모두 겹쳐 보기: 칸마다 가능한 인원" heat={view.heat} responded={view.responded} nameOf={nameOf} />
+      <HeatmapGrid schedule={schedule} mode="overlap" label="모두 겹쳐 보기: 칸마다 가능한 인원" heat={view.heat} responded={total} nameOf={nameOf} />
       {view.responded === 0 ? (
         <div className={styles.overlayEmpty}>
-          <p>첫 번째로 가능한 시간을 칠해 보세요</p>
+          <p>아직 칠한 사람이 없어요</p>
           {onPaint ? (
             <Button size="sm" onClick={onPaint}>
               내 시간 칠하기
@@ -220,18 +210,23 @@ function OverlapView({
   );
 }
 
-/** 내 시간 칠하기 (paintReducer): 드래그가 끝났을 때 한 번 저장, 실패하면 마지막 저장 값으로 되돌림 */
+/**
+ * 내 시간 칠하기 (paintReducer): 드래그가 끝났을 때 한 번 저장, 실패하면 마지막 저장 값으로 되돌림.
+ * 기다리는 저장은 화면을 떠날 때(새로고침 · 탭 닫기 · 숨김) keepalive로, 칠하기 화면을 닫을 때 바로 보낸다.
+ */
 function MyTimeEditor({
   schedule,
   uid,
   myResponse,
   view,
+  total,
   nameOf,
 }: {
   schedule: Schedule;
   uid: Uid;
   myResponse: { slots: string[]; none: boolean } | null;
   view: ScheduleView;
+  total: number;
   nameOf: (u: Uid) => string;
 }) {
   const { teamId } = useTeam();
@@ -240,8 +235,56 @@ function MyTimeEditor({
   const serverKey = [...serverSlots].sort().join(",");
   const [state, dispatch] = useReducer(paintReducer, serverSlots, initialPaint);
   const [saving, setSaving] = useState(false);
+  const [savedOnce, setSavedOnce] = useState(false);
   const [confirmNone, setConfirmNone] = useState(false);
   const saveSeq = useRef(0);
+  // 떠날 때 쓰는 값: 이벤트 처리기는 마지막 렌더의 값을 읽는다
+  const latest = useRef({ draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid });
+  const exitToken = useRef<string | null>(null);
+  useEffect(() => {
+    latest.current = { draft: state.draft, saved: state.saved, teamId, scheduleId: schedule.id, uid };
+  });
+
+  // 토큰은 떠나는 순간 기다릴 수 없으니 칠할 때마다 미리 받아 둔다 (보통은 저장된 값을 바로 준다)
+  useEffect(() => {
+    let alive = true;
+    prepareExitToken()
+      .then((t) => {
+        if (alive) exitToken.current = t;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [state.draft]);
+
+  // 새로고침 · 탭 닫기 · 다른 앱으로 갈 때: 저장 안 된 칸을 바로 보낸다
+  useEffect(() => {
+    function flushOnExit() {
+      const l = latest.current;
+      if (sameSlots(l.draft, l.saved) || !exitToken.current) return;
+      saveMySlotsOnExit(l.teamId, l.scheduleId, exitToken.current, [...l.draft]);
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") flushOnExit();
+    }
+    window.addEventListener("pagehide", flushOnExit);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushOnExit);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  // 칠하기 화면을 닫을 때(겹쳐 보기로 바꾸기 · 다른 메뉴로): 기다리던 저장을 바로 한다
+  useEffect(
+    () => () => {
+      const l = latest.current;
+      if (sameSlots(l.draft, l.saved)) return;
+      saveMySlots(l.teamId, l.scheduleId, l.uid, [...l.draft]).catch(() => toast.error("마지막으로 칠한 시간을 저장하지 못했어요"));
+    },
+    [toast],
+  );
 
   // 서버 값이 바뀌면(다른 창에서 고침 등) 반영 — 칠하는 중이면 reducer가 무시한다
   useEffect(() => {
@@ -257,11 +300,14 @@ function MyTimeEditor({
       setSaving(true);
       saveMySlots(teamId, schedule.id, uid, slots)
         .then(() => {
-          if (seq === saveSeq.current) dispatch({ type: "SAVED", slots });
+          if (seq === saveSeq.current) {
+            dispatch({ type: "SAVED", slots });
+            setSavedOnce(true);
+          }
         })
         .catch(() => {
           dispatch({ type: "ROLLBACK" });
-          toast.error("시간을 저장하지 못했어요. 칠한 내용을 되돌렸어요.");
+          toast.error("시간을 저장하지 못해 칠한 내용을 되돌렸어요");
         })
         .finally(() => {
           if (seq === saveSeq.current) setSaving(false);
@@ -277,7 +323,7 @@ function MyTimeEditor({
       dispatch({ type: "LOAD", slots: [] });
       toast.success("이번 주는 전부 안 된다고 저장했어요.");
     } catch {
-      toast.error("저장하지 못했어요. 다시 시도해 주세요.");
+      toast.error("저장하지 못했어요");
     }
   }
 
@@ -289,9 +335,9 @@ function MyTimeEditor({
       <HeatmapGrid
         schedule={schedule}
         mode="paint"
-        label="내 시간 칠하기: 되는 칸을 고르세요"
+        label="내 시간 칠하기: 되는 칸을 칠해 주세요"
         heat={view.heat}
-        responded={view.responded}
+        responded={total}
         nameOf={nameOf}
         mine={state.draft}
         onPaintStart={(slot) => dispatch({ type: "POINTER_DOWN", slot })}
@@ -302,13 +348,21 @@ function MyTimeEditor({
       <div className={styles.editorFoot}>
         <p className={styles.saveState} aria-live="polite">
           {saving || !sameSlots(state.draft, state.saved) ? (
-            <span className={styles.savingDot}>저장 중</span>
+            <span className={styles.saving}>저장 중…</span>
           ) : myResponse?.none ? (
             "이번 주는 전부 안 된다고 입력했어요. 칸을 칠하면 바뀌어요."
           ) : (
-            <span>
-              내가 칠한 칸 <span className="tabular">{state.draft.size}</span>개
-            </span>
+            <>
+              {savedOnce ? (
+                <span className={styles.saved}>
+                  <Check size={16} strokeWidth={2} aria-hidden="true" />
+                  저장됨
+                </span>
+              ) : null}
+              <span>
+                내가 칠한 칸 <span className="tabular">{state.draft.size}</span>개
+              </span>
+            </>
           )}
         </p>
         <Button variant="secondary" size="sm" disabled={myResponse?.none === true} onClick={() => setConfirmNone(true)}>
@@ -348,7 +402,7 @@ function MissingRow({ names }: { names: string[] }) {
       await navigator.clipboard.writeText(window.location.href);
       toast.success("링크를 복사했어요. 단톡에 붙여넣어 보세요.");
     } catch {
-      toast.error("복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.");
+      toast.error("복사하지 못했어요");
     }
   }
   return (
@@ -371,7 +425,7 @@ function ConfirmedBanner({ schedule, nameOf }: { schedule: Schedule; nameOf: (u:
     <div className={styles.confirmed} role="status">
       <CircleCheck size={20} strokeWidth={1.75} aria-hidden="true" />
       <div>
-        <p className={styles.confirmedTitle}>{formatBlock(c)}로 확정했어요</p>
+        <p className={styles.confirmedTitle}>{withJosa(formatBlock(c), "으로/로")} 확정했어요</p>
         <p className={styles.confirmedMeta}>
           {nameOf(c.byUid)}님이 {formatDate(c.at)}에 확정 · 회의가 만들어졌어요
         </p>

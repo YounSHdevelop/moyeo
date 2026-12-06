@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   bestBlocks,
   defaultScheduleClosesAt,
+  defaultScheduleTitle,
   computeHeat,
   formatBlock,
   formatDayHeader,
   gridSlotKeys,
+  heatLegendSteps,
   heatLevel,
   initialPaint,
   missingUids,
@@ -165,5 +167,36 @@ describe("입력 마감 기본값 (QA: 밤에 만들면 몇 시간 만에 마감
   it("첫날이 멀면 첫날 전날 23:59", () => {
     const later = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"];
     expect(defaultScheduleClosesAt(later, now)).toBe(Date.UTC(2026, 11, 9, 14, 59, 59, 999));
+  });
+});
+
+describe("일정 표시 도우미", () => {
+  it("범례 칸은 인원 수에 맞게, 격자와 같은 heatLevel 단계", () => {
+    expect(heatLegendSteps(2)).toEqual([
+      { count: 0, level: 0 },
+      { count: 1, level: 2 },
+      { count: 2, level: 4 },
+    ]);
+    expect(heatLegendSteps(1)).toEqual([
+      { count: 0, level: 0 },
+      { count: 1, level: 4 },
+    ]);
+    expect(heatLegendSteps(4).map((s) => s.level)).toEqual([0, 1, 2, 3, 4]);
+    // 5명: 4 · 5명이 같은 단계라 하나로 묶여 5칸
+    expect(heatLegendSteps(5)).toHaveLength(5);
+    expect(heatLegendSteps(5).at(-1)).toEqual({ count: 4, level: 4 });
+    expect(heatLegendSteps(0)).toHaveLength(2);
+  });
+
+  it("새 일정 기본 제목: 월요일 시작 달력 기준 몇째 주", () => {
+    // 2026-12-01은 화요일
+    expect(defaultScheduleTitle("2026-12-01")).toBe("12월 1주 회의 시간");
+    expect(defaultScheduleTitle("2026-12-06")).toBe("12월 1주 회의 시간");
+    expect(defaultScheduleTitle("2026-12-07")).toBe("12월 2주 회의 시간");
+    expect(defaultScheduleTitle("2026-12-31")).toBe("12월 5주 회의 시간");
+    // 2026-11-01은 일요일: 1일만 1주, 2일(월)부터 2주
+    expect(defaultScheduleTitle("2026-11-01")).toBe("11월 1주 회의 시간");
+    expect(defaultScheduleTitle("2026-11-02")).toBe("11월 2주 회의 시간");
+    expect(defaultScheduleTitle("잘못된 날짜")).toBe("회의 시간");
   });
 });

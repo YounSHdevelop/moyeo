@@ -78,6 +78,20 @@ export function heatLevel(count: number, responded: number): 0 | 1 | 2 | 3 | 4 {
   return Math.min(4, Math.max(1, Math.ceil((count / responded) * 4))) as 1 | 2 | 3 | 4;
 }
 
+/**
+ * 범례 칸: 0명부터 total명까지 인원마다 heatLevel로 같은 단계를 계산해, 단계가 같은 이웃은 하나로 묶는다.
+ * 2명 팀이면 0 · 1 · 2명 3칸, 5명 이상이면 단계 5칸. 격자와 같은 heatLevel을 써서 색이 어긋나지 않게.
+ */
+export function heatLegendSteps(total: number): { count: number; level: 0 | 1 | 2 | 3 | 4 }[] {
+  const n = Math.max(1, Math.floor(total));
+  const steps: { count: number; level: 0 | 1 | 2 | 3 | 4 }[] = [];
+  for (let count = 0; count <= n; count += 1) {
+    const level = heatLevel(count, n);
+    if (steps.length === 0 || steps[steps.length - 1].level !== level) steps.push({ count, level });
+  }
+  return steps;
+}
+
 /* ── 추천 시간 (D3) ───────────────────────────────────── */
 
 export interface SlotBlock {
@@ -131,6 +145,20 @@ export function formatDayHeader(dateKey: string): string {
   if (ms === null) return dateKey;
   const p = kstParts(ms);
   return `${p.month}/${p.day} (${WEEKDAYS[p.weekday]})`;
+}
+
+/**
+ * 새 일정 기본 제목: 시작 날짜가 속한 달의 몇째 주인지 (월요일 시작 달력 줄 기준).
+ * "2026-12-07"(월) → "12월 2주 회의 시간". 날짜를 읽지 못하면 "회의 시간".
+ */
+export function defaultScheduleTitle(dateKey: string): string {
+  const ms = kstDateKeyToMs(dateKey);
+  if (ms === null) return "회의 시간";
+  const p = kstParts(ms);
+  const first = kstDateKeyToMs(`${p.year}-${pad2(p.month)}-01`);
+  const offset = first === null ? 0 : (kstParts(first).weekday + 6) % 7; // 1일 앞의 월요일 시작 빈칸 수
+  const week = Math.ceil((p.day + offset) / 7);
+  return `${p.month}월 ${week}주 회의 시간`;
 }
 
 /** 15 → "15:00" */

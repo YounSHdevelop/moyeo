@@ -44,7 +44,3 @@
   font: var(--text-small);
   color: var(--color-text-secondary);
 }
-
-.ics {
-  align-self: flex-start;
-}

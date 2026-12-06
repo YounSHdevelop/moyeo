@@ -8,7 +8,7 @@ import {
   scheduleWriteResponse,
 } from "@/domain/schemas";
 import type { Uid } from "@/domain/types";
-import { getClientDb } from "@/lib/firebase/client";
+import { getClientAuth, getClientDb } from "@/lib/firebase/client";
 import { api } from "./apiClient";
 
 const enc = encodeURIComponent;
@@ -34,6 +34,29 @@ export async function createSchedule(teamId: string, _uid: Uid, input: NewSchedu
 /** 내 가능한 시간 저장 (드래그가 끝났을 때 한 번). none이면 "이번 주는 전부 안 돼요" */
 export async function saveMySlots(teamId: string, scheduleId: string, _uid: Uid, slots: string[], none = false): Promise<void> {
   await api("PUT", `${scheduleUrl(teamId, scheduleId)}/responses/me`, { slots: none ? [] : [...slots].sort(), none }, scheduleSlotsResponse);
+}
+
+/** 화면을 떠날 때 쓸 로그인 토큰을 미리 받아 둔다 (떠나는 순간에는 기다릴 수 없어서). 로그인 안 했으면 null */
+export async function prepareExitToken(): Promise<string | null> {
+  const user = getClientAuth().currentUser;
+  return user ? user.getIdToken() : null;
+}
+
+/**
+ * 화면을 떠날 때(새로고침 · 탭 닫기 · 다른 앱으로) 아직 저장 안 된 칸을 바로 보낸다.
+ * saveMySlots와 같은 주소 · 본문이고, 페이지가 닫혀도 끝까지 가도록 keepalive로 보낸다. 응답은 기다리지 않는다.
+ */
+export function saveMySlotsOnExit(teamId: string, scheduleId: string, token: string, slots: readonly string[]): void {
+  try {
+    void fetch(`${scheduleUrl(teamId, scheduleId)}/responses/me`, {
+      method: "PUT",
+      keepalive: true,
+      headers: { Accept: "application/json", "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ slots: [...slots].sort(), none: false }),
+    }).catch(() => undefined);
+  } catch {
+    // 떠나는 중이라 알릴 곳이 없다
+  }
 }
 
 export interface ConfirmInput {

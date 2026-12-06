@@ -34,7 +34,7 @@ export interface ScheduleView {
   responses: ScheduleResponse[];
   /** 칸 → 가능한 사람 (지금 팀원만, 팀원 순서) */
   heat: Map<string, Uid[]>;
-  /** 입력한 사람 수 (히트맵 단계의 분모) */
+  /** 입력한 사람 수 (히트맵 단계의 분모는 팀 인원: 범례와 같은 기준) */
   responded: number;
   /** 아직 입력하지 않은 팀원 */
   missing: Uid[];

@@ -1,13 +1,13 @@
 "use client";
 
-// 새 일정 잡기 (3.2 D1): 제목 · 시작 날짜(7일) · 시간 범위 · 입력 마감(선택). 만들기 + 기록은 서버가 한 묶음으로.
+// 일정 만들기 (3.2 D1): 제목 · 시작 날짜(7일) · 시간 범위 · 입력 마감(선택). 만들기 + 기록은 서버가 한 묶음으로.
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { DAY, formatDateTime, kstDateKey, kstDateKeyToMs, kstDateKeysFrom } from "@/domain/date";
 import { kstDateTimeToMs } from "@/domain/meeting";
-import { defaultScheduleClosesAt, formatDayHeader, formatHour } from "@/domain/schedule";
+import { defaultScheduleClosesAt, defaultScheduleTitle, formatDayHeader, formatHour } from "@/domain/schedule";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnline } from "@/hooks/useOnline";
 import { useTeam } from "@/hooks/useTeam";
@@ -23,8 +23,10 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
   const toast = useToast();
   const online = useOnline();
   const id = useId();
-  const [title, setTitle] = useState("");
   const [start, setStart] = useState(() => kstDateKey(nowMs() + DAY));
+  // 제목은 시작 날짜의 "12월 2주 회의 시간"을 미리 채운다. 직접 고치면 그 뒤로는 날짜를 바꿔도 그대로
+  const [typedTitle, setTypedTitle] = useState<string | null>(null);
+  const title = typedTitle ?? defaultScheduleTitle(start);
   const [startHour, setStartHour] = useState(9);
   const [endHour, setEndHour] = useState(21);
   // 입력 마감 (비워 두면 max(첫날 전날 23:59, 지금 + 24시간) — 밤에 만들어도 몇 시간 만에 닫히지 않게)
@@ -55,7 +57,7 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
       toast.success("일정을 만들었어요. 되는 시간을 칠해 주세요.");
       onDone();
     } catch {
-      toast.error("일정을 만들지 못했어요. 다시 시도해 주세요.");
+      toast.error("일정을 만들지 못했어요");
     } finally {
       setPending(false);
     }
@@ -68,15 +70,14 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
         value={title}
         maxLength={40}
         showCount
-        placeholder="예: 12월 첫째 주 회의 잡기"
         error={errors.title}
-        onChange={(e) => setTitle(e.target.value)}
+        onChange={(e) => setTypedTitle(e.target.value)}
       />
       <TextField
         label="시작 날짜"
         type="date"
         value={start}
-        help={days.length === 7 ? `${formatDayHeader(days[0])} ~ ${formatDayHeader(days[6])} (7일)` : undefined}
+        help={days.length === 7 ? `${formatDayHeader(days[0])}~${formatDayHeader(days[6])} · 7일` : undefined}
         error={errors.start}
         onChange={(e) => setStart(e.target.value)}
       />
@@ -125,7 +126,7 @@ export function NewScheduleForm({ onDone }: { onDone: () => void }) {
           취소
         </Button>
         <Button type="submit" loading={pending} disabled={!online}>
-          만들기
+          일정 만들기
         </Button>
       </div>
     </form>

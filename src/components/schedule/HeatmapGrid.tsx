@@ -7,7 +7,7 @@
 import { Check } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { slotKey } from "@/domain/date";
-import { formatDayHeader, formatHour, gridHours, heatLevel, type ScheduleGrid } from "@/domain/schedule";
+import { formatDayHeader, formatHour, gridHours, heatLegendSteps, heatLevel, type ScheduleGrid } from "@/domain/schedule";
 import type { Uid } from "@/domain/types";
 import styles from "./HeatmapGrid.module.css";
 
@@ -19,7 +19,7 @@ export interface HeatmapGridProps {
   label: string;
   /** 겹쳐 보기: 칸 → 가능한 사람 */
   heat: ReadonlyMap<string, readonly Uid[]>;
-  /** 히트맵 단계 분모 (입력한 사람 수) */
+  /** 히트맵 단계 분모 (팀 인원, HeatLegend의 total과 같은 값) */
   responded: number;
   nameOf: (uid: Uid) => string;
   /** 칠하기: 내가 칠한 칸 (저장 전 포함) */
@@ -130,11 +130,11 @@ export function HeatmapGrid({
         {days.map((d) => (
           <span role="columnheader" key={d} className={styles.colHead}>
             {(() => {
-              // "월 11/30" → 요일 · 날짜를 따로 감싸 좁은 화면에서는 두 줄로 (칸 폭보다 길어 겹치지 않게)
-              const [dow, ...rest] = formatDayHeader(d).split(" ");
+              // "12/3 (목)" → 날짜 · 요일을 따로 감싸 좁은 화면에서는 두 줄로 (칸 폭보다 길어 겹치지 않게)
+              const [date, ...rest] = formatDayHeader(d).split(" ");
               return (
                 <>
-                  <span className={styles.dow}>{dow}</span> <span className={styles.date}>{rest.join(" ")}</span>
+                  <span className={styles.date}>{date}</span> <span className={styles.dow}>{rest.join(" ")}</span>
                 </>
               );
             })()}
@@ -203,20 +203,22 @@ export function HeatmapGrid({
   );
 }
 
-/** 범례 "0명 ▢▢▢▢▢ 4명" (숫자와 함께) */
-export function HeatLegend({ responded }: { responded: number }) {
+/** 범례 "0명 ▢▢▢ 2명": 팀 인원만큼(최대 5칸), 격자와 같은 heatLevel 단계 */
+export function HeatLegend({ total }: { total: number }) {
+  const steps = heatLegendSteps(total);
+  const max = Math.max(1, total);
   return (
-    <div className={styles.legend} role="img" aria-label={`색이 진할수록 가능한 사람이 많아요. 0명부터 ${responded}명까지`}>
+    <div className={styles.legend} role="img" aria-label={`색이 진할수록 가능한 사람이 많아요. 0명부터 ${max}명까지`}>
       <span aria-hidden="true">0명</span>
-      {[0, 1, 2, 3, 4].map((l) => (
-        <span key={l} className={[styles.swatch, styles[`h${l}`]].join(" ")} aria-hidden="true" />
+      {steps.map((s) => (
+        <span key={s.count} className={[styles.swatch, styles[`h${s.level}`]].join(" ")} aria-hidden="true" />
       ))}
-      <span aria-hidden="true">{responded}명</span>
+      <span aria-hidden="true">{max}명</span>
     </div>
   );
 }
 
-/** 표로 보기 (화면 읽기 프로그램 · 색을 구분하기 어려운 사람용, D2) */
+/** 목록으로 보기 (화면 읽기 프로그램 · 색을 구분하기 어려운 사람용, D2) */
 export function HeatTable({ schedule, heat, nameOf, caption }: { schedule: ScheduleGrid; heat: ReadonlyMap<string, readonly Uid[]>; nameOf: (u: Uid) => string; caption: string }) {
   const hours = gridHours(schedule);
   return (

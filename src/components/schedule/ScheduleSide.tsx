@@ -1,7 +1,7 @@
 "use client";
 
-// 일정 화면 오른쪽: 추천 시간 카드(확정) · 장소 투표 카드 (4.4 화면 4, 3.2 D3 · D4).
-import { CalendarCheck, CalendarDays, MapPin, Plus, Sparkles } from "lucide-react";
+// 일정 화면 오른쪽: 가장 많이 겹치는 시간 카드(확정) · 장소 투표 카드 (4.4 화면 4, 3.2 D3 · D4).
+import { CalendarCheck, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
+import { quoted, withJosa } from "@/domain/josa";
 import { blockTimes, formatBlock, type SlotBlock } from "@/domain/schedule";
 import type { Schedule, Uid } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,7 +24,7 @@ import { VoteForm } from "@/components/votes/VoteForm";
 import { labelsOf } from "@/components/votes/voteText";
 import styles from "./ScheduleSide.module.css";
 
-/* ── 추천 시간 ─────────────────────────────────────── */
+/* ── 가장 많이 겹치는 시간 ─────────────────────────────────────── */
 
 export function BestSlotsCard({
   schedule,
@@ -70,15 +71,17 @@ export function BestSlotsCard({
         place: place ?? "",
       });
       setTarget(null);
-      toast.success(`${formatBlock(target)}로 확정했어요. 회의가 만들어졌어요.`);
+      toast.success(`${withJosa(formatBlock(target), "으로/로")} 확정했어요. 회의가 만들어졌어요.`);
     } catch {
-      toast.error("확정하지 못했어요. 이미 다른 사람이 확정했는지 확인해 주세요.");
+      toast.error("확정하지 못했어요");
     } finally {
       setPending(false);
     }
   }
 
   const missingNames = view.missing.map(nameOf);
+  // 전원이 입력하기 전에는 확정을 보조 버튼으로 (이른 확정 막기)
+  const allIn = view.status === "ready" && view.missing.length === 0;
 
   return (
     <Card aria-labelledby="best-title">
@@ -86,35 +89,39 @@ export function BestSlotsCard({
       {view.status === "loading" ? (
         <Skeleton count={3} />
       ) : view.best.length === 0 ? (
-        <p className={styles.muted}>아직 칠한 사람이 없어요. 칸을 칠하면 여기에 추천 시간이 떠요.</p>
+        <p className={styles.muted}>아직 칠한 사람이 없어요</p>
       ) : (
-        <ol className={styles.best}>
-          {view.best.map((b, i) => {
-            const all = b.uids.length === memberUids.length;
-            return (
-              <li key={`${b.date}-${b.startHour}`} className={[styles.bestItem, i === 0 ? styles.bestTop : ""].join(" ")}>
-                <div className={styles.bestText}>
-                  <span className={styles.bestWhen}>{formatBlock(b)}</span>
-                  <span className={styles.bestWho}>
-                    <span className="tabular">
-                      {b.uids.length}/{memberUids.length}명
+        <>
+          {canConfirm && !allIn ? (
+            <p className={styles.muted}>
+              <span className="tabular">{view.missing.length}</span>명이 아직 입력 전이에요
+            </p>
+          ) : null}
+          <ol className={styles.best}>
+            {view.best.map((b, i) => {
+              const all = b.uids.length === memberUids.length;
+              return (
+                <li key={`${b.date}-${b.startHour}`} className={[styles.bestItem, i === 0 ? styles.bestTop : ""].join(" ")}>
+                  <div className={styles.bestText}>
+                    <span className={styles.bestWhen}>{formatBlock(b)}</span>
+                    <span className={styles.bestWho}>
+                      <span className="tabular">
+                        {b.uids.length}/{memberUids.length}명
+                      </span>
+                      {all ? " · 모두 가능" : ` · ${b.uids.map(nameOf).join(", ")}`}
                     </span>
-                    {all ? " · 모두 가능" : ` · ${b.uids.map(nameOf).join(", ")}`}
-                  </span>
-                </div>
-                {canConfirm ? (
-                  <Button size="sm" variant={i === 0 ? "primary" : "secondary"} disabled={!online} onClick={() => setTarget(b)}>
-                    이 시간으로 확정
-                  </Button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
+                  </div>
+                  {canConfirm ? (
+                    <Button size="sm" variant={i === 0 && allIn ? "primary" : "secondary"} disabled={!online} onClick={() => setTarget(b)}>
+                      이 시간으로 확정
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
-      <Button variant="ghost" size="sm" disabled icon={<CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />} className={styles.ics}>
-        내 캘린더에 추가 (.ics) · 확장 예정
-      </Button>
 
       <Dialog
         open={target !== null}
@@ -123,8 +130,8 @@ export function BestSlotsCard({
         description={
           target
             ? missingNames.length > 0
-              ? `${missingNames.join(", ")}님이 아직 입력 전이에요. ${formatBlock(target)}로 확정할까요?`
-              : `${formatBlock(target)}로 확정하면 회의가 만들어져요.`
+              ? `${missingNames.join(", ")}님이 아직 입력 전이에요. ${withJosa(formatBlock(target), "으로/로")} 확정할까요?`
+              : `${withJosa(formatBlock(target), "으로/로")} 확정하면 회의가 만들어져요.`
             : undefined
         }
         footer={
@@ -133,12 +140,12 @@ export function BestSlotsCard({
               취소
             </Button>
             <Button loading={pending} onClick={confirm} icon={<CalendarCheck size={16} strokeWidth={1.75} aria-hidden="true" />}>
-              확정
+              이 시간으로 확정
             </Button>
           </>
         }
       >
-        {place ? <p className={styles.muted}>장소는 투표 결과 &quot;{place}&quot;로 적어 둘게요.</p> : null}
+        {place ? <p className={styles.muted}>장소는 투표 결과 {quoted(place, "으로/로")} 적혀요</p> : null}
       </Dialog>
     </Card>
   );
@@ -167,9 +174,7 @@ export function PlaceVoteCard({ schedule }: { schedule: Schedule }) {
   if (!schedule.placeVoteId) {
     body = (
       <EmptyState
-        icon={<MapPin size={20} strokeWidth={1.75} />}
         title="장소 투표가 아직 없어요"
-        description="후보 장소를 올리고 다 같이 골라요."
         action={
           team.status === "active" && schedule.status === "open" ? (
             <Button size="sm" variant="secondary" icon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setCreating(true)}>
@@ -206,7 +211,7 @@ export function PlaceVoteCard({ schedule }: { schedule: Schedule }) {
         action={
           voteHref ? (
             <ButtonLink href={voteHref} variant="ghost" size="sm">
-              자세히
+              투표 보기
             </ButtonLink>
           ) : undefined
         }
@@ -222,7 +227,7 @@ export function PlaceVoteCard({ schedule }: { schedule: Schedule }) {
               try {
                 await linkPlaceVote(teamId, schedule.id, voteId);
               } catch {
-                toast.error("투표는 열었지만 이 일정에 연결하지 못했어요. 투표 화면에서 확인해 주세요.");
+                toast.error("투표는 만들었지만 이 일정에 연결하지 못했어요");
               }
               setCreating(false);
             }}
