@@ -4,7 +4,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  /* 좌우 여백은 다른 팀 화면(PageBody)과 같게 */
+  /* 좌우 여백 · 최대 폭은 다른 팀 화면(PageBody)과 같게 (오른쪽 끝이 같은 선에 맞도록) */
+  max-width: calc(var(--content-max) + 2 * var(--content-gutter));
   padding: var(--space-7) var(--content-gutter) var(--space-8);
   min-width: 0;
 }
