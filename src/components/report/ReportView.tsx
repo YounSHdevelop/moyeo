@@ -19,7 +19,7 @@ import { useReportData } from "./useReportData";
 import styles from "./Report.module.css";
 
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
-export const REPORT_FOOTNOTE = "맡은 일은 본인이 수락한 일만 세요. 수락 대기는 따로 표시해요.";
+export const REPORT_FOOTNOTE = "맡은 일은 본인이 수락한 일만 집계해요. 수락 대기는 따로 표시해요.";
 
 export function ReportView() {
   const { teamId, team } = useTeam();

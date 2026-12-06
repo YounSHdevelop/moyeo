@@ -256,7 +256,7 @@ function NoticeDialog({ initial, onClose }: { initial: string; onClose: () => vo
       open
       onClose={onClose}
       title={initial ? "공지 고치기" : "공지 올리기"}
-      description={initial ? "공지를 고치면 읽음 수를 처음부터 다시 세요." : undefined}
+      description={initial ? "공지를 고치면 읽음 수를 다시 0부터 세어요." : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={pending}>

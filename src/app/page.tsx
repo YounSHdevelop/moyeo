@@ -171,7 +171,7 @@ export default function LandingPage() {
                 <div className={styles.stepText}>
                   <span className={styles.stepNo}>2</span>
                   <h3 className={styles.stepTitle}>할 일 나눠 맡기</h3>
-                  <p className={styles.stepBody}>할 일마다 담당과 마감을 정해요. 담당자가 수락해야 맡은 일로 세요.</p>
+                  <p className={styles.stepBody}>할 일마다 담당과 마감을 정해요. 담당자가 수락해야 맡은 일로 집계해요.</p>
                 </div>
                 <figure className={styles.shot} aria-label="역할분담 화면 예시: 진행 중 2개, 완료 1개">
                   <div className={styles.board} aria-hidden="true">
@@ -214,7 +214,7 @@ export default function LandingPage() {
                 <div className={styles.stepText}>
                   <span className={styles.stepNo}>3</span>
                   <h3 className={styles.stepTitle}>기록을 리포트로 내기</h3>
-                  <p className={styles.stepBody}>맡은 일, 회의 참석, 투표 참여를 점수 없이 그대로 세요. 교수님께 낼 PDF로도 저장할 수 있어요.</p>
+                  <p className={styles.stepBody}>맡은 일, 회의 참석, 투표 참여를 점수 없이 그대로 집계해요. 교수님께 낼 PDF로도 저장할 수 있어요.</p>
                 </div>
                 <figure className={styles.shot} aria-label="기여도 리포트 예시: 팀원별 맡은 일 완료, 회의 참석, 투표 참여">
                   <table className={styles.report} aria-hidden="true">
