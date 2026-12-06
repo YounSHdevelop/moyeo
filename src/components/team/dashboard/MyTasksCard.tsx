@@ -98,7 +98,7 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
                     {t.assignedAt ? ` · ${formatMonthDay(t.assignedAt)}` : ""}
                     {(() => {
                       const b = dueBadge(t, now);
-                      return b ? ` · 마감 ${b.label}` : "";
+                      return b ? ` · ${b.label.startsWith("마감") ? b.label : `마감 ${b.label}`}` : "";
                     })()}
                   </p>
                   <div className={styles.rowActions}>
@@ -124,7 +124,11 @@ export function MyTasksCard({ tasks }: { tasks: TasksState }) {
               <li key={t.id}>
                 <Link href={href} className={styles.taskRow}>
                   <span className={styles.taskTitle}>{t.title}</span>
-                  {badge ? <StatusBadge kind={TONE_BADGE[badge.tone]}>{badge.label}</StatusBadge> : <span className={styles.rowMetaInline}>마감 없음</span>}
+                  {badge?.tone === "overdue" ? (
+                    <StatusBadge kind={TONE_BADGE[badge.tone]}>{badge.label}</StatusBadge>
+                  ) : (
+                    <span className={styles.rowMetaInline}>{badge ? badge.label : "마감 없음"}</span>
+                  )}
                   <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" className={styles.rowChevron} />
                 </Link>
               </li>

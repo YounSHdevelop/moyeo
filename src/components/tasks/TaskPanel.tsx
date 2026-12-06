@@ -343,7 +343,7 @@ function AssigneeField({
             {task.acceptance === "pending" ? (
               <StatusBadge kind="pending">수락 대기</StatusBadge>
             ) : (
-              <span className={styles.muted}>({acceptanceText(task)})</span>
+              <span className={styles.muted}>{acceptanceText(task)}</span>
             )}
           </>
         ) : (

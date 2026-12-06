@@ -223,11 +223,11 @@ export function isAssignmentStale(task: Pick<Task, "acceptance" | "assignedAt">,
   return task.acceptance === "pending" && task.assignedAt !== null && now - task.assignedAt > ASSIGN_RESPONSE_MS;
 }
 
-/** 담당 상태 문구: "수락함 · 11/20" / "수락 대기" / "직접 맡음" / "" */
+/** 담당 상태 문구: "11/20 (금) 수락함" / "수락 대기" / "직접 맡음" / "" */
 export function acceptanceText(task: Pick<Task, "acceptance" | "acceptedAt" | "assignedAt">): string {
   switch (task.acceptance) {
     case "accepted":
-      return task.acceptedAt ? `수락함 · ${formatMonthDay(task.acceptedAt)}` : "수락함";
+      return task.acceptedAt ? `${formatMonthDay(task.acceptedAt)} 수락함` : "수락함";
     case "pending":
       return "수락 대기";
     case "self":

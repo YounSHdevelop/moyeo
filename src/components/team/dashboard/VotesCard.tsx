@@ -10,9 +10,9 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { labelsOf, participationText, STATE_BADGE, TYPE_LABEL } from "@/components/votes/voteText";
-import { josa } from "@/domain/activity";
-import { formatDeadline, kstDateKeyToMs, kstParts } from "@/domain/date";
-import { formatHour } from "@/domain/schedule";
+import { josa } from "@/domain/josa";
+import { formatDeadline } from "@/domain/date";
+import { formatDayHeader, formatHour } from "@/domain/schedule";
 import { useAuth } from "@/hooks/useAuth";
 import { useNow } from "@/hooks/useNow";
 import { useOpenSchedule } from "@/hooks/useSchedule";
@@ -21,7 +21,6 @@ import { useMyBallot, useOpenVotes, type OpenVoteItem } from "@/hooks/useVotes";
 import styles from "../Dashboard.module.css";
 import { CardError, CardLoading } from "./CardStates";
 
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 interface Row {
   key: string;
@@ -59,10 +58,8 @@ export function VotesCard() {
     const best = sched.best;
     let bestText = "아직 아무도 입력하지 않았어요";
     if (best) {
-      const day = kstDateKeyToMs(best.date);
-      const wd = day === null ? best.date : WEEKDAYS[kstParts(day).weekday];
       const end = formatHour(best.endHour);
-      bestText = `${wd} ${formatHour(best.startHour)}~${end}${josa(end, "이/가")} 가장 많이 겹침`;
+      bestText = `${formatDayHeader(best.date)} ${formatHour(best.startHour)}~${end}${josa(end, "이/가")} 가장 많이 겹쳐요`;
     }
     rows.push({
       key: `schedule-${s.id}`,
