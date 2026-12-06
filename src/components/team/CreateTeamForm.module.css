@@ -78,3 +78,14 @@
 .copyFailed {
   color: var(--color-warning-text);
 }
+
+/* 복사 전에는 자리를 차지하지 않는다(빈 줄 없음). 알림 영역(aria-live)은 화면 밖에 그대로 둔다 */
+.copyDone:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
