@@ -347,3 +347,7 @@
 .nowrapCols td:not(:last-child) {
   white-space: nowrap;
 }
+/* 머리 칸은 단위("(개)")까지 붙어 길어서 접어도 된다 — 표가 A4 폭을 넘지 않게 */
+.nowrapCols thead th {
+  white-space: normal;
+}
