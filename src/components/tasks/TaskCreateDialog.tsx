@@ -2,7 +2,7 @@
 
 // 할 일 만들기 (C1): 제목 1~60 · 설명 0~1000 · 담당(없음 가능) · 마감(선택).
 // 양식 상태는 taskFormReducer(useReducer, 6.7) — 제목이 비면 칸 아래 오류 + 화면 읽기 프로그램 알림,
-// 마감이 과거면 "이미 지난 날짜예요. 그래도 저장할까요?" 확인.
+// 마감이 과거면 "이미 지난 날짜예요. 그래도 추가할까요?" 확인.
 import { CircleAlert } from "lucide-react";
 import { useEffect, useReducer } from "react";
 import { Button } from "@/components/ui/Button";
@@ -127,12 +127,12 @@ function TaskCreateForm({ initialTitle, onClose, onCreated }: Omit<TaskCreateDia
           </div>
         </div>
         {state.assigneeUid && state.assigneeUid !== actions.uid ? (
-          <p className={styles.formHint}>배정받은 사람이 수락하기 전까지 &quot;수락 대기&quot;로 보여요.</p>
+          <p className={styles.formHint}>배정받은 사람이 수락하기 전까지 &ldquo;수락 대기&rdquo;로 보여요.</p>
         ) : null}
         {state.askPastDue ? (
           <div className={styles.confirmBox} role="alert">
-            <p>이미 지난 날짜예요. 그래도 저장할까요?</p>
-            <p className={styles.formHint}>기록을 맞추려는 거라면 저장해도 돼요. 지난 마감은 경고 근거로 쓰이지 않아요.</p>
+            <p>이미 지난 날짜예요. 그래도 추가할까요?</p>
+            <p className={styles.formHint}>지난 마감은 경고 근거로 쓰이지 않아요.</p>
             <div className={styles.confirmActions}>
               <Button
                 id="new-task-confirm"
@@ -142,7 +142,7 @@ function TaskCreateForm({ initialTitle, onClose, onCreated }: Omit<TaskCreateDia
                   save();
                 }}
               >
-                그래도 저장
+                그래도 추가
               </Button>
               <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "CANCEL_PAST_DUE" })}>
                 날짜 고치기
@@ -155,7 +155,7 @@ function TaskCreateForm({ initialTitle, onClose, onCreated }: Omit<TaskCreateDia
             취소
           </Button>
           <Button type="submit" disabled={full}>
-            만들기
+            추가
           </Button>
         </div>
       </form>

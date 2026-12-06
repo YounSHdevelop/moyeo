@@ -1,6 +1,6 @@
 "use client";
 
-// 의견 (C7): 1~1000자. 내 의견만 고치기 · 지우기(지우면 "삭제된 의견이에요" 자리 표시).
+// 의견 (C7): 1~1000자. 내 의견만 고치기 · 지우기(지우면 "지운 의견이에요" 자리 표시).
 // 쓰던 글은 브라우저에 임시 저장(새로고침해도 남음), 전송 실패 시 입력칸에 그대로 되돌린다, 전송 중 버튼 잠금.
 import { useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -61,7 +61,7 @@ export function TaskComments({ task, disabled }: { task: Task; disabled: boolean
           </button>
         </p>
       ) : comments.data.length === 0 ? (
-        <p className={styles.muted}>아직 의견이 없어요. 첫 의견을 남겨 보세요.</p>
+        <p className={styles.muted}>아직 의견이 없어요.</p>
       ) : (
         <ul className={styles.commentList}>
           {comments.data.map((c) => (
@@ -76,12 +76,12 @@ export function TaskComments({ task, disabled }: { task: Task; disabled: boolean
             id="comment-input"
             multiline
             rows={2}
-            label="의견 쓰기"
+            label="의견 남기기"
             value={draft}
             maxLength={COMMENT_MAX}
             showCount={draft.length > COMMENT_MAX - 100}
             error={error}
-            help="Ctrl + Enter로 바로 등록할 수 있어요."
+            help="Ctrl + Enter로 바로 남길 수 있어요."
             onChange={(e) => {
               setDraft(e.target.value);
               if (error) setError(null);
@@ -95,7 +95,7 @@ export function TaskComments({ task, disabled }: { task: Task; disabled: boolean
           />
           <div className={styles.formFooter}>
             <Button type="submit" size="sm" loading={sending}>
-              등록
+              의견 남기기
             </Button>
           </div>
         </form>
@@ -129,7 +129,7 @@ function CommentItem({
   if (comment.deleted) {
     return (
       <li className={[styles.comment, styles.commentDeleted].join(" ")}>
-        <p>삭제된 의견이에요.</p>
+        <p>지운 의견이에요.</p>
       </li>
     );
   }
@@ -141,7 +141,7 @@ function CommentItem({
         <span className={styles.strong}>{name}</span>
         <span className={styles.muted}>
           · {formatRelativeDateTime(comment.createdAt, now)}
-          {comment.editedAt ? " · 수정됨" : ""}
+          {comment.editedAt ? " · 고침" : ""}
         </span>
       </div>
       {editing ? (

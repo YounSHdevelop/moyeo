@@ -21,9 +21,9 @@ import type {
 /* ── 상수 ─────────────────────────────────────────────── */
 
 export const TASK_STATUSES: readonly TaskStatus[] = ["todo", "doing", "done"];
-export const STATUS_LABEL: Record<TaskStatus, string> = { todo: "할 일", doing: "진행 중", done: "완료" };
+export const STATUS_LABEL: Record<TaskStatus, string> = { todo: "시작 전", doing: "진행 중", done: "완료" };
 /** 메뉴 문구 "진행 중으로" */
-export const STATUS_MOVE_LABEL: Record<TaskStatus, string> = { todo: "할 일로", doing: "진행 중으로", done: "완료로" };
+export const STATUS_MOVE_LABEL: Record<TaskStatus, string> = { todo: "시작 전으로", doing: "진행 중으로", done: "완료로" };
 
 export const TASK_LIMIT = 200; // 한 팀 할 일 최대 (C1)
 export const LINK_LIMIT = 10; // 카드당 링크 (C6)
@@ -62,7 +62,7 @@ export function validateLink(
   input: { url: string; title: string },
   existing: readonly Pick<LinkAttachment, "url">[],
 ): { ok: true; value: LinkInput } | { ok: false; errors: { url?: string; title?: string; form?: string } } {
-  if (existing.length >= LINK_LIMIT) return { ok: false, errors: { form: `링크는 카드당 ${LINK_LIMIT}개까지예요.` } };
+  if (existing.length >= LINK_LIMIT) return { ok: false, errors: { form: `결과물 링크는 할 일 하나에 ${LINK_LIMIT}개까지예요.` } };
   const parsed = linkInputSchema.safeParse(input);
   if (!parsed.success) {
     const errors: { url?: string; title?: string } = {};
@@ -206,10 +206,10 @@ export function filterToSearch(filter: TaskFilter): string {
 
 export type DueTone = "neutral" | "soon" | "overdue" | "done";
 
-/** 카드 마감 배지: D-9(회색) / D-1 · D-DAY(주황 테두리) / 기한 지남(주황 채움) / 완료면 null */
+/** 카드 마감 표시: D-9 · D-1 · D-DAY(회색 글자) / 마감 지남(배지) / 완료면 null */
 export function dueBadge(task: Pick<Task, "dueAt" | "status">, now: Ms): { tone: DueTone; label: string } | null {
   if (task.status === "done" || task.dueAt === null) return null;
-  if (isOverdue(task.dueAt, now)) return { tone: "overdue", label: `기한 ${overdueDays(task.dueAt, now)}일 지남` };
+  if (isOverdue(task.dueAt, now)) return { tone: "overdue", label: `마감 ${overdueDays(task.dueAt, now)}일 지남` };
   const d = daysUntil(task.dueAt, now);
   return { tone: d <= 1 ? "soon" : "neutral", label: dDayLabel(task.dueAt, now) };
 }
@@ -265,14 +265,14 @@ export function canArchive(task: Pick<Task, "createdBy" | "assigneeUid" | "caseL
 }
 
 export function archiveBlockReason(task: Pick<Task, "createdBy" | "assigneeUid" | "caseLock">, myUid: Uid): string | null {
-  if (task.caseLock !== null) return "경고 근거로 잡힌 카드는 사건이 끝날 때까지 보관할 수 없어요.";
+  if (task.caseLock !== null) return "경고 근거인 할 일은 경고가 끝날 때까지 보관할 수 없어요.";
   if (task.createdBy !== myUid && task.assigneeUid !== myUid) return "만든 사람이나 담당자만 보관할 수 있어요.";
   return null;
 }
 
 /** 완료로 옮길 수 없는 이유 (사건 근거 카드는 결과물 링크 1개 이상) */
 export function completeBlockReason(task: Pick<Task, "caseLock" | "links">): string | null {
-  if (task.caseLock !== null && task.links.length === 0) return "경고 근거 카드는 결과물 링크를 하나 이상 올려야 완료할 수 있어요.";
+  if (task.caseLock !== null && task.links.length === 0) return PERMISSION_TEXT.completeNeedsLink;
   return null;
 }
 
@@ -296,26 +296,26 @@ export function reopenOwner(task: Pick<Task, "status" | "assigneeUid" | "accepta
 }
 
 export const PERMISSION_TEXT = {
-  moveCommitted: "담당자가 정해진 할 일은 담당자만 옮길 수 있어요. 담당자와 연락이 안 되면 팀장이 사유를 적고 대신 처리할 수 있어요.",
-  reopenOwner: "완료를 취소하는 것은 완료한 사람만 할 수 있어요. 완료가 사실과 다르면 '이의 제기'를 해 주세요.",
+  moveCommitted: "담당자만 옮길 수 있어요.",
+  reopenOwner: "완료한 사람만 완료를 취소할 수 있어요.",
   reopenReason: "완료에서 되돌리는 이유를 적어 주세요.",
-  completeNeedsLink: "경고 근거 카드는 결과물 링크를 하나 이상 올려야 완료할 수 있어요.",
-  completeNeedsProof: "기한이 지난 일은 결과물 링크를 올리거나 결과 설명을 20자 이상 적어야 완료할 수 있어요.",
-  archived: "보관된 할 일은 먼저 보드로 꺼내 주세요.",
+  completeNeedsLink: "경고 근거인 할 일은 결과물 링크를 올려야 완료할 수 있어요.",
+  completeNeedsProof: "마감이 지난 일은 결과물 링크나 20자 이상의 결과 설명이 있어야 완료할 수 있어요.",
+  archived: "보관된 할 일은 먼저 역할분담으로 꺼내 주세요.",
   assignDone: "완료된 할 일은 담당을 바꿀 수 없어요.",
-  assignLocked: "경고 근거로 잡힌 카드는 사건이 끝날 때까지 담당을 바꿀 수 없어요.",
-  assignCommitted: "담당자가 정해진 할 일은 담당자만 바꿀 수 있어요. 담당자와 연락이 안 되면 팀장이 사유를 적고 넘겨받을 수 있어요.",
-  assignPastDue: "기한이 지난 내 일은 담당을 내려놓을 수 없어요. 팀장에게 마감 연장을 요청하거나, 결과를 붙여 완료해 주세요.",
-  dueLocked: "경고 근거로 잡힌 카드의 마감은 사건이 끝날 때까지 바꿀 수 없어요.",
-  duePastOwn: "이미 지난 내 마감은 직접 미룰 수 없어요. 팀장에게 마감 연장을 요청하거나, 결과물 링크 · 결과 설명을 붙여 완료해 주세요.",
+  assignLocked: "경고 근거인 할 일은 경고가 끝날 때까지 담당을 바꿀 수 없어요.",
+  assignCommitted: "담당자만 담당을 바꿀 수 있어요.",
+  assignPastDue: "마감이 지난 내 일은 담당을 내려놓을 수 없어요.",
+  dueLocked: "경고 근거인 할 일은 경고가 끝날 때까지 마감을 바꿀 수 없어요.",
+  duePastOwn: "이미 지난 내 마감은 직접 미룰 수 없어요.",
   duePastLeader: "이미 지난 마감은 팀장만 바꿀 수 있어요.",
-  dueReason: "지난 마감을 바꾸는 이유를 적어 주세요. 담당자에게 알림이 가요.",
-  dueOthers: "남의 카드 마감은 담당자나 팀장만 바꿀 수 있어요.",
-  dueShorten: "남의 카드 마감은 늦추기만 할 수 있어요. 앞당기려면 담당자에게 부탁해 주세요.",
-  dueSetOthers: "담당자가 있는 카드의 마감은 담당자만 새로 정할 수 있어요.",
-  archivePastDue: "기한이 지난 담당 할 일은 보관할 수 없어요. 담당자가 결과를 붙여 완료하거나, 팀장이 대신 처리할 수 있어요.",
-  linkOwner: "내가 올린 링크만 지울 수 있어요.",
-  linkLastLocked: "경고 근거 카드의 마지막 결과물 링크는 지울 수 없어요.",
+  dueReason: "지난 마감을 바꾸는 이유를 적어 주세요.",
+  dueOthers: "남의 할 일 마감은 담당자나 팀장만 바꿀 수 있어요.",
+  dueShorten: "남의 할 일 마감은 늦추기만 할 수 있어요.",
+  dueSetOthers: "담당자가 있는 할 일의 마감은 담당자만 새로 정할 수 있어요.",
+  archivePastDue: "마감이 지난 담당 할 일은 보관할 수 없어요.",
+  linkOwner: "내가 올린 결과물 링크만 지울 수 있어요.",
+  linkLastLocked: "경고 근거인 할 일의 마지막 결과물 링크는 지울 수 없어요.",
 } as const;
 
 /* ── 늦은 완료 (2차 검수 N3) ──────────────────────────── */
@@ -439,15 +439,15 @@ export type LeaderAction = "reassign" | "reopen" | "complete";
 export const OVERSIGHT_TEXT = {
   leaderOnly: "팀장만 대신 처리할 수 있어요.",
   leaderParty: "팀장이 진행 중인 경고의 당사자라 대신 처리할 수 없어요.",
-  caseEvidence: "진행 중인 경고의 근거 카드는 사건이 끝날 때까지 대신 처리할 수 없어요.",
-  caseTarget: "경고 대상자의 카드는 사건이 끝날 때까지 대신 처리할 수 없어요.",
-  ownCard: "내 카드는 대행이 아니라 직접 처리해 주세요.",
-  reopenNotDone: "완료된 카드만 완료를 취소할 수 있어요.",
-  alreadyDone: "이미 완료된 카드예요.",
+  caseEvidence: "진행 중인 경고의 근거인 할 일은 대신 처리할 수 없어요.",
+  caseTarget: "경고를 받은 팀원의 할 일은 경고가 끝날 때까지 대신 처리할 수 없어요.",
+  ownCard: "내 할 일은 직접 처리해 주세요.",
+  reopenNotDone: "완료된 할 일만 완료를 취소할 수 있어요.",
+  alreadyDone: "이미 완료된 할 일이에요.",
   sameAssignee: "지금 담당과 같은 사람이에요.",
-  disputeNotDone: "완료된 카드에만 이의를 제기할 수 있어요.",
-  disputeOwn: "내가 완료한 일에는 이의를 제기할 수 없어요. 직접 완료를 취소해 주세요.",
-  disputeExists: "이미 이의가 올라와 있어요. 동의하거나 기다려 주세요.",
+  disputeNotDone: "완료된 할 일에만 이의를 제기할 수 있어요.",
+  disputeOwn: "내가 완료한 일에는 이의를 제기할 수 없어요.",
+  disputeExists: "이미 이의가 올라와 있어요.",
   disputeNone: "올라온 이의가 없어요.",
   agreeSelf: "이의를 올린 사람 말고 다른 팀원이 동의해야 해요.",
   agreeOwner: "완료한 본인은 동의할 수 없어요.",
@@ -456,10 +456,8 @@ export const OVERSIGHT_TEXT = {
 
 /** 같은 카드 반복 제한 문구 (3차 확인 H1 · H2) */
 export const REPEAT_TEXT = {
-  dispute: (until: Ms) =>
-    `이 카드는 최근 7일 안에 이의 합의로 완료가 취소됐어요. 같은 카드의 이의 합의는 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 올릴 수 있어요.`,
-  leader: (until: Ms) =>
-    `이 카드는 최근 7일 안에 팀장이 완료를 취소했어요. 같은 카드의 완료 취소는 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 할 수 있어요.`,
+  dispute: (until: Ms) => `이의 합의는 같은 할 일에 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 올릴 수 있어요.`,
+  leader: (until: Ms) => `완료 취소는 같은 할 일에 7일에 한 번이라 ${formatShortDateTime(until)}부터 다시 할 수 있어요.`,
 };
 
 export interface OversightContext {
@@ -670,7 +668,7 @@ export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "t
       return `${who} ${obj}만들었어요`;
     }
     case "task.status":
-      if (d.to === "done" && d.late === true) return `${who} ${obj}기한이 지난 뒤 완료했어요`;
+      if (d.to === "done" && d.late === true) return `${who} ${obj}마감이 지난 뒤 완료했어요`;
       if (d.to === "done") return `${who} ${obj}완료했어요`;
       if (d.from === "done") {
         const why = typeof d.reason === "string" && d.reason ? ` (${d.reason})` : "";
@@ -709,7 +707,7 @@ export function describeTaskLog(log: Pick<Log, "type" | "actorUid" | "data" | "t
     case "task.dispute_withdraw":
       return `${who} ${on}올린 이의를 거뒀어요`;
     case "task.edit":
-      return `${who} ${obj}수정했어요`;
+      return `${who} ${obj}고쳤어요`;
     case "task.link_add": {
       const count = typeof d.count === "number" ? d.count : 1;
       return count > 1 ? `${who} ${on}링크 ${count}개를 올렸어요` : `${who} ${on}링크를 올렸어요`;

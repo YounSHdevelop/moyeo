@@ -1,12 +1,13 @@
 "use client";
 
-// 보관함 (C9): 실제로 지우지 않고 보관한 카드. 만든 사람 · 담당자는 복구할 수 있다.
-import { Archive, ArchiveRestore } from "lucide-react";
+// 보관함 (C9): 실제로 지우지 않고 보관한 할 일. 만든 사람 · 담당자는 복구할 수 있다.
+import { ArchiveRestore } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatShortDate } from "@/domain/date";
+import { quoted } from "@/domain/josa";
 import { STATUS_LABEL } from "@/domain/task";
 import { displayName, useTeam } from "@/hooks/useTeam";
 import { useTasksBoard } from "./TasksContext";
@@ -17,9 +18,9 @@ export function ArchiveDialog({ open, onClose }: { open: boolean; onClose: () =>
   const { tasks, actions, taskHref, announce } = useTasksBoard();
   const list = tasks.archived;
   return (
-    <Dialog open={open} onClose={onClose} title={`보관함 · ${list.length}`} description="보관한 할 일은 기록과 함께 남아 있어요. 만든 사람이나 담당자가 다시 꺼낼 수 있어요.">
+    <Dialog open={open} onClose={onClose} title="보관함" description={list.length > 0 ? "만든 사람이나 담당자가 다시 꺼낼 수 있어요." : undefined}>
       {list.length === 0 ? (
-        <EmptyState compact icon={<Archive size={20} strokeWidth={1.75} />} title="보관한 할 일이 없어요" description="다 끝났거나 필요 없어진 카드는 카드 메뉴에서 보관할 수 있어요." />
+        <EmptyState compact title="보관한 할 일이 없어요" />
       ) : (
         <ul className={styles.archiveList}>
           {list.map((t) => {
@@ -41,7 +42,7 @@ export function ArchiveDialog({ open, onClose }: { open: boolean; onClose: () =>
                   disabled={!allowed}
                   title={allowed ? undefined : "만든 사람이나 담당자만 꺼낼 수 있어요"}
                   onClick={() => {
-                    void actions.restore(t).then((ok) => ok && announce(`"${t.title}"을(를) 보드로 꺼냈어요.`));
+                    void actions.restore(t).then((ok) => ok && announce(`${quoted(t.title, "을/를")} 역할분담으로 꺼냈어요.`));
                   }}
                 >
                   꺼내기

@@ -70,7 +70,7 @@ describe("참석 판정 (N2 · N5)", () => {
     expect(computeEvidence([], ms, [], NOW, T)).toHaveLength(0);
     const ok = [full("m1", NOW - 6 * DAY), full("m3", NOW - 2 * DAY)];
     expect(computeEvidence([], ok, [], NOW, T).map((e) => e.refId)).toEqual(["m1", "m3"]);
-    expect(referenceNotes(T, [], [], NOW, ms).some((n) => n.includes("다툼"))).toBe(true);
+    expect(referenceNotes(T, [], [], NOW, ms).some((n) => n.includes("서로 달라서"))).toBe(true);
   });
 });
 
@@ -110,7 +110,7 @@ describe("팀장 대행 · 이의 제기 (U1 · N3)", () => {
     expect(leaderActionError(card, S, "complete", ctx)).toContain("팀장만");
     expect(leaderActionError(card, P, "complete", ctx)).toBeNull();
     expect(leaderActionError(card, P, "reassign", { ...ctx, evidenceLocked: true }, P)).toContain("근거");
-    expect(leaderActionError(card, P, "reassign", { ...ctx, caseTargets: [T] }, P)).toContain("대상자");
+    expect(leaderActionError(card, P, "reassign", { ...ctx, caseTargets: [T] }, P)).toContain("경고를 받은 팀원");
     expect(leaderActionError(card, P, "reassign", { ...ctx, caseParties: [P] }, P)).toContain("당사자");
     expect(leaderActionError(card, P, "reopen", ctx)).not.toBeNull();
   });

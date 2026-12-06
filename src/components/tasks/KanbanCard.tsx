@@ -1,6 +1,7 @@
 "use client";
 
-// 칸반 카드 (5.6 KanbanCard, Presentational · memo). 변형: 기본 / 선택됨 / 기한 임박 / 기한 지남 / 수락 대기 / 드래그 중.
+// 역할분담 카드 (5.6 KanbanCard, Presentational · memo). 변형: 기본 / 선택됨 / 마감 임박 / 마감 지남 / 수락 대기 / 드래그 중.
+// 배지는 마감 지남 · 수락 대기 · 경고 근거만. D-n · 완료 날짜 · 이의는 회색 글자.
 // 드래그는 카드 어디서나(포인터). 드래그 대안은 카드 메뉴 "⋯"(진행 중으로 / 완료로 / 담당 바꾸기 / 보관) — 키보드로 전부 가능.
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Archive, ArrowRight, Ellipsis, Flag, Link2, MessageSquare, ShieldAlert, UserRoundPen } from "lucide-react";
@@ -62,7 +63,7 @@ function KanbanCardView({ task, assignee, selected, saving, now, href, archiveBl
       label: "담당 바꾸기",
       icon: <UserRoundPen {...ICON} />,
       disabled: task.caseLock !== null,
-      hint: task.caseLock ? "경고 근거 카드라 바꿀 수 없어요" : undefined,
+      hint: task.caseLock ? "경고 근거인 할 일이라 바꿀 수 없어요" : undefined,
       onSelect: () => onChangeAssignee(task),
     },
     {
@@ -70,7 +71,7 @@ function KanbanCardView({ task, assignee, selected, saving, now, href, archiveBl
       label: "보관",
       icon: <Archive {...ICON} />,
       disabled: archiveBlock !== null,
-      hint: archiveBlock ? (task.caseLock ? "사건이 끝날 때까지 보관할 수 없어요" : "만든 사람이나 담당자만 보관할 수 있어요") : undefined,
+      hint: archiveBlock ? (task.caseLock ? "경고가 끝날 때까지 보관할 수 없어요" : "만든 사람이나 담당자만 보관할 수 있어요") : undefined,
       onSelect: () => onArchive(task),
     },
   ];
@@ -97,7 +98,7 @@ function KanbanCardView({ task, assignee, selected, saving, now, href, archiveBl
         >
           {task.title}
         </Link>
-        <Menu label={`"${task.title}" 메뉴`} icon={<Ellipsis size={18} strokeWidth={1.75} aria-hidden="true" />} items={items} buttonClassName={styles.cardMenu} />
+        <Menu label={`“${task.title}” 메뉴`} icon={<Ellipsis size={18} strokeWidth={1.75} aria-hidden="true" />} items={items} buttonClassName={styles.cardMenu} />
       </div>
       <div className={styles.cardAssignee}>
         {assignee ? (
@@ -111,29 +112,26 @@ function KanbanCardView({ task, assignee, selected, saving, now, href, archiveBl
       </div>
       <div className={styles.cardBadges}>
         {task.acceptance === "pending" ? <StatusBadge kind="pending">수락 대기</StatusBadge> : null}
-        {task.status === "done" && task.completedAt ? (
-          <StatusBadge kind="done">{`${formatMonthDay(task.completedAt)} 완료`}</StatusBadge>
-        ) : null}
-        {badge ? (
-          <StatusBadge kind={badge.tone === "overdue" ? "overdue" : badge.tone === "soon" ? "soon" : "neutral"}>{badge.label}</StatusBadge>
-        ) : null}
-        {task.dispute ? (
-          <StatusBadge kind="soon" showIcon={false}>
-            <Flag size={14} strokeWidth={1.75} aria-hidden="true" />
-            이의 있음
-          </StatusBadge>
-        ) : null}
+        {badge && badge.tone === "overdue" ? <StatusBadge kind="overdue">{badge.label}</StatusBadge> : null}
         {task.caseLock ? (
           <StatusBadge kind="case" showIcon={false}>
             <ShieldAlert size={14} strokeWidth={1.75} aria-hidden="true" />
             경고 근거
           </StatusBadge>
         ) : null}
+        {badge && badge.tone !== "overdue" ? <span className={styles.cardMeta}>{badge.label}</span> : null}
+        {task.status === "done" && task.completedAt ? <span className={styles.cardMeta}>{`${formatMonthDay(task.completedAt)} 완료`}</span> : null}
+        {task.dispute ? (
+          <span className={styles.cardMeta}>
+            <Flag size={14} strokeWidth={1.75} aria-hidden="true" />
+            이의 있음
+          </span>
+        ) : null}
         <span className={styles.cardCounts}>
           {task.links.length > 0 ? (
-            <span className={styles.count} title={`링크 ${task.links.length}개`}>
+            <span className={styles.count} title={`결과물 링크 ${task.links.length}개`}>
               <Link2 size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span className="sr-only">링크</span>
+              <span className="sr-only">결과물 링크</span>
               {task.links.length}
             </span>
           ) : null}

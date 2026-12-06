@@ -63,8 +63,8 @@ describe("배지 (4.4 화면 3 예시)", () => {
   it("D-9 회색 · D-1 주황 테두리 · 기한 지남 주황 채움 · 완료는 없음", () => {
     expect(dueBadge(byId("k2"), NOW)).toEqual({ tone: "neutral", label: "D-9" });
     expect(dueBadge(byId("k4"), NOW)).toEqual({ tone: "soon", label: "D-1" });
-    expect(dueBadge(byId("k1"), NOW)).toEqual({ tone: "overdue", label: "기한 1일 지남" });
-    expect(dueBadge(byId("k6"), NOW)).toEqual({ tone: "overdue", label: "기한 3일 지남" });
+    expect(dueBadge(byId("k1"), NOW)).toEqual({ tone: "overdue", label: "마감 1일 지남" });
+    expect(dueBadge(byId("k6"), NOW)).toEqual({ tone: "overdue", label: "마감 3일 지남" });
     expect(dueBadge(byId("k8"), NOW)).toBeNull();
   });
 });
@@ -99,7 +99,7 @@ describe("마감 권한 (C4 · 2차 검수 N4: 남의 카드는 담당자 · 팀
   });
   it("이미 지난 마감: 담당자 본인 불가, 팀장만 사유와 함께", () => {
     const late = due("2026-12-01") + 3_600_000;
-    expect(dueError(accepted, U.doyun, due("2026-12-03"), late, false, U.minji)).toContain("팀장에게 마감 연장");
+    expect(dueError(accepted, U.doyun, due("2026-12-03"), late, false, U.minji)).toContain("직접 미룰 수 없어요");
     expect(dueError(accepted, U.haeun, due("2026-12-03"), late, false, U.minji)).toContain("팀장만");
     expect(dueError(accepted, U.minji, due("2026-12-03"), late, false, U.minji, null)).toContain("이유");
     expect(dueError(accepted, U.minji, due("2026-12-03"), late, false, U.minji, "입원")).toBeNull();
@@ -117,7 +117,7 @@ describe("보관 · 완료 제한 (C9 · 사건 근거)", () => {
     expect(archiveBlockReason(base, U.haeun)).not.toBeNull();
   });
   it("사건 근거 카드는 보관 불가, 링크 없이 완료 불가", () => {
-    expect(archiveBlockReason({ ...base, caseLock: "c1" }, U.minji)).toContain("사건");
+    expect(archiveBlockReason({ ...base, caseLock: "c1" }, U.minji)).toContain("경고가 끝날 때까지");
     expect(completeBlockReason({ caseLock: "c1", links: [] })).not.toBeNull();
     expect(completeBlockReason({ caseLock: "c1", links: [{ url: "https://x" } as never] })).toBeNull();
   });

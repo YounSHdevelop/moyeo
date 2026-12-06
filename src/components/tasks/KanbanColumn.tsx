@@ -1,6 +1,6 @@
 "use client";
 
-// 칸반 열 (Presentational). 열 전체가 놓는 자리(droppable). 완료 열은 3개만 보이고 "외 N개 더 보기".
+// 역할분담 열 (Presentational). 열 전체가 놓는 자리(droppable). 완료 열은 3개만 보이고 "외 N개 더 보기".
 import { useDroppable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
@@ -34,20 +34,19 @@ export function KanbanColumn({ status, count, highlighted, children, hiddenCount
         <span className={[styles.columnDot, styles[`dot_${status}`]].join(" ")} aria-hidden="true" />
         {STATUS_LABEL[status]}
         <span className={styles.columnCount} aria-label={`${count}개`}>
-          · {count}
+          {count}
         </span>
       </h2>
       {count === 0 ? (
         <div className={styles.columnEmpty}>
           {filtered ? (
             <p>이 열에는 조건에 맞는 할 일이 없어요.</p>
+          ) : status === "todo" ? (
+            <button type="button" className={styles.linkButton} onClick={onAdd}>
+              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />할 일 추가
+            </button>
           ) : (
-            <>
-              <p>아직 없어요. 카드를 여기로 옮기거나</p>
-              <button type="button" className={styles.linkButton} onClick={onAdd}>
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />할 일 추가
-              </button>
-            </>
+            <p>할 일을 여기로 끌어다 놓을 수 있어요.</p>
           )}
         </div>
       ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-// 역할분담 보드 (4.4 화면 3, S7) — KanbanBoardContainer (6.7).
+// 역할분담 (4.4 화면 3, S7) — KanbanBoardContainer (6.7).
 // tasks/layout.tsx가 그린다: 다른 카드를 눌러도 보드는 다시 그려지지 않고(스크롤 · 필터 유지) 오른쪽 패널(children)만 바뀐다.
 import {
   DndContext,
@@ -15,16 +15,19 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { Archive, CircleAlert, Kanban, Plus, RotateCw, Search, SearchX, UserRound } from "lucide-react";
+import { Archive, CircleAlert, Plus, RotateCw, Search, SearchX, UserRound } from "lucide-react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MoreRules } from "@/components/ui/MoreRules";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { TeamPageTitle } from "@/components/layout/TeamPageTitle";
+import { quoted } from "@/domain/josa";
 import {
   DONE_PREVIEW,
   STATUS_LABEL,
@@ -202,7 +205,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
         }
       }
       void actions.move(task, to, order, reason, note);
-      if (to !== task.status) announce(`"${task.title}"을(를) ${STATUS_LABEL[to]} 열로 옮겼어요.`);
+      if (to !== task.status) announce(`${quoted(task.title, "을/를")} ${STATUS_LABEL[to]} 열로 옮겼어요.`);
     },
     [actions, announce, myUid, toast, now],
   );
@@ -228,7 +231,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
   const onArchive = useCallback(
     (task: Task) => {
       void actions.archive(task).then((ok) => {
-        if (ok) announce(`"${task.title}"을(를) 보관했어요. 보관함에서 다시 꺼낼 수 있어요.`);
+        if (ok) announce(`${quoted(task.title, "을/를")} 보관했어요. 보관함에서 다시 꺼낼 수 있어요.`);
       });
       if (selectedId === task.id) closePanel();
     },
@@ -298,8 +301,12 @@ export function TasksBoard({ children }: { children: ReactNode }) {
   );
 
   const activeTask = activeId ? byId.get(activeId) : undefined;
-  const assigneeLabel = (value: string) =>
-    value === "" ? "전체 팀원" : value === "me" ? "나" : value === "none" ? "담당 없음" : (memberById(value)?.nickname ?? "알 수 없음");
+  const emptyFilterTitle = (value: string) =>
+    value === "none"
+      ? "담당 없는 할 일이 없어요"
+      : value === "me"
+        ? "내가 맡은 할 일이 없어요"
+        : `${memberById(value)?.nickname ?? "이 팀원"}님이 맡은 할 일이 없어요`;
 
   /* ── 그리기 ────────────────────────────────────────── */
   let boardBody: ReactNode;
@@ -323,7 +330,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
       <div className={styles.boardMessage} role="alert">
         <EmptyState
           icon={<CircleAlert {...ICON} />}
-          title="보드를 불러오지 못했어요"
+          title="역할분담을 불러오지 못했어요"
           description="잠시 뒤 다시 시도해 주세요."
           action={
             <Button variant="secondary" icon={<RotateCw {...ICON} aria-hidden="true" />} onClick={tasks.retry}>
@@ -337,9 +344,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
     boardBody = (
       <div className={styles.boardMessage}>
         <EmptyState
-          icon={<Kanban {...ICON} />}
-          title="첫 할 일을 만들어 보세요"
-          description="누가 · 무엇을 · 언제까지 할지 카드로 나눠 두면 진행 상황이 한눈에 보여요."
+          title="아직 할 일이 없어요"
           action={
             <div className={styles.emptyActions}>
               <Button icon={<Plus {...ICON} aria-hidden="true" />} onClick={() => openCreate()}>
@@ -362,7 +367,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
       <div className={styles.boardMessage}>
         <EmptyState
           icon={<SearchX {...ICON} />}
-          title={filter.q.trim() ? `'${filter.q.trim()}'에 맞는 할 일이 없어요` : `${assigneeLabel(assignee)}에게 맞는 할 일이 없어요`}
+          title={filter.q.trim() ? `“${filter.q.trim()}”에 맞는 할 일이 없어요` : emptyFilterTitle(assignee)}
           action={
             <Button variant="secondary" onClick={clearFilter}>
               필터 지우기
@@ -382,7 +387,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
         onDragCancel={onDragCancel}
         accessibility={{
           announcements: {
-            onDragStart: ({ active }) => `"${byId.get(String(active.id))?.title ?? ""}" 카드를 집었어요.`,
+            onDragStart: ({ active }) => `“${byId.get(String(active.id))?.title ?? ""}” 카드를 집었어요.`,
             onDragOver: ({ over }) => {
               const s = statusOfOver(over?.id);
               return s ? `${STATUS_LABEL[s]} 열 위에 있어요.` : "놓을 곳이 없어요.";
@@ -444,73 +449,76 @@ export function TasksBoard({ children }: { children: ReactNode }) {
     <TasksContext.Provider value={ctx}>
       <div className={styles.page}>
         <TeamPageTitle page="역할분담" />
-        <div className={styles.head}>
-          <div className={styles.headTitles}>
-            <p className={styles.eyebrow}>{team.name}</p>
-            <h1>역할분담</h1>
-          </div>
-          {tasks.status === "ready" && progress.total > 0 ? (
-            <p className={styles.progress}>
-              전체 진행률 <strong className="tabular">{progress.percent}%</strong> · {progress.total}개 중 {progress.done}개 완료
-            </p>
-          ) : null}
-        </div>
-
-        <div className={styles.toolbar} role="search" aria-label="할 일 찾기">
-          <div className={styles.searchBox}>
-            <Search size={16} strokeWidth={1.75} aria-hidden="true" className={styles.searchIcon} />
-            <label htmlFor="task-search" className="sr-only">
-              할 일 검색
+        <div>
+          <PageHeader
+            eyebrow={team.name}
+            title="역할분담"
+            description={
+              tasks.status === "ready" && progress.total > 0 ? (
+                <span className={styles.progress}>
+                  전체 진행률 <strong className="tabular">{progress.percent}%</strong> · {progress.total}개 중 {progress.done}개 완료
+                </span>
+              ) : undefined
+            }
+            actions={
+              <Button icon={<Plus {...ICON} aria-hidden="true" />} onClick={() => openCreate()}>
+                할 일 추가
+              </Button>
+            }
+          />
+          <div className={styles.toolbar} role="search" aria-label="할 일 찾기">
+            <div className={styles.searchBox}>
+              <Search size={16} strokeWidth={1.75} aria-hidden="true" className={styles.searchIcon} />
+              <label htmlFor="task-search" className="sr-only">
+                할 일 검색
+              </label>
+              <input
+                id="task-search"
+                type="search"
+                className={styles.searchInput}
+                placeholder="할 일 검색"
+                value={qInput}
+                maxLength={60}
+                onChange={(e) => onQueryChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && qInput) {
+                    e.preventDefault();
+                    onQueryChange("");
+                  }
+                }}
+              />
+            </div>
+            <label htmlFor="task-assignee" className="sr-only">
+              담당자
             </label>
-            <input
-              id="task-search"
-              type="search"
-              className={styles.searchInput}
-              placeholder="할 일 검색"
-              value={qInput}
-              maxLength={60}
-              onChange={(e) => onQueryChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && qInput) {
-                  e.preventDefault();
-                  onQueryChange("");
-                }
-              }}
-            />
-          </div>
-          <label htmlFor="task-assignee" className="sr-only">
-            담당자
-          </label>
-          <select id="task-assignee" className={styles.select} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="">전체 팀원</option>
-            <option value="none">담당 없음</option>
-            {members.map((m) => (
-              <option key={m.uid} value={m.uid === myUid ? "me" : m.uid}>
-                {m.uid === myUid ? `${m.nickname} (나)` : m.nickname}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={[styles.toggle, assignee === "me" ? styles.toggleOn : ""].join(" ")}
-            aria-pressed={assignee === "me"}
-            onClick={() => setAssignee(assignee === "me" ? "" : "me")}
-          >
-            <UserRound size={16} strokeWidth={1.75} aria-hidden="true" />
-            {me ? "내 할 일만" : "나"}
-          </button>
-          {filterOn ? (
-            <button type="button" className={styles.linkButton} onClick={clearFilter}>
-              필터 지우기
+            <select id="task-assignee" className={styles.select} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+              <option value="">전체 팀원</option>
+              <option value="none">담당 없음</option>
+              {members.map((m) => (
+                <option key={m.uid} value={m.uid === myUid ? "me" : m.uid}>
+                  {m.uid === myUid ? `${m.nickname} (나)` : m.nickname}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className={[styles.toggle, assignee === "me" ? styles.toggleOn : ""].join(" ")}
+              aria-pressed={assignee === "me"}
+              onClick={() => setAssignee(assignee === "me" ? "" : "me")}
+            >
+              <UserRound size={16} strokeWidth={1.75} aria-hidden="true" />
+              {me ? "내 할 일만" : "나"}
             </button>
-          ) : null}
-          <div className={styles.toolbarEnd}>
-            <Button variant="ghost" icon={<Archive {...ICON} aria-hidden="true" />} onClick={() => setArchiveOpen(true)}>
-              보관함{tasks.archived.length > 0 ? ` ${tasks.archived.length}` : ""}
-            </Button>
-            <Button icon={<Plus {...ICON} aria-hidden="true" />} onClick={() => openCreate()}>
-              할 일 추가
-            </Button>
+            {filterOn ? (
+              <button type="button" className={styles.linkButton} onClick={clearFilter}>
+                필터 지우기
+              </button>
+            ) : null}
+            <div className={styles.toolbarEnd}>
+              <Button variant="ghost" icon={<Archive {...ICON} aria-hidden="true" />} onClick={() => setArchiveOpen(true)}>
+                보관함{tasks.archived.length > 0 ? ` ${tasks.archived.length}` : ""}
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -530,7 +538,7 @@ export function TasksBoard({ children }: { children: ReactNode }) {
           onClose={closeCreate}
           onCreated={(id, title) => {
             setCreateOpen(false);
-            announce(`"${title}"을(를) 만들었어요.`);
+            announce(`${quoted(title, "을/를")} 추가했어요.`);
             router.push(taskHref(id), { scroll: false });
           }}
         />
@@ -589,7 +597,7 @@ function ReopenDialog({
       open={target !== null}
       onClose={close}
       title="완료를 취소할까요?"
-      description={target ? `"${target.task.title}"을(를) ${STATUS_LABEL[target.to]} 열로 되돌려요. 이유는 활동 기록에 남아요.` : undefined}
+      description={target ? `${quoted(target.task.title, "을/를")} ${STATUS_LABEL[target.to]} 열로 되돌려요.` : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
@@ -617,11 +625,14 @@ function ReopenDialog({
           }
         }}
       />
+      <MoreRules>
+        <p>이유는 활동 기록에 남아요.</p>
+      </MoreRules>
     </Dialog>
   );
 }
 
-/** 기한이 지난 맡은 일을 완료할 때 결과 설명 (2차 검수 N3). 결과물 링크를 올렸다면 묻지 않는다 */
+/** 마감이 지난 맡은 일을 완료할 때 결과 설명 (2차 검수 N3). 결과물 링크를 올렸다면 묻지 않는다 */
 function CompletionNoteDialog({
   target,
   onClose,
@@ -654,9 +665,7 @@ function CompletionNoteDialog({
       onClose={close}
       title="결과를 남기고 완료할까요?"
       description={
-        target
-          ? `"${target.task.title}"은(는) 마감이 지났어요. 결과물 링크가 없으면 무엇을 했는지 적어야 완료돼요. 설명은 카드와 활동 기록에 남아요.`
-          : undefined
+        target ? `${quoted(target.task.title, "은/는")} 마감이 지나서 무엇을 했는지 적어야 완료돼요.` : undefined
       }
       footer={
         <>
@@ -675,13 +684,16 @@ function CompletionNoteDialog({
         maxLength={300}
         showCount
         error={error}
-        help="결과물이 파일이면 카드에 링크를 올리는 게 더 좋아요. 링크가 있으면 설명 없이도 완료돼요."
-        placeholder="예: 조사 결과를 팀 드라이브 '자료 조사' 폴더에 표 3장으로 정리했어요"
+        placeholder="예: 조사 결과를 팀 드라이브 “자료 조사” 폴더에 표 3장으로 정리했어요"
         onChange={(e) => {
           setNote(e.target.value);
           if (error) setError(null);
         }}
       />
+      <MoreRules>
+        <p>결과물 링크를 올리면 설명 없이도 완료돼요.</p>
+        <p>설명은 할 일과 활동 기록에 남아요.</p>
+      </MoreRules>
     </Dialog>
   );
 }
