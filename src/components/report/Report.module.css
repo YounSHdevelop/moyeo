@@ -330,8 +330,8 @@
 .caseTable tbody th {
   vertical-align: top; /* 대상 이름도 올린 사람 · 동의한 사람 이름과 같은 줄에 */
 }
-/* 짧은 칸(번호 · 이름 · 해명 있음/없음 · 링크)은 한 글자씩 접히지 않게. 상태 칸만 줄바꿈 */
-.caseTable td:not(.strong) {
+/* 칸은 한 글자씩 접히지 않게. 상태 칸은 라벨 한 줄 + 날짜 한 줄(dateLine)로 나눠 둔다 */
+.caseTable td {
   white-space: nowrap;
 }
 .printTable.caseTable td:nth-child(6) {

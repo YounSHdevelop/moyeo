@@ -72,7 +72,7 @@ export function ReportView() {
               <>
                 <MemberTable rows={data.rows} />
                 <p className={styles.footnote}>
-                  {REPORT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}개 기준이에요.
+                  {REPORT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}회 중 참여한 횟수예요.
                 </p>
               </>
             )}
@@ -117,11 +117,12 @@ export function ReportView() {
 }
 
 /** 숫자 + 얇은 막대. 막대는 "완료 / 맡은 일" 한 열에만 둔다 (색만으로 표시하지 않음: 숫자가 먼저) */
-function RatioCell({ count, total, unit, bar = false }: { count: number; total: number; unit: string; bar?: boolean }) {
+/** 단위는 열 머리에 둔다 ("완료 / 맡은 일 (개)") — 칸에는 숫자만 */
+function RatioCell({ count, total, bar = false }: { count: number; total: number; bar?: boolean }) {
   const pct = total === 0 ? 0 : Math.round((count / total) * 100);
   return (
     <td className={styles.num}>
-      <span className={styles.ratio}>{formatRatio(count, total, unit)}</span>
+      <span className={styles.ratio}>{formatRatio(count, total)}</span>
       {bar && total > 0 ? (
         <span className={styles.bar} aria-hidden="true">
           <span className={styles.barFill} style={{ width: `${pct}%` }} />
@@ -151,19 +152,19 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
             <th scope="col">팀원</th>
             <th scope="col">역할</th>
             <th scope="col" className={styles.numHead}>
-              완료 / 맡은 일
+              완료 / 맡은 일 (개)
             </th>
             <th scope="col" className={styles.numHead}>
-              마감 지남
+              마감 지남 (개)
             </th>
             <th scope="col" className={styles.numHead}>
-              수락 대기
+              수락 대기 (개)
             </th>
             <th scope="col" className={styles.numHead}>
-              회의 참석
+              회의 참석 (회)
             </th>
             <th scope="col" className={styles.numHead}>
-              투표 참여
+              투표 참여 (회)
             </th>
           </tr>
         </thead>
@@ -191,15 +192,15 @@ function MemberTable({ rows }: { rows: ContributionRow[] }) {
                     {gone ? <span className={styles.goneTag}>{memberStatusText(r)}</span> : null}
                   </th>
                   <td>{r.roleLabel || <span className={styles.muted}>없음</span>}</td>
-                  <RatioCell count={r.completed} total={r.committed} unit="개" bar />
+                  <RatioCell count={r.completed} total={r.committed} bar />
                   <td className={styles.num}>
-                    {r.overdue > 0 ? <StatusBadge kind="overdue">{r.overdue}개</StatusBadge> : <span className={styles.ratio}>0개</span>}
+                    {r.overdue > 0 ? <StatusBadge kind="overdue">{r.overdue}</StatusBadge> : <span className={styles.ratio}>0</span>}
                   </td>
                   <td className={styles.num}>
-                    <span className={styles.ratio}>{r.pending}개</span>
+                    <span className={styles.ratio}>{r.pending}</span>
                   </td>
-                  <RatioCell count={r.meetings.count} total={r.meetings.total} unit="회" />
-                  <RatioCell count={r.votes.count} total={r.votes.total} unit="회" />
+                  <RatioCell count={r.meetings.count} total={r.meetings.total} />
+                  <RatioCell count={r.votes.count} total={r.votes.total} />
                 </tr>
                 {expanded ? (
                   <tr id={panelId} className={styles.detailRow}>

@@ -93,7 +93,7 @@ await page.getByText("도윤 ·", { exact: false }).first().waitFor({ timeout: 2
 await page.getByRole("button", { name: /^도윤/ }).click();
 await page.getByRole("button", { name: /^윤서/ }).click();
 await page.waitForTimeout(1500);
-check("리포트 도윤 행 0 / 1", (await page.locator("tr", { hasText: "도윤" }).first().innerText()).includes("0 / 1"));
+check("리포트 도윤 행 0/1", (await page.locator("tr", { hasText: "도윤" }).first().innerText()).includes("0/1"));
 await shot("05-report");
 await page.goto(`${BASE}/teams/t1/report/print`);
 await page.getByRole("heading", { name: /팀 활동 기록/ }).waitFor();

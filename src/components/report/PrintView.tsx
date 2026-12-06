@@ -106,11 +106,11 @@ export function PrintView() {
                   <tr>
                     <th scope="col">팀원</th>
                     <th scope="col">역할</th>
-                    <th scope="col">완료 / 맡은 일</th>
-                    <th scope="col">마감 지남</th>
-                    <th scope="col">수락 대기</th>
-                    <th scope="col">회의 참석</th>
-                    <th scope="col">투표 참여</th>
+                    <th scope="col">완료 / 맡은 일 (개)</th>
+                    <th scope="col">마감 지남 (개)</th>
+                    <th scope="col">수락 대기 (개)</th>
+                    <th scope="col">회의 참석 (회)</th>
+                    <th scope="col">투표 참여 (회)</th>
                     <th scope="col">완료한 일 (완료 날짜)</th>
                   </tr>
                 </thead>
@@ -123,11 +123,11 @@ export function PrintView() {
                         {r.status !== "active" ? ` · ${memberStatusText(r)}` : ""}
                       </th>
                       <td>{r.roleLabel || "없음"}</td>
-                      <td className={styles.num}>{formatRatio(r.completed, r.committed, "개")}</td>
-                      <td className={styles.num}>{r.overdue}개</td>
-                      <td className={styles.num}>{r.pending}개</td>
-                      <td className={styles.num}>{formatRatio(r.meetings.count, r.meetings.total, "회")}</td>
-                      <td className={styles.num}>{formatRatio(r.votes.count, r.votes.total, "회")}</td>
+                      <td className={styles.num}>{formatRatio(r.completed, r.committed)}</td>
+                      <td className={styles.num}>{r.overdue}</td>
+                      <td className={styles.num}>{r.pending}</td>
+                      <td className={styles.num}>{formatRatio(r.meetings.count, r.meetings.total)}</td>
+                      <td className={styles.num}>{formatRatio(r.votes.count, r.votes.total)}</td>
                       <td>
                         {r.completedTasks.length === 0
                           ? "없음"
@@ -138,7 +138,7 @@ export function PrintView() {
                 </tbody>
               </table>
               <p className={styles.printNote}>
-                {PRINT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}개 기준입니다.
+                {PRINT_FOOTNOTE} 투표 참여는 마감된 투표 {data.finishedVotes}회 중 참여한 횟수입니다.
               </p>
             </section>
 
@@ -193,7 +193,7 @@ export function PrintView() {
                     <tr>
                       <th scope="col">안건</th>
                       <th scope="col">마감</th>
-                      <th scope="col">참여</th>
+                      <th scope="col">참여 (명)</th>
                       <th scope="col">결과</th>
                     </tr>
                   </thead>
@@ -203,7 +203,7 @@ export function PrintView() {
                         <th scope="row">{v.type === "kick" ? "내보내기 투표 (이름 비공개)" : v.title}</th>
                         <td className={styles.num}>{formatShortDateTime(v.closesAt)}</td>
                         <td className={styles.num}>
-                          {v.votedUids.length}/{v.eligibleUids.length}명
+                          {v.votedUids.length}/{v.eligibleUids.length}
                         </td>
                         <td>{voteResultText(v, runoffOf(v.runoffVoteId))}</td>
                       </tr>

@@ -12,14 +12,14 @@ export function memberStatusText(r: Pick<ContributionRow, "status" | "leftAt">):
   return r.status === "removed" ? `내보내짐${day}` : r.status === "left" ? `나감${day}` : "";
 }
 
-/** "해명 기간 · 11/28 (토) 23:59까지" / "통과 안 됨 · 12/1 (화) 09:00" */
-export function caseStateText(c: Case): string {
+/** 상태 칸: 라벨 한 줄 + 날짜 한 줄 ("해명 기간" / "11/28 (토) 23:59까지") */
+export function caseStateParts(c: Case): { label: string; when: string | null } {
   const label = caseStatusLabel(c.status);
   if (isCaseActive(c.status)) {
     const due = currentDeadline(c);
-    return due !== null ? `${label} · ${formatShortDateTime(due)}까지` : label;
+    return { label, when: due !== null ? `${formatShortDateTime(due)}까지` : null };
   }
-  return c.closedAt !== null ? `${label} · ${formatShortDateTime(c.closedAt)}` : label;
+  return { label, when: c.closedAt !== null ? formatShortDateTime(c.closedAt) : null };
 }
 
 function voteText(c: Case, vote: Vote | null): string {
@@ -81,7 +81,22 @@ export function CaseHistoryTable({
                   "없음"
                 )}
               </td>
-              <td className={styles.strong}>{caseStateText(c)}</td>
+              <td>
+                {(() => {
+                  const st = caseStateParts(c);
+                  return (
+                    <>
+                      <span className={styles.strong}>{st.label}</span>
+                      {st.when ? (
+                        <>
+                          {print ? " · " : " "}
+                          <span className={styles.dateLine}>{st.when}</span>
+                        </>
+                      ) : null}
+                    </>
+                  );
+                })()}
+              </td>
               <td>
                 {c.defense ? (
                   print ? (
