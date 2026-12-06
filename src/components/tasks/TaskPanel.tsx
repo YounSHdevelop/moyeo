@@ -4,12 +4,12 @@
 // tasks/[taskId]/page.tsx가 보드(layout)의 children 자리에 그린다. 주소를 직접 열어도 같은 화면(딥링크).
 // 핵심(제목 · 담당 · 마감 · 상태 · 의견)만 펼쳐 두고, 설명 · 결과물 링크 · 기록 · 막혔을 때 · 보관은 접어 둔다.
 // 담당 · 마감은 값만 보여 주고 연필 버튼을 눌렀을 때만 편집 칸이 열린다 (Esc · 취소로 닫힘).
-import { Archive, ArchiveRestore, Check, CircleAlert, Clock, Copy, Flag, NotebookPen, Pencil, ShieldAlert, UserCog, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Check, CircleAlert, Clock, Copy, Flag, NotebookPen, Pencil, ShieldAlert, UserCog, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyPanel } from "@/components/ui/EmptyPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -193,15 +193,19 @@ function TaskDetail({ task }: { task: Task }) {
       {task.caseLock ? (
         <div className={[styles.notice, styles.noticeWarning].join(" ")}>
           <ShieldAlert size={16} strokeWidth={1.75} aria-hidden="true" />
-          <div className={styles.noticeBody}>
+          <div className={styles.noticeBody} id="task-case-lock">
             <p className={styles.noticeTitle}>경고 근거인 할 일이에요</p>
-            <p>완료하려면 결과물 링크를 하나 이상 올려 주세요.</p>
-            <MoreRules>
-              <p>경고가 끝날 때까지 담당을 바꾸거나 보관할 수 없어요.</p>
-            </MoreRules>
-            <Link href={`/teams/${teamId}/cases/${task.caseLock}`} className={styles.inlineLink}>
-              경고 보기
-            </Link>
+            <p>완료하려면 결과물 링크를 하나 이상 올려 주세요. 경고가 끝날 때까지 담당 · 마감을 바꾸거나 보관할 수 없어요.</p>
+            <div className={styles.inlineRow}>
+              <ButtonLink
+                href={`/teams/${teamId}/cases/${task.caseLock}`}
+                variant="secondary"
+                size="sm"
+                icon={<ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />}
+              >
+                경고 보기
+              </ButtonLink>
+            </div>
           </div>
         </div>
       ) : null}
@@ -253,7 +257,7 @@ function TaskDetail({ task }: { task: Task }) {
 
       <div className={styles.folds}>
         {!editing && (task.description || task.sourceMeetingId) ? (
-          <Fold title="설명">
+          <Fold title="설명" defaultOpen>
             {task.description ? <p className={styles.description}>{task.description}</p> : null}
             {task.sourceMeetingId ? (
               <Link href={`/teams/${teamId}/meetings/${task.sourceMeetingId}`} className={styles.inlineLink}>
@@ -275,7 +279,7 @@ function TaskDetail({ task }: { task: Task }) {
                 size="sm"
                 icon={<Archive size={16} strokeWidth={1.75} aria-hidden="true" />}
                 disabled={archiveBlock !== null}
-                aria-describedby={archiveBlock ? "archive-block" : undefined}
+                aria-describedby={archiveBlock ? (task.caseLock ? "task-case-lock" : "archive-block") : undefined}
                 onClick={() => {
                   void actions.archive(task).then((ok) => ok && announce(`${quoted(task.title, "을/를")} 보관했어요. 보관함에서 다시 꺼낼 수 있어요.`));
                   closePanel();
@@ -284,7 +288,7 @@ function TaskDetail({ task }: { task: Task }) {
                 보관하기
               </Button>
             </div>
-            {archiveBlock ? (
+            {archiveBlock && !task.caseLock ? (
               <p id="archive-block" className={styles.muted}>
                 {archiveBlock}
               </p>
@@ -317,6 +321,7 @@ function AssigneeField({
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState<string>(DECLINE_REASONS[0]);
   const [editing, setEditing] = useState(false);
+  const [pick, setPick] = useState(task.assigneeUid ?? "");
   const selectRef = useRef<HTMLSelectElement>(null);
   const mineToAnswer = task.acceptance === "pending" && task.assigneeUid === myUid;
   const locked = task.caseLock !== null;
@@ -357,17 +362,18 @@ function AssigneeField({
             iconOnly
             aria-label="담당 바꾸기"
             title="담당 바꾸기"
-            aria-expanded={false}
             icon={PENCIL}
             className={styles.editPencil}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setPick(task.assigneeUid ?? "");
+              setEditing(true);
+            }}
           />
         ) : null}
       </div>
       {task.acceptance === "pending" && isAssignmentStale(task, now) ? (
         <p className={styles.muted}>배정한 지 3일이 지나도록 응답이 없어요.</p>
       ) : null}
-      {locked && !disabled ? <p className={styles.muted}>경고 근거인 할 일이라 담당을 바꿀 수 없어요.</p> : null}
 
       {mineToAnswer && !disabled ? (
         declining ? (
@@ -411,7 +417,7 @@ function AssigneeField({
       ) : null}
 
       {editing && !disabled && !locked && task.status !== "done" ? (
-        <div
+        <form
           className={styles.editBox}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
@@ -420,27 +426,24 @@ function AssigneeField({
               closeEditor();
             }
           }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const to = pick || null;
+            if (to === task.assigneeUid) return;
+            closeEditor();
+            void actions.assign(task, to).then((ok) => {
+              if (!ok) return;
+              if (to === null) announce("담당을 비웠어요.");
+              else if (to === myUid) announce("내가 맡았어요.");
+              else announce(`${members.find((m) => m.uid === to)?.nickname ?? ""}님에게 배정했어요. 수락을 기다려요.`);
+            });
+          }}
         >
           <label htmlFor="task-assignee-select" className={styles.subLabel}>
             새 담당
           </label>
           <div className={styles.inlineRow}>
-            <select
-              id="task-assignee-select"
-              ref={selectRef}
-              className={styles.select}
-              value={task.assigneeUid ?? ""}
-              onChange={(e) => {
-                const to = e.target.value || null;
-                closeEditor();
-                void actions.assign(task, to).then((ok) => {
-                  if (!ok) return;
-                  if (to === null) announce("담당을 비웠어요.");
-                  else if (to === myUid) announce("내가 맡았어요.");
-                  else announce(`${members.find((m) => m.uid === to)?.nickname ?? ""}님에게 배정했어요. 수락을 기다려요.`);
-                });
-              }}
-            >
+            <select id="task-assignee-select" ref={selectRef} className={styles.select} value={pick} onChange={(e) => setPick(e.target.value)}>
               <option value="">담당 없음</option>
               {members.map((m) => (
                 <option key={m.uid} value={m.uid}>
@@ -448,12 +451,15 @@ function AssigneeField({
                 </option>
               ))}
             </select>
+            <Button type="submit" size="sm" disabled={(pick || null) === task.assigneeUid}>
+              저장
+            </Button>
             <Button size="sm" variant="ghost" onClick={closeEditor}>
               취소
             </Button>
           </div>
           <p className={styles.muted}>다른 팀원을 고르면 그 사람이 수락해야 맡게 돼요.</p>
-        </div>
+        </form>
       ) : null}
     </div>
   );
@@ -498,6 +504,8 @@ function DueField({
   const error = myUid ? dueError(task, myUid, nextDue, now, false, leaderUid, needsReason && dirty ? reason : undefined) : null;
   // 아직 아무것도 안 고쳤으면 "이유를 적어 주세요"는 띄우지 않는다
   const shownError = dirty ? error : myUid ? dueError(task, myUid, task.dueAt === null ? now + 86_400_000 : task.dueAt + 86_400_000, now, false, leaderUid) : null;
+  // 어떤 날짜로도 못 바꾸면(권한 없음) 연필을 숨기고 이유만 한 줄 (경고 근거 잠금은 위 안내에 이미 있다)
+  const blocked = myUid && !editing ? dueError(task, myUid, task.dueAt === null ? now + 86_400_000 : task.dueAt + 86_400_000, now, false, leaderUid) : null;
   const leaderOnOthers = task.assigneeUid !== null && task.assigneeUid !== actions.uid && (task.acceptance === "self" || task.acceptance === "accepted");
 
   const closeEditor = () => {
@@ -512,7 +520,7 @@ function DueField({
       <div className={styles.assigneeRow}>
         {task.dueAt !== null ? <span className={styles.strong}>{formatDate(task.dueAt)}</span> : <span className={styles.muted}>마감 없음</span>}
         {badge ? badge.tone === "overdue" ? <StatusBadge kind="overdue">{badge.label}</StatusBadge> : <span className={styles.muted}>{badge.label}</span> : null}
-        {!disabled && !editing ? (
+        {!disabled && !editing && !blocked ? (
           <Button
             id="task-due-edit"
             variant="ghost"
@@ -520,13 +528,18 @@ function DueField({
             iconOnly
             aria-label="마감 바꾸기"
             title="마감 바꾸기"
-            aria-expanded={false}
             icon={PENCIL}
             className={styles.editPencil}
             onClick={() => setEditing(true)}
           />
         ) : null}
       </div>
+      {blocked && !disabled && !task.caseLock ? (
+        <>
+          <p className={styles.muted}>{blocked}</p>
+          {blocked === PERMISSION_TEXT.duePastOwn ? <p className={styles.muted}>팀장에게 마감 연장을 부탁하거나, 결과물 링크나 결과 설명을 붙여 완료해 주세요.</p> : null}
+        </>
+      ) : null}
       {editing && !disabled ? (
         <form
           className={styles.editBox}
