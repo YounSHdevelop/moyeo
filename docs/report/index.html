@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모여 — 결과 보고서</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#F5F6F8; --surface:#fff; --muted:#F0F1F4; --border:#E5E7EB;
+  --text:#111827; --text2:#4B5563; --text3:#6B7280;
+  --primary:#1D4ED8; --primary-soft:#EFF4FF;
+  --warn-bg:#FFF7ED; --warn-border:#FDBA74; --warn-text:#9A3412; --warn-strong:#C2410C;
+  --ok:#047857; --ok-bg:#ECFDF5;
+  --font:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:var(--font);color:var(--text);font-size:9.6pt;line-height:1.62;word-break:keep-all;overflow-wrap:break-word;background:var(--bg)}
+code{font-family:"D2Coding","Consolas",ui-monospace,monospace;font-size:.9em;background:var(--muted);padding:0 .25em;border-radius:3px;word-break:break-all}
+pre{font-family:"D2Coding","Consolas",ui-monospace,monospace;font-size:7.8pt;line-height:1.45;background:#F8F9FB;border:1px solid var(--border);border-radius:6px;padding:7px 10px;margin:4px 0 8px;white-space:pre-wrap;break-inside:avoid}
+a{color:var(--primary);text-decoration:none}
+h1,h2,h3,h4{margin:0;line-height:1.35;break-after:avoid}
+p{margin:0 0 7px}
+ul,ol{margin:0 0 8px;padding-left:1.3em}
+li{margin:1px 0}
+.tnum{font-variant-numeric:tabular-nums}
+
+@page{
+  size:A4; margin:17mm 15mm 16mm;
+  @top-left{content:"모여 · 결과 보고서";font:500 7.5pt var(--font);color:#6B7280;vertical-align:bottom;padding-bottom:3mm}
+  @top-right{content:"고급웹프로그래밍 기말 텀프로젝트";font:500 7.5pt var(--font);color:#6B7280;vertical-align:bottom;padding-bottom:3mm}
+  @bottom-center{content:counter(page) " / " counter(pages);font:500 8pt var(--font);color:#4B5563}
+}
+@page :first{ @top-left{content:none} @top-right{content:none} @bottom-center{content:none} }
+@media print{
+  body{background:#fff}
+  .sheet{padding:0!important;margin:0!important;border:0!important;width:auto!important;min-height:0!important}
+  .break{break-before:page}
+  .cover.sheet{height:262mm!important}
+}
+@media screen{
+  .doc{width:210mm;margin:24px auto 60px}
+  .sheet{background:#fff;padding:17mm 15mm 16mm;margin-bottom:14px;border:1px solid var(--border);border-radius:4px}
+  .cover.sheet{min-height:297mm}
+}
+
+.ch-head{display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid var(--primary);padding-bottom:6px;margin-bottom:10px}
+.ch-no{font:700 24pt/1 var(--font);color:var(--primary);font-variant-numeric:tabular-nums}
+.ch-title{font:700 16pt/1.2 var(--font)}
+.ch-lead{color:var(--text2);margin:-2px 0 10px;font-size:9.3pt}
+h2.sec{font:700 11.5pt/1.4 var(--font);margin:12px 0 5px;display:flex;gap:8px;align-items:baseline}
+h2.sec .n{color:var(--primary);font-variant-numeric:tabular-nums;min-width:2.1em}
+h3.sub{font:700 10pt/1.4 var(--font);margin:8px 0 3px;color:#1F2937}
+.small{font-size:8.4pt;color:var(--text2)}
+.cap{font-size:8pt;color:var(--text3)}
+
+table{border-collapse:collapse;width:100%;margin:4px 0 10px;font-size:8.5pt;line-height:1.5}
+thead{display:table-header-group}
+tr{break-inside:avoid}
+th,td{border:1px solid var(--border);padding:4px 6px;vertical-align:top;text-align:left}
+th{background:#F3F4F6;font-weight:600;color:#1F2937}
+td.c,th.c{text-align:center}
+td.r,th.r{text-align:right}
+td.k{font-weight:600;white-space:nowrap}
+table.compact{font-size:8.1pt}
+table.compact th,table.compact td{padding:3px 5px}
+.nowrap{white-space:nowrap}
+
+.box{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:6px 0 10px;break-inside:avoid}
+.box.info{background:var(--primary-soft);border-color:#C7D7FB}
+.box.warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-text)}
+.box.gray{background:#F8F9FB}
+.box h4{font-size:9.6pt;margin-bottom:3px}
+.blank{display:inline-block;min-width:44mm;border-bottom:1px solid var(--text);height:1.2em;vertical-align:-3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.avoid{break-inside:avoid}
+
+figure{margin:4px 0 6px;break-inside:avoid}
+figure img{display:block;width:100%;border:1px solid var(--border);border-radius:6px}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:8pt;color:var(--text3);margin-top:3px}
+.crop{aspect-ratio:var(--ar);object-fit:cover;object-position:top}
+
+.cover{display:flex;flex-direction:column}
+.cover .brand{display:flex;align-items:center;gap:10px}
+.cover .logo{width:34px;height:34px;border-radius:8px;background:var(--primary);color:#fff;font:700 17pt/34px var(--font);text-align:center}
+.cover .brand span{font:700 14pt var(--font)}
+.cover h1{font:800 40pt/1.1 var(--font);letter-spacing:-.02em;margin:22mm 0 4mm}
+.cover .one{font:600 14pt/1.45 var(--font);margin-bottom:2mm}
+.cover .subt{font:500 11pt/1.5 var(--font);color:var(--primary);margin-bottom:9mm}
+.cover table{font-size:9.4pt;width:140mm}
+.cover table th{width:30mm;background:#F8F9FB}
+.cover figure{margin-top:auto}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}
+.stat{border:1px solid var(--border);border-radius:8px;padding:7px 9px;break-inside:avoid}
+.stat b{display:block;font:700 16pt/1.1 var(--font);color:var(--primary);font-variant-numeric:tabular-nums}
+.stat span{font-size:8pt;color:var(--text2);line-height:1.35;display:block;margin-top:2px}
+
+.toc{list-style:none;padding:0;margin:6px 0 0}
+.toc li{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px dotted #D1D5DB;font-size:10pt}
+.toc li .no{width:2em;color:var(--primary);font-weight:700}
+.toc li .t{flex:1}
+.toc li .d{font-size:8.2pt;color:var(--text3)}
+
+.steps{list-style:none;padding:0;margin:6px 0 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.steps li{border:1px solid var(--border);border-top:3px solid var(--primary);border-radius:6px;padding:7px 10px;font-size:8.8pt;break-inside:avoid}
+.steps li b{display:block;color:var(--primary);font-size:9pt;margin-bottom:2px}
+
+.feat{break-inside:avoid;margin:0 0 5mm}
+.feat h3{font:700 10.5pt/1.4 var(--font);margin:0 0 3px;display:flex;gap:8px;align-items:baseline}
+.feat h3 .u{font:500 8pt var(--font);color:var(--text3)}
+.feat p{font-size:9pt;margin:0 0 4px}
+.feat figure{width:150mm;margin:4px auto 6px}
+</style>
+</head>
+<body>
+<div class="doc">
+
+<!-- ═════════ 표지 ═════════ -->
+<section class="sheet cover">
+  <div class="brand"><div class="logo">모</div><span>모여</span></div>
+  <h1>모여 — 결과 보고서</h1>
+  <div class="one">대학 팀플 모임 서비스</div>
+  <div class="subt">정할 것은 투표로 빨리 정하고, 한 일은 기록으로 남긴다</div>
+  <table>
+    <tr><th>과목</th><td>고급웹프로그래밍 기말 텀프로젝트</td></tr>
+    <tr><th>학번</th><td><span class="blank"></span></td></tr>
+    <tr><th>이름</th><td><span class="blank"></span></td></tr>
+    <tr><th>제출일</th><td>2026-12-07</td></tr>
+    <tr><th>사이트</th><td>https://moyeo-theta.vercel.app</td></tr>
+    <tr><th>소스</th><td>https://github.com/YounSHdevelop/moyeo</td></tr>
+    <tr><th>함께 낸 문서</th><td>기획서(모여_기획서.pdf), 발표 자료(모여_발표.pdf)</td></tr>
+  </table>
+  <figure>
+    <img class="crop" style="--ar:1440/800" src="img/polish-04-dashboard.png" alt="팀 대시보드 화면">
+    <figcaption>배포된 서비스의 팀 대시보드(예시 팀 “웹프 3조”, 팀장 민지 계정으로 본 화면)</figcaption>
+  </figure>
+</section>
+
+<!-- ═════════ 목차 · 요약 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-title">목차</div></div>
+  <ol class="toc">
+    <li><span class="no">1</span><span class="t">개요</span><span class="d">문제 · 해결 · 대상</span></li>
+    <li><span class="no">2</span><span class="t">접속 방법</span><span class="d">사이트 · 교수님 초대 링크 · 로컬 실행</span></li>
+    <li><span class="no">3</span><span class="t">구현 결과</span><span class="d">기능별 화면</span></li>
+    <li><span class="no">4</span><span class="t">시스템 구조</span><span class="d">스택 · 읽기와 쓰기 · 보안 규칙 · 배포</span></li>
+    <li><span class="no">5</span><span class="t">강의 내용 적용</span><span class="d">주차별 핵심</span></li>
+    <li><span class="no">6</span><span class="t">검증</span><span class="d">테스트 · 리뷰 3회와 UI/UX 리뷰</span></li>
+    <li><span class="no">7</span><span class="t">AI 활용</span><span class="d">맡긴 것과 직접 확인한 것</span></li>
+    <li><span class="no">8</span><span class="t">기획 대비 달라진 점</span><span class="d"></span></li>
+    <li><span class="no">9</span><span class="t">한계와 다음 단계</span><span class="d"></span></li>
+  </ol>
+
+  <h2 class="sec" style="margin-top:16px">결과 요약</h2>
+  <div class="stats">
+    <div class="stat"><b>22</b><span>화면(page) 수<br>App Router 기준</span></div>
+    <div class="stat"><b>62</b><span>서버 API 수<br>OpenAPI 명세와 1:1</span></div>
+    <div class="stat"><b>609</b><span>통과한 테스트<br>전체 569(단위 포함) + 규칙 40</span></div>
+    <div class="stat"><b>3+1</b><span>AI 리뷰 횟수<br>보안 · 무결성 3회 + UI/UX</span></div>
+  </div>
+  <p>기획서 원고(<code>docs/plan.md</code>)에서 “끝까지 버리지 않는 것”으로 정한 기능(로그인 · 팀 · 초대, 역할분담, 투표, 일정, 회의록과 참석, 고칠 수 없는 활동 기록, 기여도 리포트와 인쇄, 경고 절차 전 과정)을 모두 구현했고, Vercel과 실제 Firebase 프로젝트에 배포했다. 배포한 사이트에는 기획서 4.4절의 예시 팀 “웹프 3조”가 들어 있어, 교수님 초대 링크로 들어가면 같은 데이터로 모든 화면을 볼 수 있다.</p>
+  <p class="small">수치 출처: 화면 수는 <code>src/app</code>의 <code>page.tsx</code> 개수, API 수는 Route Handler의 HTTP 메서드 export 개수와 <code>public/openapi.yaml</code>의 operation 개수(둘 다 62), 테스트 수는 2026-12-07에 <code>npx vitest run</code> · <code>npm run test:emu</code> · <code>npm run test:rules</code>를 직접 실행한 결과다. 단위 실행의 352는 에뮬레이터가 필요한 217건을 건너뛴 값이고, 에뮬레이터 실행 569는 그 217건을 포함한 전체다.</p>
+</section>
+
+<!-- ═════════ 1. 개요 ═════════ -->
+<section class="sheet" style="margin-top:0">
+  <div class="ch-head"><div class="ch-no">1</div><div class="ch-title">개요</div></div>
+
+  <h2 class="sec"><span class="n">1.1</span>문제</h2>
+  <p>대학 팀플에서는 <strong>정해야 할 것</strong>(언제 · 어디서 · 누가 · 무엇을)과 <strong>남겨야 할 것</strong>(누가 무엇을 했는가)이 단톡방 대화 속에 흩어진다. 회의 시간 하나를 정하는 데 대화가 길어지고, 프로젝트가 끝난 뒤에는 누가 얼마나 했는지 증명할 자료가 남지 않는다. 일을 하지 않는 팀원이 있어도 근거를 갖고 문제를 제기할 방법이 없다.</p>
+
+  <h2 class="sec"><span class="n">1.2</span>해결</h2>
+  <table>
+    <thead><tr><th style="width:24%">가치</th><th>구현한 기능</th></tr></thead>
+    <tbody>
+      <tr><td class="k">정하는 일을 한곳에서</td><td>가능한 시간 칠하기와 겹치는 시간 추천, 확정하면 회의가 생긴다. 장소 · 안건은 마감이 있는 투표로 정하고, 동점이면 결선, 다시 동점이면 추첨까지 서버가 처리한다.</td></tr>
+      <tr><td class="k">누가 무엇을 맡았는지</td><td>할 일 하나에 담당 · 마감 · 자료 링크 · 의견이 모인다. 배정은 본인이 수락해야 확정되고, 대시보드에는 “내 할 일”이 먼저 나온다.</td></tr>
+      <tr><td class="k">기록이 공정함을 만든다</td><td>활동 기록은 서버만 쓰고 아무도 고칠 수 없다. 기여도는 점수 없이 기록 그대로 보여 준다. 문제가 생기면 자동 근거(마감 지난 일 · 연속 불참)가 있을 때만 경고 → 다른 팀원 동의 → 해명 → 내보내기 투표 절차를 밟고, 전 과정이 교수님 제출용 리포트에 남는다.</td></tr>
+    </tbody>
+  </table>
+  <p>채팅 기능은 만들지 않았다. 대신 모든 화면에 고유 주소가 있어 카카오톡에 링크를 붙이면 그 화면이 바로 열린다. 내보내기는 “이 서비스의 팀 공간에서 제외”일 뿐이며 수업의 조 편성은 교수님 권한이라는 안내를 경고 화면에 항상 표시한다.</p>
+
+  <h2 class="sec"><span class="n">1.3</span>대상</h2>
+  <ul>
+    <li>3~8명이 한 학기 동안 과제 하나를 함께 하는 대학생 팀(팀 인원 상한 8명).</li>
+    <li>팀장: 할 일을 나누고 일정을 잡는 사람. 팀원: 맡은 일을 수락하고 결과물 링크를 올리는 사람.</li>
+    <li>교수님: 앱에 가입하지 않고, 팀이 낸 A4 기여도 리포트(PDF)를 받아 보는 사람.</li>
+  </ul>
+  <div class="box gray">
+    <h4>시연 데이터</h4>
+    <p style="margin:0">예시 팀 “웹프 3조”는 민지(팀장 · 기획), 서준(백엔드), 하은(디자인), 도윤(조사), 윤서(프론트) 5명의 가상 팀이다. 할 일 13개, 투표 7개, 일정 1개, 회의 4개, 진행 중인 경고 1건(도윤, 해명 기간)이 들어 있다. 이름은 모두 가상이며 실제 개인정보는 넣지 않았다.</p>
+  </div>
+</section>
+
+<!-- ═════════ 2. 접속 방법 ═════════ -->
+<section class="sheet">
+  <div style="height:1mm"></div>
+  <div class="ch-head"><div class="ch-no">2</div><div class="ch-title">접속 방법</div></div>
+
+  <h2 class="sec"><span class="n">2.1</span>사이트</h2>
+  <table class="compact">
+    <tr><td class="k" style="width:22%">사이트 주소</td><td>https://moyeo-theta.vercel.app</td></tr>
+    <tr><td class="k">교수님용 초대 링크</td><td>https://moyeo-theta.vercel.app/join/C86EAWME <span class="small">(만료 2027-02-28)</span></td></tr>
+    <tr><td class="k">API 명세</td><td>https://moyeo-theta.vercel.app/api-docs <span class="small">(Swagger UI)</span></td></tr>
+    <tr><td class="k">소스</td><td>https://github.com/YounSHdevelop/moyeo</td></tr>
+  </table>
+
+  <h2 class="sec"><span class="n">2.2</span>교수님 초대 링크로 들어가는 순서</h2>
+  <ol class="steps">
+    <li><b>1. 초대 링크 열기</b>위 초대 링크를 연다. 로그인 전에도 팀 이름 “웹프 3조”와 인원(5/8명)이 보인다.</li>
+    <li><b>2. 이름 입력</b>팀 안에서 쓸 이름을 적는다. 실명이 아니어도 되고 팀원에게만 보인다.</li>
+    <li><b>3. 구글 로그인</b>“구글로 로그인하고 들어가기”를 누른다. 로그인이 끝나면 적어 둔 이름 그대로 팀에 들어가 대시보드가 열린다.</li>
+  </ol>
+  <div class="grid2">
+    <figure>
+      <img class="crop" style="--ar:1440/540" src="img/prod-join.png" alt="배포 사이트 초대 화면">
+      <figcaption>배포 사이트의 초대 화면(서버가 요청마다 그리는 SSR 페이지)</figcaption>
+    </figure>
+    <div class="small">
+      <p>들어간 뒤에는 팀원 한 명으로서 할 일 추가, 투표, 시간 칠하기, 회의 메모를 직접 해 볼 수 있다. 예시 팀원 5명은 이름만 있는 계정이라 로그인하지 않으므로, 기여도 리포트와 경고 화면은 예시 데이터가 들어 있는 상태 그대로 보인다.</p>
+      <p style="margin:0">배포 사이트는 실제 시계를 쓴다. 예시 데이터는 넣는 날짜를 기준으로 하루 단위로 옮겨 넣었기 때문에, 며칠이 지나면 진행 중이던 투표나 해명 기간이 끝난 상태로 보일 수 있다.</p>
+    </div>
+  </div>
+
+  <h2 class="sec"><span class="n">2.3</span>로컬 실행 (에뮬레이터)</h2>
+  <p>실제 Firebase 없이 Firebase 에뮬레이터만으로 모든 기능이 동작한다. 필요한 것은 Node.js 20.9 이상(개발은 24)과 Java 21 이상이다.</p>
+<pre>npm ci; cp .env.local.example .env.local                           # 에뮬레이터 값이 이미 들어 있음
+npx firebase-tools@15 emulators:start --only auth,firestore   # 터미널 1
+npm run dev                                                # 터미널 2
+curl -X POST http://localhost:3000/api/dev/seed            # 예시 데이터 넣기</pre>
+  <table class="compact">
+    <thead><tr><th>계정</th><th>이메일</th><th>“웹프 3조”에서</th><th>계정</th><th>이메일</th><th>“웹프 3조”에서</th></tr></thead>
+    <tbody>
+      <tr><td>민지</td><td><code>minji@test.dev</code></td><td>팀장 · 기획</td><td>도윤</td><td><code>doyun@test.dev</code></td><td>조사, 경고 대상자</td></tr>
+      <tr><td>서준</td><td><code>seojun@test.dev</code></td><td>백엔드</td><td>윤서</td><td><code>me@test.dev</code></td><td>프론트, “DB 2조” 팀장</td></tr>
+      <tr><td>하은</td><td><code>haeun@test.dev</code></td><td>디자인</td><td></td><td></td><td></td></tr>
+    </tbody>
+  </table>
+  <p class="small">http://localhost:3000/login 에서 “테스트 계정으로 로그인”(에뮬레이터일 때만 보임)을 누르고 계정을 고른다. 비밀번호는 모두 <code>moyeo1234</code>(에뮬레이터 전용 가상 계정). 기획서 원고의 “오늘”(2026-11-26 14:30) 기준 화면을 보려면 dev 서버를 <code>MOYEO_DEMO_NOW="2026-11-26T14:30"</code>으로 켠다.</p>
+</section>
+
+<!-- ═════════ 3. 구현 결과 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">3</div><div class="ch-title">구현 결과</div></div>
+  <p class="ch-lead">화면은 Playwright(Chrome, 1440×900)로 예시 데이터를 넣은 에뮬레이터 환경에서 찍었다. 별도 표시가 없으면 팀장 민지 계정으로 본 화면이다.</p>
+
+  <div class="feat">
+    <h3>대시보드 <span class="u">/teams/[teamId]</span></h3>
+    <p>발표일까지 남은 날(D-14)과 전체 진행률(13개 중 6개 완료, 46%), 고정 공지와 읽은 인원, 내 할 일, 진행 중인 투표, 팀원별 현황, 최근 활동을 보여 준다. 진행 중인 경고가 있으면 화면 위에 띠로 알리고, 경고 대상 팀원 칸은 경고색으로 표시한다.</p>
+    <figure><img class="crop" style="--ar:1440/760" src="img/polish-04-dashboard.png" alt="대시보드"></figure>
+  </div>
+
+  <div class="feat">
+    <h3>역할분담 <span class="u">/teams/[teamId]/tasks/[taskId]</span></h3>
+    <p>시작 전 · 진행 중 · 완료 3열 칸반이다. 카드는 드래그 외에 키보드와 메뉴로도 옮길 수 있다. 카드를 누르면 보드는 그대로 두고 오른쪽에 상세 패널이 열리며, 주소가 바뀌어 그 링크만으로 같은 화면을 열 수 있다. 경고 근거가 된 할 일은 결과물 링크를 올려야 완료로 옮길 수 있다.</p>
+    <figure><img src="img/polish-06-task-panel.png" alt="역할분담 칸반과 상세 패널"></figure>
+  </div>
+</section>
+
+<section class="sheet break">
+  <div class="feat">
+    <h3>일정 <span class="u">/teams/[teamId]/schedule</span></h3>
+    <p>각자 가능한 시간을 칠하면 겹치는 인원이 색 농도로 보이고, 가장 많이 겹치는 시간 3개를 추천한다. “이 시간으로 확정”을 누르면 그 시간의 회의가 회의록에 생긴다. 오른쪽에는 같은 주의 장소 투표가 함께 나온다.</p>
+    <figure><img src="img/polish-07-schedule.png" alt="일정 격자"></figure>
+  </div>
+
+  <div class="feat">
+    <h3>투표 <span class="u">/teams/[teamId]/votes</span></h3>
+    <p>장소 · 안건 · 역할 투표를 만든다. 기본 설정은 종류 · 제목 · 선택지 · 마감만 보이고, 이름 공개 여부 · 복수 선택 · 정족수 · 후보 추가 허용은 “자세한 설정”에 있다. 집계와 마감 판정, 동점 결선과 추첨은 서버가 서버 시각으로 한다.</p>
+    <figure><img src="img/polish-08-vote-create.png" alt="투표 목록과 만들기"></figure>
+  </div>
+</section>
+
+<section class="sheet break">
+  <div class="feat">
+    <h3>회의록 <span class="u">/teams/[teamId]/meetings/[meetingId]</span></h3>
+    <p>참석은 본인이 직접 체크하고, 불참은 참석한 팀원 2명이 확인해야 기록된다. 회의 24시간 뒤에는 참석 기록이 고정된다. 메모는 두 사람이 동시에 고치면 충돌을 알리고 이전 버전을 보관하며, 결정 사항은 바로 할 일로 만들 수 있다.</p>
+    <figure><img src="img/polish-09-meeting.png" alt="회의록"></figure>
+  </div>
+
+  <div class="feat">
+    <h3>경고 <span class="u">/teams/[teamId]/cases/[caseId]</span></h3>
+    <p>기록에서 자동으로 붙은 근거(수락한 할 일의 마감 지남, 회의 연속 불참)가 있을 때만 경고를 올릴 수 있다. 경고 올림 → 다른 팀원 동의 → 해명 기간 → 검토 → 내보내기 투표 → 결과의 6단계를 화면 위 단계 표시로 보여 주고, 보는 사람(올린 사람 · 대상자 · 다른 팀원)에 따라 할 수 있는 일이 달라진다. 근거는 경고를 올린 시각의 기록으로 고정된다.</p>
+    <figure><img class="crop" style="--ar:1440/900" src="img/polish-10-case.png" alt="경고 화면"></figure>
+  </div>
+</section>
+
+<section class="sheet break">
+  <div class="feat">
+    <h3>기여도 리포트와 인쇄 <span class="u">/teams/[teamId]/report</span></h3>
+    <p>팀원별로 완료한 일 / 맡은 일, 마감 지난 일, 수락 대기, 회의 참석, 투표 참여 횟수를 점수 없이 보여 준다. 표의 숫자는 저장하지 않고 활동 기록에서 계산한다. 아래에는 경고 처리 내역이 나온다.</p>
+    <figure><img src="img/polish-11-report.png" alt="기여도 리포트"></figure>
+  </div>
+  <div class="feat">
+    <p>“교수님 제출용 PDF”를 누르면 A4 인쇄용 화면이 열린다. 팀원별 기록, 회의(일시 · 장소 · 참석자), 투표(안건 · 결과), 경고 처리 내역 4부분으로 되어 있고, 학번 · 이름은 저장하지 않으므로 인쇄 화면에서 직접 적는다. 브라우저 인쇄 창의 “PDF로 저장”으로 파일을 만든다.</p>
+    <figure><img class="crop" style="--ar:1440/880" src="img/polish-12-print.png" alt="인쇄 화면"><figcaption>인쇄 화면 위쪽(전체 4부분 중 팀원별 기록과 회의 표)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ═════════ 4. 시스템 구조 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">4</div><div class="ch-title">시스템 구조</div></div>
+
+  <h2 class="sec"><span class="n">4.1</span>기술 스택</h2>
+  <table class="compact">
+    <tbody>
+      <tr><td class="k" style="width:18%">프레임워크</td><td>Next.js 16.5(App Router, <code>src/</code>), React 19.3, TypeScript strict</td></tr>
+      <tr><td class="k">스타일</td><td>CSS 변수 디자인 토큰 + CSS Modules, 글꼴 Pretendard, 아이콘 lucide-react</td></tr>
+      <tr><td class="k">데이터 · 인증</td><td>Firebase Auth(구글 로그인), Cloud Firestore(실시간 구독 <code>onSnapshot</code>), 서버는 firebase-admin</td></tr>
+      <tr><td class="k">검증</td><td>zod 4로 요청 본문 · 서버 응답 · Firestore 문서를 런타임 검증</td></tr>
+      <tr><td class="k">테스트 · 문서</td><td>Vitest(단위 · API · 보안 규칙), @firebase/rules-unit-testing, Playwright(화면 점검), OpenAPI 3.1 + Swagger UI</td></tr>
+      <tr><td class="k">배포</td><td>Vercel(서울 icn1, Node 24) + Firebase(Firestore 서울 asia-northeast3, Google 로그인)</td></tr>
+    </tbody>
+  </table>
+
+  <h2 class="sec"><span class="n">4.2</span>구성도: 읽기는 구독, 쓰기는 서버</h2>
+  <figure>
+  <svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="Pretendard Variable, Pretendard, Malgun Gothic, sans-serif">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4B5563"/></marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8"/></marker>
+    </defs>
+    <!-- 브라우저 -->
+    <rect x="10" y="40" width="200" height="200" rx="10" fill="#fff" stroke="#868E9C"/>
+    <text x="110" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">브라우저</text>
+    <rect x="25" y="78" width="170" height="44" rx="6" fill="#EFF4FF" stroke="#C7D7FB"/>
+    <text x="110" y="97" text-anchor="middle" font-size="11.5" fill="#111827">컴포넌트 (View)</text>
+    <text x="110" y="113" text-anchor="middle" font-size="10" fill="#4B5563">표현만, fetch 없음</text>
+    <rect x="25" y="130" width="170" height="44" rx="6" fill="#EFF4FF" stroke="#C7D7FB"/>
+    <text x="110" y="149" text-anchor="middle" font-size="11.5" fill="#111827">Custom Hook (ViewModel)</text>
+    <text x="110" y="165" text-anchor="middle" font-size="10" fill="#4B5563">useTasks · useVotes …</text>
+    <rect x="25" y="182" width="170" height="44" rx="6" fill="#EFF4FF" stroke="#C7D7FB"/>
+    <text x="110" y="201" text-anchor="middle" font-size="11.5" fill="#111827">Service (apiClient)</text>
+    <text x="110" y="217" text-anchor="middle" font-size="10" fill="#4B5563">토큰 첨부 · 응답 zod 검증</text>
+
+    <!-- Vercel -->
+    <rect x="270" y="150" width="200" height="120" rx="10" fill="#fff" stroke="#868E9C"/>
+    <text x="370" y="174" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">Vercel (서울 icn1)</text>
+    <text x="370" y="196" text-anchor="middle" font-size="11.5" fill="#111827">Route Handler 62개</text>
+    <text x="370" y="214" text-anchor="middle" font-size="10" fill="#4B5563">토큰 검증 · 팀원 확인 · zod</text>
+    <text x="370" y="230" text-anchor="middle" font-size="10" fill="#4B5563">트랜잭션 + 활동 기록 생성</text>
+    <text x="370" y="246" text-anchor="middle" font-size="10" fill="#4B5563">서버 시각으로 판정 (firebase-admin)</text>
+
+    <!-- Firebase -->
+    <rect x="520" y="40" width="190" height="230" rx="10" fill="#fff" stroke="#868E9C"/>
+    <text x="615" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">Firebase</text>
+    <rect x="535" y="78" width="160" height="58" rx="6" fill="#F8F9FB" stroke="#E5E7EB"/>
+    <text x="615" y="100" text-anchor="middle" font-size="11.5" fill="#111827">Auth</text>
+    <text x="615" y="117" text-anchor="middle" font-size="10" fill="#4B5563">구글 로그인 · ID 토큰 발급</text>
+    <rect x="535" y="148" width="160" height="108" rx="6" fill="#F8F9FB" stroke="#E5E7EB"/>
+    <text x="615" y="170" text-anchor="middle" font-size="11.5" fill="#111827">Firestore (서울)</text>
+    <text x="615" y="190" text-anchor="middle" font-size="10" fill="#4B5563">보안 규칙</text>
+    <text x="615" y="206" text-anchor="middle" font-size="10" fill="#4B5563">읽기: 팀원만</text>
+    <text x="615" y="222" text-anchor="middle" font-size="10" fill="#4B5563">쓰기: 서버만</text>
+    <text x="615" y="238" text-anchor="middle" font-size="10" fill="#4B5563">(예외 3가지, 4.3)</text>
+
+    <!-- 화살표: 읽기 -->
+    <path d="M210 100 L535 175" stroke="#1D4ED8" stroke-width="2" fill="none" marker-start="url(#ab)"/>
+    <text x="330" y="112" font-size="11" fill="#1D4ED8" font-weight="600">읽기: onSnapshot 실시간 구독</text>
+    <text x="330" y="127" font-size="10" fill="#4B5563">바뀐 문서가 즉시 화면에 반영</text>
+    <!-- 화살표: 쓰기 -->
+    <path d="M195 204 L270 204" stroke="#4B5563" stroke-width="2" fill="none" marker-end="url(#a)"/>
+    <text x="20" y="262" font-size="11" fill="#111827" font-weight="600">쓰기: REST (서비스 → Route Handler)</text>
+    <text x="20" y="277" font-size="10" fill="#4B5563">fetch + Authorization: Bearer</text>
+    <path d="M470 210 L535 210" stroke="#4B5563" stroke-width="2" fill="none" marker-end="url(#a)"/>
+    <!-- 로그인 -->
+    <path d="M210 60 L535 100" stroke="#4B5563" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#a)"/>
+    <text x="300" y="58" font-size="10.5" fill="#4B5563">구글 로그인 → ID 토큰</text>
+  </svg>
+  <figcaption>읽기는 브라우저가 Firestore를 직접 구독하고, 기록과 판정이 걸린 쓰기는 모두 서버 API를 거친다.</figcaption>
+  </figure>
+
+  <h2 class="sec"><span class="n">4.3</span>서버 전용 쓰기와 보안 규칙</h2>
+  <p>처음 설계는 “브라우저가 Firestore에 직접 쓰고, 보안 규칙이 변경과 기록 묶음을 검사한다”였다. 1차 리뷰에서 이 방식으로는 지난 시각의 회의를 만들어 남을 불참 처리하는 식의 우회를 규칙만으로 막기 어렵다는 것이 실행으로 확인되어(6장), 경고 근거와 기여도에 영향을 주는 쓰기를 전부 Route Handler로 옮겼다. 서버는 토큰을 검증하고, 요청자가 팀원인지 확인하고, 본문을 zod로 검사한 뒤 트랜잭션 안에서 변경과 활동 기록을 1:1로 함께 쓴다.</p>
+  <table class="compact">
+    <thead><tr><th style="width:30%">컬렉션</th><th>읽기</th><th>브라우저 쓰기</th></tr></thead>
+    <tbody>
+      <tr><td>teams/{팀}</td><td>팀원만</td><td>고정 공지의 <code>readBy</code>에 나만 추가(공지 내용은 그대로)</td></tr>
+      <tr><td>members/{나}</td><td>팀원만</td><td><code>lastSeenAt</code>만, 현재 시각 이전 값만</td></tr>
+      <tr><td>members/{나}/inbox</td><td>본인만</td><td>읽음 표시(<code>read: true</code>)만</td></tr>
+      <tr><td>tasks · votes · meetings · cases · logs 등</td><td>팀원만</td><td>없음(<code>allow write: if false</code>), 서버만 쓴다</td></tr>
+    </tbody>
+  </table>
+  <p class="small">인증은 세션 대신 토큰을 쓴다. 서버리스 함수에는 세션을 보관할 곳이 없으므로, Firebase ID 토큰을 <code>Authorization: Bearer</code>로 보내고 서버는 저장소 없이 서명만 검증한다. 401 · 403 · 404(팀원이 아니면 팀의 존재도 숨김) · 409 · 410 · 422 · 429를 상황별로 돌려주고, 화면은 코드별로 다른 안내를 한다.</p>
+</section>
+
+<section class="sheet break">
+  <h2 class="sec"><span class="n">4.4</span>렌더링과 코드 계층</h2>
+  <table class="compact">
+    <thead><tr><th style="width:24%">화면</th><th style="width:14%">방식</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>랜딩, API 문서, 개인정보</td><td>SSG</td><td>사용자와 무관한 고정 내용이라 빌드 때 만든다.</td></tr>
+      <tr><td>초대 화면 <code>/join/[code]</code></td><td>SSR</td><td>로그인 전에도 팀 이름 · 인원 · 만료 여부를 요청 시점 기준으로 보여 준다.</td></tr>
+      <tr><td>팀 공간 전체</td><td>CSR</td><td>로그인한 팀원만 보고, <code>onSnapshot</code> 실시간 구독이 필요하다.</td></tr>
+    </tbody>
+  </table>
+  <p>코드는 <strong>컴포넌트 → hooks → services(브라우저) / server(서버 전용) → domain</strong> 한 방향으로만 부른다. <code>domain</code>은 React와 Firebase를 import하지 않는 순수 함수(투표 집계, 경고 상태 기계, 기여도 계산, 한국 시간 날짜)라서 단위 테스트를 표 단위로 쓸 수 있다. 서버와 브라우저가 같은 타입과 zod 스키마 파일을 쓴다.</p>
+
+  <h2 class="sec"><span class="n">4.5</span>배포 구성</h2>
+  <table class="compact">
+    <tbody>
+      <tr><td class="k" style="width:22%">Vercel</td><td>지역 서울(icn1, <code>vercel.json</code>), Node 24.x 고정(<code>package.json</code> engines). 비밀값(서비스 계정, 해시 비밀값)은 Vercel 환경 변수에만 둔다.</td></tr>
+      <tr><td class="k">Firebase</td><td>Firestore 서울(asia-northeast3), Authentication은 Google 로그인. 보안 규칙과 인덱스는 <code>firebase deploy --only firestore:rules,firestore:indexes</code>로 올렸다.</td></tr>
+      <tr><td class="k">시연 데이터</td><td><code>scripts/seed-prod.mjs</code>가 예시 팀 2개와 초대 코드만 지우고 다시 넣는다. 다른 팀 문서는 건드리지 않는 것을 수정 시각으로 확인한다.</td></tr>
+    </tbody>
+  </table>
+  <h3 class="sub">배포 중 만난 문제 2건</h3>
+  <table class="compact">
+    <thead><tr><th style="width:30%">증상</th><th>원인과 조치</th></tr></thead>
+    <tbody>
+      <tr><td>Vercel에서 <code>firebase-admin/auth</code> 로드 실패</td><td>firebase-admin이 쓰는 jwks-rsa가 ESM 전용인 최신 jose를 <code>require</code>하면서 실패했다. <code>package.json</code>의 overrides로 jwks-rsa의 jose를 CommonJS를 지원하는 4.x로 고정했다(커밋 <code>e3cd991</code>). 같은 증상을 피하려고 Node 버전도 24.x로 고정했다(<code>9f0727d</code>).</td></tr>
+      <tr><td>Vercel이 커밋 작성자 권한 문제로 배포를 막음</td><td>git 메타데이터를 빼고 소스만 묶은 archive로 배포했다.</td></tr>
+    </tbody>
+  </table>
+
+<!-- ═════════ 5. 강의 내용 적용 ═════════ -->
+</section>
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">5</div><div class="ch-title">강의 내용 적용</div></div>
+  <p class="ch-lead">실제 설계 결정과 이어진 것만 골랐다. 전체 33항목은 기획서 10장 “강의 이론 적용표”에 있다.</p>
+  <table class="compact">
+    <thead><tr><th style="width:8%">주차</th><th style="width:28%">이론</th><th>이 서비스에서</th></tr></thead>
+    <tbody>
+      <tr><td class="c">2</td><td>Stateless HTTP, Cookie · Session · Token, 상태 코드, WebSocket</td><td>서버리스라 Token(ID 토큰 Bearer). 상태 코드를 상황별로. 연결을 유지하는 서버를 둘 수 없어 WebSocket 대신 <code>onSnapshot</code></td></tr>
+      <tr><td class="c">3</td><td>Closure와 Private State</td><td><code>createApiClient(getToken)</code>이 토큰 갱신 Promise를 함수 안에 가둬, 동시에 401이 나도 갱신은 한 번만</td></tr>
+      <tr><td class="c">4</td><td>Event Loop, Promise · async/await, Web API</td><td>드래그 중에는 화면만 바꾸고 놓을 때 한 번 저장. 낙관적 반영 후 <code>catch</code>에서 되돌림. Clipboard · <code>online/offline</code> · <code>window.print()</code></td></tr>
+      <tr><td class="c">5</td><td>선언형 UI, Virtual DOM과 <code>key</code></td><td>구독한 데이터에서 화면이 결정되어 내 변경과 남의 변경을 같은 코드로 그린다. 목록 <code>key</code>는 문서 ID</td></tr>
+      <tr><td class="c">6</td><td>State 불변성, Derived State, useEffect Cleanup</td><td>진행률 · D-day · 기여도 표를 저장하지 않고 계산. 구독은 Effect에서 시작하고 정리 함수에서 해제</td></tr>
+      <tr><td class="c">7</td><td>Custom Hook, Service Layer, useReducer, MVVM</td><td>컴포넌트 → Hook → Service 순서로만 호출, 컴포넌트 안 <code>fetch</code> 없음. 투표 양식 · 시간 칠하기는 reducer, 경고 상태 전이도 순수 함수</td></tr>
+      <tr><td class="c">9</td><td>Interface · Union Type, <code>any</code> 금지, 런타임 검증</td><td>문서는 <code>interface</code>, 상태는 Union. <code>any</code>는 ESLint로 금지, 외부 데이터는 zod 통과 뒤 사용</td></tr>
+      <tr><td class="c">11</td><td>React + TS(Props 타입, 제네릭 State), 배포</td><td>모든 컴포넌트에 Props interface. zod 스키마에서 요청 타입을 뽑아 서비스 함수 매개변수로. Vercel 배포</td></tr>
+      <tr><td class="c">12</td><td>App Router, Dynamic Route, Nested Layout, CSR/SSR/SSG, Server/Client Component, Route Handler</td><td>보드를 layout에 두고 상세 패널을 하위 page로(패널이 바뀌어도 보드 유지 + 딥링크). 페이지별 렌더링 방식 선택(4.4). 서버 API 62개</td></tr>
+      <tr><td class="c">13</td><td>REST CRUD, 권한 확인 후 수정 · 삭제, 중복 제출 방지</td><td>메서드 의미에 맞춘 경로, ID 토큰 + 역할 확인, 제출 버튼은 처리 중 잠금</td></tr>
+      <tr><td class="c">14</td><td>Swagger/OpenAPI, 정상 · 오류 테스트, AI가 만든 코드 검토</td><td><code>/api-docs</code>와 명세 대조 테스트. 응답 코드마다 테스트. AI가 쓴 규칙 · 권한 검사를 리뷰와 회귀 테스트로 확인(6 · 7장)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ═════════ 6. 검증 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">6</div><div class="ch-title">검증</div></div>
+
+  <h2 class="sec"><span class="n">6.1</span>테스트와 정적 검사 (2026-12-07 실행)</h2>
+  <table class="compact">
+    <thead><tr><th style="width:26%">명령</th><th style="width:22%">결과</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td><code>npx vitest run</code></td><td>352 통과 · 217 건너뜀</td><td>도메인 순수 함수, reducer, 스키마, apiClient, 명세 대조. 에뮬레이터가 필요한 API 테스트는 건너뛴다</td></tr>
+      <tr><td><code>npm run test:emu</code></td><td>569 통과</td><td>위 전체 + Route Handler를 에뮬레이터 위에서 호출하는 API 테스트(정상 + 오류 코드별, 리뷰 회귀 시나리오 포함)</td></tr>
+      <tr><td><code>npm run test:rules</code></td><td>40 통과</td><td>Firestore 보안 규칙의 허용 · 거부(서버 전용 컬렉션 쓰기 거부, 브라우저 예외 3가지)</td></tr>
+      <tr><td><code>tsc --noEmit</code> · <code>npm run lint</code></td><td>오류 0</td><td>TypeScript strict, ESLint(<code>any</code> 금지 포함)</td></tr>
+      <tr><td><code>npm run build</code></td><td>성공</td><td>프로덕션 빌드, Vercel 배포에 같은 빌드 사용</td></tr>
+    </tbody>
+  </table>
+  <p class="small">명세 대조 테스트(<code>tests/api/openapi.test.ts</code>)는 실제 라우트와 <code>public/openapi.yaml</code>이 1:1인지, 명세 예시가 zod 스키마를 통과하는지 검사한다. 라우트가 하나 늘거나 스키마가 바뀌어 예시가 맞지 않으면 실패한다. 화면은 Playwright로 여러 계정 흐름(예: 민지가 만들고 도윤이 받는다)을 돌리며 스크린샷을 찍고 이미지를 직접 열어 확인했다.</p>
+
+  <h2 class="sec"><span class="n">6.2</span>AI 리뷰 3회와 UI/UX 리뷰</h2>
+  <p>구현과 분리된 리뷰어(Fable 모델)에게 읽기 전용 리뷰를 맡겼다. 리뷰어는 코드를 읽는 데서 그치지 않고 별도 포트의 에뮬레이터에 검증 스크립트를 돌려 우회가 실제로 되는지 확인했다. 리뷰 원문은 <code>docs/review/</code>에 있다.</p>
+  <table class="compact">
+    <thead><tr><th style="width:15%">회차</th><th style="width:22%">지적 수</th><th>핵심과 조치</th></tr></thead>
+    <tbody>
+      <tr><td>1차 보안 · 무결성</td><td>치명 3 · 높음 8 · 중간 9 · 낮음 8</td><td>브라우저 직접 쓰기 설계 자체가 뚫린다(지난 시각 회의로 남을 불참 처리, 남의 완료 카드 되돌리기, 변경과 다른 기록 붙이기). 쓰기를 서버로 옮김(4.3)</td></tr>
+      <tr><td>2차 검수</td><td>높음 3 · 중간 5 · 낮음 6 + 사용성 5</td><td>1차 치명 경로는 모두 막힘. 남은 것은 정상 API만으로 근거를 만들거나 지우는 길(나갔다 들어오면 담당이 사라짐 등)과 “막혔을 때 정당한 길이 없다”는 사용성 문제. 정책 11개로 보강</td></tr>
+      <tr><td>3차 확인</td><td>높음 2 · 중간 5 · 낮음 3</td><td>2차에 새로 만든 “완료 취소” 두 길이 제때 끝낸 일을 바로 경고 근거로 바꿈. 남이 취소한 완료에 48시간 유예, 같은 카드 7일 1회, 참여자는 14일 동안 그 카드로 경고 불가 등 정책 10개</td></tr>
+      <tr><td>UI/UX</td><td>리뷰 2개</td><td>처음 쓰는 대학생 기준 UX 리뷰와 문구 리뷰. 용어 변경(발의 → 경고 올림, 추방 투표 → 내보내기 투표 등), 조사 병기 25곳 제거, 빈 대시보드 시작 안내, 초대 후 이름이 사라지던 버그 수정</td></tr>
+    </tbody>
+  </table>
+
+  <h2 class="sec"><span class="n">6.3</span>대표 사례: 지적 → 실패 테스트 → 수정</h2>
+  <p>리뷰 지적은 바로 고치지 않고, 먼저 지적한 시나리오를 회귀 테스트로 커밋해 <strong>고치기 전에 실패하는 것</strong>을 확인한 뒤 수정했다.</p>
+  <table class="compact">
+    <thead><tr><th style="width:15%">회차</th><th style="width:36%">고치기 전</th><th>고친 뒤</th></tr></thead>
+    <tbody>
+      <tr><td>1차</td><td>규칙 회귀 10건이 허용됨(<code>6eb6643</code>), API 회귀 12건 실패(<code>4378712</code>)</td><td>모두 통과. 리뷰어의 검증 스크립트를 새 규칙에 다시 돌려 16개 시나리오 전부 거부 확인</td></tr>
+      <tr><td>2차</td><td>API 회귀 20건 중 18건 실패(<code>8aec473</code>)</td><td>20건 통과, 새 엔드포인트 테스트 7건 · 순수 함수 테스트 14건 추가(<code>16d23a8</code>)</td></tr>
+      <tr><td>3차</td><td>API 회귀 10건 모두 실패(<code>c4240f3</code>)</td><td>10건 통과, 48시간 경계(1ms 전 · 정각)는 순수 함수 테스트로(<code>fe58176</code>)</td></tr>
+    </tbody>
+  </table>
+  <div class="box info">
+    <h4>예: 지난 시각 회의로 만드는 불참 근거 (1차 C1)</h4>
+    <p style="margin:0">팀원 한 명이 23시간 59분 전에 시작한 회의 2개를 만들고 남을 “불참”으로 적으면 “연속 2회 불참” 근거가 2분 만에 생겼다. 지금은 회의 쓰기가 서버만 가능하고, 지난 시각으로 만든 회의는 근거에서 빠지며, 불참은 참석한 팀원 2명이 확인해야 기록되고 대상자에게 알림과 12시간의 정정 시간이 주어진다.</p>
+  </div>
+</section>
+
+<!-- ═════════ 7. AI 활용 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">7</div><div class="ch-title">AI 활용</div></div>
+  <p class="ch-lead">자세한 기록(단계별 커밋, 브리프 원문, 확인 사례)은 <code>docs/ai-log.md</code>에 있다. 아래는 그 요약이다.</p>
+
+  <h2 class="sec"><span class="n">7.1</span>작업 방식</h2>
+  <p>사람이 방향과 판단 기준을 정하고, 코딩 에이전트 하나가 오케스트레이터로서 작업을 나눠 여러 에이전트에게 브리프를 주고 결과를 검토 · 병합했다. 어려운 설계 판단과 검수는 Fable 모델, 나머지 구현은 Opus 모델에 맡겼다. 기능 구현은 git 워크트리를 나눠 병렬로 진행했다(1차: 기반 ∥ 도메인, 2차: 역할분담 ∥ 투표 ∥ 경고).</p>
+  <table class="compact">
+    <thead><tr><th style="width:50%">사람이 정한 것 · 직접 확인한 것</th><th>AI에게 맡긴 것</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><ul style="margin:0">
+          <li>주제와 니즈(팀플 경험), 원 아이디어 5개, 범위</li>
+          <li>내보내기 규칙의 가치 판단(점수를 매기지 않는다, 조 편성은 교수님 권한)</li>
+          <li>개발 환경 결정: Tailwind 없음, 에뮬레이터로 개발, 실제 Firebase 연결은 직접</li>
+          <li>리뷰 지적마다 정책 결정(“근거는 한 사람이 혼자 만들거나 지울 수 없다” 등)</li>
+          <li>실제 Firebase 프로젝트 · Vercel 연결, 배포 문제 처리</li>
+          <li>배포 사이트를 직접 써 보고 고칠 곳 결정</li>
+        </ul></td>
+        <td><ul style="margin:0">
+          <li>기획서 원고 <code>docs/plan.md</code> 작성(13장 + 부록)</li>
+          <li>뼈대 생성, 기능별 구현, 테스트 작성</li>
+          <li>병합과 어긋난 곳 수정, 중복 모듈 정리</li>
+          <li>읽기 전용 보안 리뷰 3회, UI/UX · 문구 리뷰</li>
+          <li>Playwright 화면 점검 스크립트와 스크린샷</li>
+          <li>API 문서(OpenAPI), README, AI 활용 기록</li>
+        </ul></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 class="sec"><span class="n">7.2</span>브리프에 고정한 규칙</h2>
+  <p>모든 브리프는 목표 · 맥락 · 단계 · 제약 · 출력 · 완료 기준 여섯 가지를 담았다. 완료 기준은 명령으로 확인할 수 있게 정했다: <code>tsc --noEmit</code> 오류 0, <code>npm run lint</code> 오류 0, 맡은 테스트 통과, <code>npm run build</code> 성공. 제약으로 <code>any</code> 금지, 컴포넌트 안 <code>fetch</code> 금지, 에이전트별 에뮬레이터 포트 분리, 다른 에이전트 담당 파일 수정 금지를 넣었고, 화면 작업에는 “스크린샷을 찍어 이미지를 직접 열어 보라”를 넣었다. 최종 보고 형식은 만든 것 / 검증 결과 / 원고와 다른 점 / 남은 문제로 고정했다.</p>
+
+  <h2 class="sec"><span class="n">7.3</span>AI 결과를 그대로 받지 않고 확인한 사례</h2>
+  <table class="compact">
+    <thead><tr><th style="width:40%">발견한 것</th><th>확인 방법과 조치</th></tr></thead>
+    <tbody>
+      <tr><td>도메인 에이전트가 타입에 <code>lastLogId</code>를 추가했지만, 동시에 일한 기반 에이전트의 zod 스키마에는 없었다</td><td>병합 뒤 타입과 스키마를 대조해 발견, 스키마에 반영(<code>2f29d1b</code>)</td></tr>
+      <tr><td>같은 일을 하는 날짜 모듈 2개(<code>kstDate.ts</code> · <code>date.ts</code>)</td><td>통합 단계에서 하나로 합치고 쓰는 곳을 모두 바꿈(<code>04a72d4</code>)</td></tr>
+      <tr><td>API 문서 초안의 팀 삭제 유예 “7일”</td><td>상수 <code>DELETE_GRACE_MS</code>(72시간)와 대조해 정정. 이후 명세와 코드 대조를 테스트로 만듦</td></tr>
+      <tr><td>리뷰 지적 H6 “진행 중인 경고에도 영향”</td><td>코드를 확인하니 발의 시점의 발표일을 이미 저장하고 있어 해당 없음으로 판단</td></tr>
+      <tr><td>2차 정책의 “팀장 대행”을 그대로 만들면 팀장이 친한 팀원의 기한 지난 일을 넘겨받아 근거를 지울 수 있었다</td><td>넘겨받을 때 이미 근거인 일은 원래 담당자 근거를 남기도록 바꾸고 단위 · API 테스트로 확인</td></tr>
+      <tr><td>알림 목록이 칸반 카드 뒤에 깔림</td><td>스크린샷을 열어 보고 발견, <code>createPortal</code>로 옮김</td></tr>
+    </tbody>
+  </table>
+  <p class="small">배운 점: 병렬 작업은 함수 시그니처 같은 계약을 먼저 고정해야 서로 기다리지 않는다(투표 ↔ 경고 연결 스텁 <code>b8268d8</code>). 테스트 통과만으로는 레이아웃 문제를 잡지 못해, 이미지를 직접 열어 보라는 지시를 넣은 뒤에야 화면 수정 커밋이 나왔다.</p>
+</section>
+
+<!-- ═════════ 8. 기획 대비 달라진 점 ═════════ -->
+<section class="sheet break">
+  <div class="ch-head"><div class="ch-no">8</div><div class="ch-title">기획 대비 달라진 점</div></div>
+  <table class="compact">
+    <thead><tr><th style="width:18%">항목</th><th style="width:32%">기획서 원고</th><th>실제</th></tr></thead>
+    <tbody>
+      <tr><td class="k">일정</td><td>혼자 2주 동안 하루씩 만드는 계획(11.3절)</td><td>에이전트 병렬 작업으로 구현 시간을 줄이고 확인 · 다듬기 시간을 늘림. 저장소 커밋 146개 중 109개가 12/5, 31개가 12/6, 6개가 12/7</td></tr>
+      <tr><td class="k">스타일</td><td>11.2절에 Tailwind 언급</td><td>Tailwind 없이 CSS 변수 토큰 + CSS Modules. 5장의 디자인 토큰을 그대로 쓰기 위해서다</td></tr>
+      <tr><td class="k">쓰기 구조</td><td>브라우저가 Firestore에 직접 쓰고 규칙이 기록 묶음을 검사, 서버 API는 공정성이 필요한 28개만</td><td>1차 리뷰 뒤 경고 근거 · 기여도에 영향을 주는 쓰기를 모두 서버로. 브라우저 쓰기는 3가지만. API는 62개(개발용 seed · health 포함)</td></tr>
+      <tr><td class="k">API 추가</td><td>8.4절 엔드포인트 표</td><td>대상자가 추방 뒤에도 자기 경고 기록을 볼 수 있게 <code>GET /api/me/cases</code> 추가, 앱 안 알림함 추가</td></tr>
+      <tr><td class="k">경고 규칙</td><td>3.4절 기본 절차</td><td>리뷰 3회를 거치며 보강: 지난 시각 회의는 근거 제외, 불참은 2명 확인, 늦은 완료는 링크 또는 결과 설명 20자, 이의는 2인 합의, 남이 취소한 완료는 48시간 유예, 추방 이메일은 HMAC 해시로만 저장, 발표일 변경 24시간 유예 등(기획서 3.4절에 반영)</td></tr>
+      <tr><td class="k">나간 사람의 표</td><td>이미 던진 표는 유지</td><td>내보내기 투표에서만 나간 사람의 반대표가 남아 부결되는 문제가 있어, 내보내기 투표에 한해 제외</td></tr>
+      <tr><td class="k">화면 용어</td><td>발의 · 재청 · 소명 · 추방 투표 · 가결/부결</td><td>경고 올림 · 다른 팀원 동의 · 해명 · 내보내기 투표 · 통과/통과 안 됨. 내부 타입 · API 코드는 그대로 두고 화면 문구만 바꿈</td></tr>
+      <tr><td class="k">실제 서비스 연결</td><td>11.6절 “사용자가 나중에 연결”</td><td>실제 Firebase(서울) + Vercel(서울)에 배포 완료. 배포 환경 때문에 Node 24.x와 jose 4.x를 고정</td></tr>
+    </tbody>
+  </table>
+  <p class="small">원고의 컷 라인(11.9절) 중 버린 기능은 없다. 좁은 화면(390px) 대응, 시간 격자 드래그 칠하기, 칸반 드래그, 공지 읽음 수, 팀 삭제 72시간 유예까지 구현했다. 확장 기능 중 지도, 캘린더 파일 내보내기, 동료평가, 다크 모드는 만들지 않았다.</p>
+
+<!-- ═════════ 9. 한계와 다음 단계 ═════════ -->
+  <div class="ch-head" style="margin-top:14px"><div class="ch-no">9</div><div class="ch-title">한계와 다음 단계</div></div>
+  <h2 class="sec"><span class="n">9.1</span>한계</h2>
+  <ul>
+    <li><strong>니즈 검증 수치가 없다.</strong> 기획서 1.5절의 설문 · 인터뷰 · 실제 팀 사용성 테스트 결과는 이 보고서에 넣지 못했다. 서비스가 문제를 줄이는지는 아직 사용 데이터로 확인하지 않았다.</li>
+    <li><strong>파일은 링크로만 첨부한다.</strong> 구글 드라이브 · 피그마 등의 주소를 붙이는 1단계만 구현했다. 직접 업로드는 저장소 비용과 보안 규칙이 필요해 미뤘다.</li>
+    <li><strong>알림은 앱 안 알림함뿐이다.</strong> 마감 전날 푸시나 이메일은 없다.</li>
+    <li><strong>예약 작업이 없다.</strong> 투표 마감이나 경고 기한 처리는 팀원이 팀 화면에 들어올 때 서버가 정리한다. 화면 표시는 서버 시각으로 맞추므로 보이는 상태는 맞지만, 아무도 들어오지 않으면 저장된 상태는 그대로다.</li>
+    <li><strong>공모를 완전히 막지는 못한다.</strong> 근거를 한 사람이 혼자 만들 수 없게 했지만, 2명 이상이 짜고 움직이는 경우는 유예 · 횟수 제한 · 기록과 알림으로 늦추고 드러낼 뿐이다. 팀장 연락이 끊겼을 때 과반 동의로 팀장을 바꾸는 기능(3차 L2)도 다음으로 미뤘다.</li>
+    <li><strong>테스트 환경 한계.</strong> 전체 테스트를 병렬로 돌릴 때 가입 동시성 테스트가 에뮬레이터 트랜잭션 경합으로 가끔 500을 낸 적이 있다(단독 실행과 이번 전체 실행에서는 통과).</li>
+    <li><strong>시연 데이터 날짜.</strong> 배포 사이트의 예시 데이터는 넣은 날 기준이라 며칠 지나면 다시 넣어야 하고, 다시 넣으면 예시 팀에서 생긴 기록(초대로 들어온 사람 포함)이 지워진다.</li>
+  </ul>
+  <h2 class="sec"><span class="n">9.2</span>다음 단계</h2>
+  <ol>
+    <li>실제 팀 1개(3~5명)로 한 프로젝트 기간 동안 사용해 보고, 초대 → 할 일 → 투표까지 막히는 곳을 기록한다.</li>
+    <li>마감 하루 전 · 새 투표 · 배정 알림을 브라우저 푸시로 보내고, 마감 처리를 정해진 시각에 도는 서버 작업으로 옮긴다.</li>
+    <li>팀원 전원이 동의하면 교수님이 기한 있는 주소로 리포트를 볼 수 있는 읽기 전용 링크를 만든다.</li>
+    <li>작은 파일 직접 업로드(파일 크기 · 형식 제한, 팀원만 접근)를 붙인다.</li>
+  </ol>
+</section>
+
+</div>
+</body>
+</html>
