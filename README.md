@@ -4,6 +4,8 @@
 
 대학 팀플에서 **정해야 할 것**(언제 · 어디서 · 누가 · 무엇을)과 **남겨야 할 것**(누가 무엇을 했는가)이 단톡방 대화 속에 흩어지는 문제를 푸는 웹 서비스입니다. 고급웹프로그래밍 기말 텀프로젝트로 만들었고, 설계의 기준은 기획서 원고 [`docs/plan.md`](docs/plan.md)입니다.
 
+**사이트:** https://moyeo-theta.vercel.app · 로그인 화면의 "시연용 계정" 버튼(민지 · 도윤 등)으로 바로 들어가 볼 수 있다.
+
 ![팀 대시보드](docs/screens/foundation-06-dashboard.png)
 
 ## 핵심 기능
@@ -37,7 +39,7 @@
 | 드래그 | @dnd-kit/core · sortable |
 | 테스트 | Vitest(단위 · API · 보안 규칙), @firebase/rules-unit-testing, Playwright(화면 점검) |
 | API 문서 | OpenAPI 3.1(`public/openapi.yaml`) + Swagger UI(`/api-docs`, swagger-ui-dist 자체 호스팅) |
-| 배포(예정) | Vercel + 실제 Firebase 프로젝트 |
+| 배포 | Vercel(서울) + Firebase(서울) — https://moyeo-theta.vercel.app |
 
 ## 폴더 구조
 
@@ -47,7 +49,7 @@ src/
 │  ├─ page.tsx              랜딩 (SSG)
 │  ├─ (public)/             login · join/[code](SSR) · privacy · api-docs (SSG)
 │  ├─ (app)/                teams · teams/[teamId]/{tasks,votes,schedule,meetings,report,cases,settings} · me
-│  └─ api/**/route.ts       서버 API 29개 (원고 8.4절 #1~#28 + GET /api/me/cases)
+│  └─ api/**/route.ts       서버 API (경로 56개 · 작업 62개)
 ├─ components/              ui(표현 전용) · layout · tasks · votes · schedule · meetings · report · case · team · auth
 ├─ hooks/                   useCollection · useDoc · useTeam · useTasks · useVotes · useCases … (ViewModel 역할)
 ├─ services/                브라우저 서비스 레이어: apiClient(토큰 · 응답 검증) · taskService · voteApi …
@@ -58,7 +60,7 @@ public/openapi.yaml         API 명세
 firestore.rules             보안 규칙 (원고 7.4절)
 tests/                      unit/ · api/ · rules/
 scripts/                    test-emu.mjs(API 테스트 실행) · screens*.mjs(스크린샷 · 여러 계정 흐름 점검)
-docs/                       plan.md(기획서) · dev-brief.md · wave2-brief.md(개발 브리프) · ai-log.md(AI 활용 기록) · screens/
+docs/                       plan.md(기획 원고) · proposal/(기획서) · report/(결과 보고서) · screens/
 ```
 
 계층은 **컴포넌트 → hooks → services(브라우저) / server(서버) → domain** 한 방향입니다. 컴포넌트 안에서 `fetch`나 Firestore를 직접 부르지 않습니다.
@@ -159,7 +161,7 @@ node scripts/seed-prod.mjs --users-only       # 팀 데이터는 그대로 두�
 | Cookie · Session · Token (2주) | 서버리스에는 세션을 둘 곳이 없어 Firebase ID 토큰을 `Authorization: Bearer`로 |
 | HTTP 상태 코드 (2주) | 401 · 403 · 404(팀원이 아니면 숨김) · 409 · 410 · 422 · 429를 상황별로 — [`/api-docs`](public/openapi.yaml) |
 | CSR · SSR · SSG (12주) | 랜딩 · API 문서 SSG / 초대 화면 SSR / 팀 공간 CSR(실시간 구독) |
-| Route Handler (12주) | 공정성이 필요한 작업(가입 · 투표 집계 · 경고 사건)만 서버 API 29개로 |
+| Route Handler (12주) | 공정성이 필요한 작업(가입 · 투표 집계 · 경고 사건)만 서버 API로 |
 | 런타임 검증, `any` 금지 (9주) | 요청 · 응답 · Firestore 문서를 zod로 검증, 타입은 스키마에서 뽑음 |
 | Swagger · 테스트 (14주) | OpenAPI 명세 + 명세 대조 테스트, 정상 · 오류 API 테스트, 보안 규칙 테스트 |
 
@@ -167,5 +169,3 @@ node scripts/seed-prod.mjs --users-only       # 팀 데이터는 그대로 두�
 
 - [`docs/plan.md`](docs/plan.md) — 총 기획서(문제 정의 · 기능 명세 · 화면 · 디자인 시스템 · 아키텍처 · 데이터 모델 · API · 품질 · 개발 계획)
 - [`public/openapi.yaml`](public/openapi.yaml) · `/api-docs` — API 명세
-- [`docs/ai-log.md`](docs/ai-log.md) — AI 활용 기록(보고서용)
-- [`docs/dev-brief.md`](docs/dev-brief.md) · [`docs/wave2-brief.md`](docs/wave2-brief.md) — 개발 에이전트에게 준 브리프

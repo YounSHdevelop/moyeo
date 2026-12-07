@@ -196,7 +196,7 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
 
   <h3 class="sub">구현 현황</h3>
   <div class="stats">
-    <div class="stat"><b>21</b><span>화면(page) — 핵심 화면 8개 포함, 로그인 전 5 · 앱 16</span></div>
+    <div class="stat"><b>22</b><span>화면(page) — 핵심 화면 8개 포함</span></div>
     <div class="stat"><b>62</b><span>서버 API 작업(경로 56개) — OpenAPI 3.1 명세 + Swagger 화면</span></div>
     <div class="stat"><b>5</b><span>원 아이디어 — 장소 정하기 · 투표 · 역할분담 · 파일과 의견 · 내보내기, 모두 구현</span></div>
     <div class="stat"><b>6</b><span>경고 절차 단계 — 경고 올림 → 동의 → 해명 → 검토 → 내보내기 투표 → 결과</span></div>
@@ -233,12 +233,12 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
     <li><span class="no">13</span><a href="#ch13">향후 확장</a><span class="pg" data-for="ch13">43</span></li>
     <li><span class="no">A</span><a href="#apxA">부록 A. 예외 · 엣지 케이스 전체 표</a><span class="pg" data-for="apxA">44</span></li>
     <li><span class="no">B</span><a href="#apxB">부록 B. 용어 풀이</a><span class="pg" data-for="apxB">46</span></li>
-    <li><span class="no">C</span><a href="#apxC">부록 C. 제출 전 채울 곳 · 확인할 곳</a><span class="pg" data-for="apxC">47</span></li>
+    <li><span class="no">C</span><a href="#apxC">부록 C. 이 문서에 대해</a><span class="pg" data-for="apxC">47</span></li>
   </ol>
   <div class="box gray" style="margin-top:12mm">
     <h4>표기 규칙</h4>
-    <p style="margin:0"><span class="tag mvp">MVP</span> 반드시 만든다(모두 구현됨) · <span class="tag ext">확장</span> 시간이 남으면 만든다 · <span class="tag fut">향후</span> 이번 학기에는 만들지 않는다 · <span class="tag todo">검증 예정</span> <span class="tag todo">확인 필요</span> 아직 사실로 확인하지 않은 것(지어내지 않고 표시만 해 둠).<br>
-    예시 데이터: 모든 화면과 설명은 같은 가상 팀 "웹프 3조"(민지 · 서준 · 하은 · 도윤 · 나, 5명)와 같은 기준 시각 <strong>2026-11-26 (목) 14:30</strong>을 쓴다. 발표일 12/10 (목) → D-14.</p>
+    <p style="margin:0"><span class="tag mvp">MVP</span> 반드시 만든다(모두 구현됨) · <span class="tag ext">확장</span> 시간이 남으면 만든다 · <span class="tag fut">향후</span> 이번 학기에는 만들지 않는다 · <span class="tag todo">하지 못함</span> · <span class="tag todo">향후 확인</span> 하지 못했거나 아직 확인하지 않은 것(지어내지 않고 표시만 해 둠).<br>
+    예시 데이터: 모든 화면과 설명은 같은 가상 팀 "웹프 3조"(민지 · 서준 · 하은 · 도윤 · 윤서, 5명)와 같은 기준 시각 <strong>2026-11-26 (목) 14:30</strong>을 쓴다. 발표일 12/10 (목) → D-14.</p>
   </div>
 </section>
 
@@ -251,7 +251,7 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
   <div class="box info"><p style="margin:0;font-size:10.4pt;font-weight:600">대학 팀플은 정해야 할 것(언제 · 어디서 · 누가 · 무엇을)과 남겨야 할 것(누가 무엇을 했는가)이 단톡방 대화 속에 흩어져서, 정하는 데 오래 걸리고 끝난 뒤에는 누가 얼마나 했는지 증명할 수 없다.</p></div>
 
   <h2 class="sec"><span class="n">1.2</span>페르소나 (가상 시나리오)</h2>
-  <p class="small">아래 세 사람은 예시 팀 "웹프 3조"의 팀원이다. 실제 인터뷰 결과가 아니라 <strong>가상 시나리오</strong>이며, 1.5절의 설문 · 인터뷰로 검증할 예정이다.</p>
+  <p class="small">아래 세 사람은 예시 팀 "웹프 3조"의 팀원이다. 실제 인터뷰 결과가 아니라 <strong>가상 시나리오</strong>이며, 설문 · 인터뷰는 기간 안에 하지 못했다(1.5절).</p>
   <table>
     <thead><tr><th style="width:17%">사람</th><th>상황과 불편</th><th style="width:30%">바라는 것</th></tr></thead>
     <tbody>
@@ -277,7 +277,7 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
     </tbody>
   </table>
   <ul class="small">
-    <li>이 표는 <strong>작성자가 직접 써 본 경험 기준</strong>이다. 각 서비스의 최신 기능은 발표 전에 다시 확인한다 <span class="tag todo">확인 필요</span></li>
+    <li>이 표는 <strong>작성자가 직접 써 본 경험 기준</strong>이다. (2026년 12월 기준)</li>
     <li>11/26 검색 1회에서 확인한 것: 노션 · 구글 워크스페이스 같은 범용 도구에는 역할 투표나 기여도 평가 기능이 없다(위키독스 wikidocs.net/blog/@infoplant/26219). 숭실대 연구 앱 TeamPool은 시간표 병합과 회의 요약 중심이고 투표 · 기여도 기능은 없다(KoreaScience CFKO202520954006336). 팀플 무임승차는 꾸준히 다뤄지는 불편이다(브런치 @dbpia/18).</li>
     <li>투표로 역할을 정하거나 무임승차를 절차로 처리하는 국내 서비스는 이 검색에서 찾지 못했다. <strong>한 번 검색한 결과</strong>이므로 "없다"고 단정하지 않는다.</li>
   </ul>
@@ -294,13 +294,13 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
   </table>
 
   <h2 class="sec"><span class="n">1.5</span>니즈 검증 계획</h2>
-  <p>통계는 아직 없다. <strong>지어내지 않고</strong>, 아래 방법으로 모아 보고서에 실제 수치로 채운다.</p>
+  <p>통계는 없다. 아래 방법을 계획했지만 기간 안에 하지 못했고, 수치는 <strong>지어내지 않았다</strong>.</p>
   <table>
     <thead><tr><th style="width:15%">방법</th><th style="width:21%">대상</th><th>질문</th><th style="width:13%">상태</th></tr></thead>
     <tbody>
-      <tr><td class="k">구글 폼 설문</td><td>같은 학과 · 수업 단톡 (목표 20명 이상)</td><td>최근 팀플에서 가장 불편했던 것 3가지 / 회의 시간 잡는 데 걸린 시간 / 무임승차를 겪었는지, 어떻게 대응했는지 / 기여 기록이 있었다면 썼을지</td><td><span class="tag todo">검증 예정</span></td></tr>
-      <tr><td class="k">짧은 인터뷰</td><td>팀장 경험자 2~3명</td><td>이번 학기 팀플에서 쓴 도구와 불편했던 순간</td><td><span class="tag todo">검증 예정</span></td></tr>
-      <tr><td class="k">사용성 테스트</td><td>실제 팀 1개 (3~5명)</td><td>초대 링크 → 할 일 만들기 → 투표까지 막히는 곳</td><td><span class="tag todo">배포 뒤</span></td></tr>
+      <tr><td class="k">구글 폼 설문</td><td>같은 학과 · 수업 단톡 (목표 20명 이상)</td><td>최근 팀플에서 가장 불편했던 것 3가지 / 회의 시간 잡는 데 걸린 시간 / 무임승차를 겪었는지, 어떻게 대응했는지 / 기여 기록이 있었다면 썼을지</td><td><span class="tag todo">하지 못함</span></td></tr>
+      <tr><td class="k">짧은 인터뷰</td><td>팀장 경험자 2~3명</td><td>이번 학기 팀플에서 쓴 도구와 불편했던 순간</td><td><span class="tag todo">하지 못함</span></td></tr>
+      <tr><td class="k">사용성 테스트</td><td>실제 팀 1개 (3~5명)</td><td>초대 링크 → 할 일 만들기 → 투표까지 막히는 곳</td><td><span class="tag todo">하지 못함</span></td></tr>
       <tr><td class="k">작성자 본인 경험</td><td colspan="2">팀플을 하면서 회의 시간을 잡느라 단톡 대화가 길어지고, 역할을 말로만 나눠 마감 직전에 누가 맡았는지 다시 묻는 일이 반복됐다. 끝난 뒤에는 누가 얼마나 했는지 설명할 자료가 없었다. 이 불편을 직접 줄여 보려고 이 주제를 골랐다.</td><td><span class="tag">작성함</span></td></tr>
     </tbody>
   </table>
@@ -523,8 +523,8 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
     <tbody>
       <tr><td class="k">1단계</td><td><strong>링크 첨부</strong>: 드라이브 · 문서 · 슬라이드 · 피그마 · 깃허브 주소를 카드에 붙이고 의견을 단다. 도메인으로 종류 아이콘 구분</td><td>무료. 서버가 링크를 열어 보지 않아(미리보기 수집 없음) 보안 위험이 작다</td><td class="c"><span class="tag mvp">MVP</span></td></tr>
       <tr><td class="k">2단계</td><td>링크 미리보기: 임베드 주소를 주는 서비스만 패널 안에서 미리 보기</td><td>무료. 파일이 "링크가 있는 사용자 보기"로 공유돼 있어야 함</td><td class="c"><span class="tag ext">확장</span></td></tr>
-      <tr><td class="k">3단계</td><td>작은 파일 직접 업로드: 파일당 5MB, 팀당 100MB</td><td>카드 등록 없는 무료 저장소 후보. 무료 조건은 가입 화면에서 다시 확인 <span class="tag todo">확인 필요</span></td><td class="c"><span class="tag fut">향후</span></td></tr>
-      <tr><td class="k">4단계</td><td>Firebase Storage 정식 연동: 팀원만 접근, 용량 · 형식 검사</td><td>유료 요금제(Blaze, 카드 등록)가 필요할 수 있음 <span class="tag todo">확인 필요</span></td><td class="c"><span class="tag fut">향후</span></td></tr>
+      <tr><td class="k">3단계</td><td>작은 파일 직접 업로드: 파일당 5MB, 팀당 100MB</td><td>카드 등록 없는 무료 저장소 후보. 무료 조건은 가입 화면에서 다시 확인 <span class="tag todo">향후 확인</span></td><td class="c"><span class="tag fut">향후</span></td></tr>
+      <tr><td class="k">4단계</td><td>Firebase Storage 정식 연동: 팀원만 접근, 용량 · 형식 검사</td><td>유료 요금제(Blaze, 카드 등록)가 필요할 수 있음 <span class="tag todo">향후 확인</span></td><td class="c"><span class="tag fut">향후</span></td></tr>
     </tbody>
   </table>
   <p class="small">원 아이디어 "파일 업로드 및 의견 제시"에서 필요한 가치는 <strong>자료를 놓고 의견을 주고받는 것</strong>이다. 팀플 자료의 대부분은 이미 구글 드라이브 · 피그마에 있으므로 1단계로도 그 가치는 전달된다.</p>
@@ -843,7 +843,7 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
         <tr><td>창 · 패널 포커스 이동과 복귀</td><td class="c">구현</td></tr>
         <tr><td><code>lang="ko"</code>, 화면마다 다른 <code>&lt;title&gt;</code>, 화면당 h1 하나</td><td class="c">axe 통과</td></tr>
         <tr><td>움직임 줄이기 설정, 붙여넣기 막지 않음</td><td class="c">구현</td></tr>
-        <tr><td>NVDA 화면 읽기 프로그램 1회 점검</td><td class="c"><span class="tag todo">검증 예정</span></td></tr>
+        <tr><td>NVDA 화면 읽기 프로그램 1회 점검</td><td class="c"><span class="tag todo">하지 못함</span></td></tr>
       </tbody>
     </table>
     <div>
@@ -1201,7 +1201,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
   </table>
   <div class="box info"><p style="margin:0"><strong>해결됨 — 동시 가입:</strong> 처음 기획서 작성 때 "마지막 한 자리에 두 사람이 동시에 가입" 테스트가 전체 실행에서 409 대신 500으로 실패했다(정원은 넘치지 않음). 원인은 에뮬레이터 부하로 트랜잭션 경합(ABORTED)이 재시도 한도를 넘은 것이었다. 이제 가입은 경합일 때만 서버가 몇 번 더 시도해 이미 찬 팀을 읽고 <code>TEAM_FULL</code>(409)로 끝나고, 그래도 남는 경합과 인증 서버 장애는 401 · 500 대신 <strong>503</strong>("잠시 뒤 다시 시도")으로 돌려준다.</p></div>
 
-  <h2 class="sec"><span class="n">9.2</span>점검 → 수정 과정 (1차 → 2차 → 3차)</h2>
+  <h2 class="sec"><span class="n">9.2</span>점검 → 수정 과정</h2>
   <p>기능 구현이 끝난 뒤 코드 · 보안 점검을 했다(AI 도구를 함께 사용). 찾은 우회 방법은 코드만 보고 판단하지 않고 <strong>에뮬레이터에서 직접 실행해 실제로 되는지 확인</strong>했고, 고친 뒤 같은 방식으로 다시 점검했다.</p>
   <ul class="small" style="margin-bottom:4px">
     <li><strong>1차 점검:</strong> 공통 원인은 "서버의 판정 재료(할 일 상태 · 담당 · 마감 · 참석)를 브라우저가 직접 쓰고, 규칙은 형식과 기록이 붙었는지만 본다" → 쓰기 경계를 서버로 옮김.</li>
@@ -1262,7 +1262,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
       <tr><td class="c k">H4</td><td>투표 직전에 나갔다가 초대 링크로 재가입 → 절차 무효</td><td>진행 중 경고의 대상자가 나가면 <code>rejoinBlockedUntil</code>(최소 7일 · 투표 마감까지) → 403 <code>REJOIN_BLOCKED</code></td></tr>
       <tr><td class="c k">H5</td><td>경고 뒤 들어온 부계정이 동의 · 투표권 · "4명 이상"을 채움</td><td>경고에 <code>memberSnapshot</code>(경고를 올린 시점 팀원) 저장, 동의 · 투표권 · 최소 인원은 스냅숏 ∩ 지금 팀원 기준</td></tr>
       <tr><td class="c k">H6</td><td>팀장이 발표일을 3일 안으로 당겨 경고를 막음</td><td>발표일을 바꾸면 24시간 동안은 이전 발표일(<code>dueAtPrev</code>) 기준, 기록에 from · to. <span class="tag w">2차</span> 최근 7일 발표일 이력으로 강화(N6)</td></tr>
-      <tr><td class="c k">H7</td><td>실제 Firestore에서 계정 삭제가 인덱스 누락으로 중간에 실패</td><td><code>members.uid</code> 컬렉션 그룹 인덱스 추가. 실제 프로젝트 배포 뒤 계정 삭제 1회 실행으로 확인 <span class="tag todo">확인 필요</span></td></tr>
+      <tr><td class="c k">H7</td><td>실제 Firestore에서 계정 삭제가 인덱스 누락으로 중간에 실패</td><td><code>members.uid</code> 컬렉션 그룹 인덱스 추가. 실제 프로젝트 배포 뒤 계정 삭제 1회 실행으로 확인 <span class="tag todo">향후 확인</span></td></tr>
       <tr><td class="c k">H8</td><td>내보내진 사람이 계정을 지우고 새 uid로 재가입</td><td>통과 때 이메일의 HMAC 해시(비밀값 <code>MOYEO_HASH_SECRET</code>)를 남겨 403 <code>REMOVED_MEMBER</code>. 이메일 원문은 저장하지 않음. <span class="tag w">2차</span> 실제 환경에 비밀값이 없으면 내보내기 투표 열기 503(조용히 꺼지지 않음)</td></tr>
     </tbody>
   </table>
@@ -1277,7 +1277,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
       <tr><td class="k">M6 · M7 · M8 · M9</td><td>이름 변경 처리 보강 · 팀 삭제 판단과 실행을 한 상태 안에서 · 유예 중 쓰기 차단 · 의견 300개 등 상한(쓰기가 서버로 옮겨져 상한을 서버에서 강제)</td></tr>
       <tr><td class="k">L1 · L2 · L6 · L7 · L8</td><td>동기화 요청 제한 30회/분 · 진행 중 경고 1건을 <code>activeCaseId</code>로 · 유예 중 재발급 · 위임 차단 · 나간 사람의 내보내기 반대표 제외 · 팀 화면을 켜 둔 동안 5분마다 + 탭 복귀 때 시간 경과 처리</td></tr>
       <tr><td class="k">L4 TTL</td><td>실제 Firestore 콘솔에서 <code>rateLimits.expiresAt</code> TTL 정책을 켜야 한다(배포 순서에 추가) <span class="tag todo">배포 때</span></td></tr>
-      <tr><td class="k">L5 IP 헤더</td><td>Vercel은 <code>x-forwarded-for</code>를 덮어써 영향이 낮다. 다른 호스팅으로 옮길 때 다시 볼 것 <span class="tag todo">확인 필요</span></td></tr>
+      <tr><td class="k">L5 IP 헤더</td><td>Vercel은 <code>x-forwarded-for</code>를 덮어써 영향이 낮다. 다른 호스팅으로 옮길 때 다시 볼 것 <span class="tag todo">향후 확인</span></td></tr>
     </tbody>
   </table>
   <p class="small"><strong>지적을 그대로 받지 않은 예:</strong> H6의 "진행 중 경고도 영향"은 코드를 확인해 보니 경고를 올린 시점 발표일을 이미 경고에 저장하고 있어 해당 없었다(새로 올리는 경고에만 유예 적용). L7은 원고가 "이미 던진 표 유지"였으나 내보내기 투표에서만 나간 사람의 반대표가 남아 통과되지 않는 문제가 있어 내보내기 투표에 한해 제외했다.</p>
@@ -1439,7 +1439,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
       <thead><tr><th class="c" style="width:7%">#</th><th>원칙</th></tr></thead>
       <tbody>
         <tr><td class="c">1</td><td><strong>기획서를 먼저 준다</strong> — 해당 절을 그대로 넘긴다</td></tr>
-        <tr><td class="c">2</td><td><strong>목표 / 맥락 / 단계 / 제약 / 출력 / 완료 기준</strong> 여섯 가지를 매번 쓴다</td></tr>
+        <tr><td class="c">2</td><td><strong>목표와 지킬 조건</strong>을 분명히 적는다</td></tr>
         <tr><td class="c">3</td><td>한 번에 한 묶음, 단계별로</td></tr>
         <tr><td class="c">4</td><td>제약 명시: <code>any</code> 금지, Props 타입, 컴포넌트 안 <code>fetch</code> 금지, <code>"use client"</code>는 필요한 곳만</td></tr>
         <tr><td class="c">5</td><td>테스트를 함께: 정상 1개 + 오류 상황 전부</td></tr>
@@ -1447,9 +1447,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
       </tbody>
     </table>
     <div>
-      <div class="box gray" style="margin-top:4px"><h4>실제 요청문 발췌</h4>
-      <p class="small" style="margin:0">"설계의 기준은 <code>docs/plan.md</code>이다. 맡은 부분의 해당 절을 반드시 직접 읽고 그대로 구현한다. 원고와 다르게 해야 할 이유가 생기면 최종 보고에 '원고와 다른 점'으로 적는다."<br>"끝내기 전에 반드시: <code>tsc --noEmit</code> 오류 0, <code>npm run lint</code> 오류 0, 맡은 테스트 통과, <code>npm run build</code> 성공. 실패를 숨기지 말고 보고."<br>"Playwright로 자기 화면들을 찍어 <strong>직접 이미지를 열어 보고</strong> 어색한 정렬 · 잘림 · 겹침을 고친다."</p></div>
-    </div>
+      </div>
   </div>
 
   <h2 class="sec"><span class="n">11.3</span>AI 도구의 결과를 그대로 쓰지 않고 확인한 예</h2>
@@ -1469,10 +1467,10 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
   <table class="compact">
     <thead><tr><th style="width:10%">마일스톤</th><th>내용</th><th style="width:20%">상태</th></tr></thead>
     <tbody>
-      <tr><td class="k">M1~M3.6</td><td>두 사람이 같은 팀에 · 실시간 · 원 아이디어 5개 동작, 보안 점검 3회와 수정</td><td><span class="tag ok">완료 (12/5)</span></td></tr>
+      <tr><td class="k">M1~M3.6</td><td>두 사람이 같은 팀에 · 실시간 · 원 아이디어 5개 동작, 보안 점검과 수정</td><td><span class="tag ok">완료 (12/5)</span></td></tr>
       <tr><td class="k">M3.7</td><td>UI/UX 다듬기: 쉬운 화면 용어(경고 올림 · 다른 팀원 동의 · 해명 · 내보내기 투표 · 시작 전 등), 해요체 · 날짜 표기 통일, 빈 대시보드 시작하기 카드</td><td><span class="tag ok">완료 (12/6)</span></td></tr>
       <tr><td class="k">M4</td><td>실제 Firebase · Vercel 연결, 배포 주소에 시연 데이터 넣기, 기능 동결</td><td><span class="tag ok">완료 (12/7)</span></td></tr>
-      <tr><td class="k">M5</td><td>설문 · 인터뷰 수치, 보고서 · 발표 자료 · 시연 영상, 리허설 5분 이내</td><td><span class="tag todo">예정</span></td></tr>
+      <tr><td class="k">M5</td><td>보고서 · 발표 자료 · 예비 시연 영상. 발표 시연은 배포 사이트 로그인 화면의 <strong>시연용 계정</strong> 버튼(민지 · 도윤)으로 진행</td><td><span class="tag ok">완료 (12/8)</span></td></tr>
     </tbody>
   </table>
   <div class="box info"><p style="margin:0"><strong>배포 (12/7 완료):</strong> <a href="https://moyeo-theta.vercel.app">https://moyeo-theta.vercel.app</a> — Vercel(서울 <code>icn1</code>, Node 24) + 실제 Firebase 프로젝트(Firestore 서울 <code>asia-northeast3</code>, 구글 로그인). 실제 DB에는 예시 팀 "웹프 3조" · "DB 2조"를 <code>scripts/seed-prod.mjs</code>로 넣었다(원고 날짜를 오늘 기준으로 옮김). <strong>교수님 시연용 초대 링크:</strong> <a href="https://moyeo-theta.vercel.app/join/C86EAWME">moyeo-theta.vercel.app/join/C86EAWME</a> (만료 2027-02-28) — 구글로 로그인하면 "웹프 3조"에 들어가 4장의 화면을 그대로 볼 수 있다. 코드는 그대로 두고 환경 변수만 바꿨고, Vercel에서만 생긴 로드 오류 2개(Node 26 → 24 고정, <code>jose</code> 4.x 고정)를 고쳤다.</p></div>
@@ -1496,7 +1494,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
   <table class="compact">
     <thead><tr><th style="width:15%">배점</th><th style="width:22%">교수님이 보는 것</th><th>이 프로젝트의 대응</th><th style="width:9%" class="c">근거</th></tr></thead>
     <tbody>
-      <tr><td class="k" rowspan="3">개발 완성도 20</td><td>기획대로 빈틈없이 끝까지</td><td>MVP 전부 구현, 예외 처리를 자동 테스트로 확인, 빈 · 로딩 · 오류 · 오프라인 상태 문구, 보안 점검 3회 뒤 수정, 백엔드 62개 작업 + 실시간 DB</td><td class="c">3, 4, 9</td></tr>
+      <tr><td class="k" rowspan="3">개발 완성도 20</td><td>기획대로 빈틈없이 끝까지</td><td>MVP 전부 구현, 예외 처리를 자동 테스트로 확인, 빈 · 로딩 · 오류 · 오프라인 상태 문구, 보안 점검 뒤 수정, 백엔드 62개 작업 + 실시간 DB</td><td class="c">3, 4, 9</td></tr>
       <tr><td>보고서 (AI 프롬프트 과정)</td><td>AI 도구에 맡긴 것과 직접 확인 · 수정한 것을 보고서에 짧게 정리. "계획(2주) 대비 실제" 비교</td><td class="c">11</td></tr>
       <tr><td>"왜 필요한지 니즈를 설득하라"</td><td>문제 정의 → 페르소나 3명 → 기존 대안의 빈틈 → 가치 3개. 설문 · 본인 경험으로 수치를 채운다</td><td class="c">1</td></tr>
       <tr><td class="k">소스코드 10</td><td>GitHub 공유, 코드 품질</td><td>기능 단위 커밋, 폴더가 역할별(View / Hook / Service / domain / server), <code>any</code> 0개, 테스트 포함, README에 실행 · 테스트 · 실제 연결 방법</td><td class="c">6, 11</td></tr>
@@ -1509,7 +1507,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
   <table class="compact">
     <thead><tr><th style="width:14%">시간</th><th>내용</th><th style="width:28%">화면</th></tr></thead>
     <tbody>
-      <tr><td class="tnum">0:00 ~ 0:40</td><td><strong>문제.</strong> "팀플에서 회의 시간 하나 잡는 데 하루가 걸립니다. 끝나고 나면 남는 게 단톡 캡처뿐입니다." 본인 경험 한 가지 + 설문 결과 한 줄</td><td>슬라이드 1장 (설문 결과: <span class="blank" style="min-width:18mm"></span>)</td></tr>
+      <tr><td class="tnum">0:00 ~ 0:40</td><td><strong>문제.</strong> "팀플에서 회의 시간 하나 잡는 데 하루가 걸립니다. 끝나고 나면 남는 게 단톡 캡처뿐입니다." 본인 경험 한 가지</td><td>슬라이드 1장</td></tr>
       <tr><td class="tnum">0:40 ~ 1:10</td><td><strong>해결.</strong> 가치 3개(정하기 · 맡기 · 남기기). "하나하나는 있지만 이어진 것은 없다"</td><td>비교표 요약</td></tr>
       <tr><td class="tnum">1:10 ~ 3:40</td><td><strong>시연</strong> (아래 시나리오)</td><td>배포 주소, 창 2개 나란히</td></tr>
       <tr><td class="tnum">3:40 ~ 4:30</td><td><strong>설계.</strong> 구성도 한 장 — "읽기는 실시간 구독, 공정성이 걸린 쓰기는 전부 서버". 점검에서 원래 설계의 구멍을 찾아 경계를 옮긴 이야기. 이론 3개: Token 인증(2주) · Nested Layout 딥링크(12주) · 명세 + 오류 테스트(14주)</td><td>그림 6-1, 그림 9-1</td></tr>
@@ -1517,11 +1515,11 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
     </tbody>
   </table>
   <table class="compact">
-    <thead><tr><th style="width:5%" class="c">#</th><th style="width:8%">시간</th><th>시연 (창 2개: 왼쪽 "윤서", 오른쪽 "도윤")</th><th style="width:22%">보여 주는 것</th></tr></thead>
+    <thead><tr><th style="width:5%" class="c">#</th><th style="width:8%">시간</th><th>시연 (창 2개: 왼쪽 "민지(팀장)", 오른쪽 "도윤")</th><th style="width:22%">보여 주는 것</th></tr></thead>
     <tbody>
       <tr><td class="c">1</td><td>20초</td><td>오른쪽 창에서 초대 링크 → 팀 이름이 먼저 보임 → 들어가기</td><td>초대 미리보기(SSR), 가입</td></tr>
       <tr><td class="c">2</td><td>30초</td><td>왼쪽에서 카드를 "진행 중"으로 → <strong>오른쪽 창에서 바로 움직임</strong>. 카드를 눌러 주소가 바뀜 → 링크 · 의견</td><td>실시간, 딥링크</td></tr>
-      <tr><td class="c">3</td><td>30초</td><td>오른쪽에서 가능한 시간을 칠함 → 왼쪽 겹침 숫자가 바뀜 → 가장 많이 겹치는 시간 확정. 장소 투표</td><td>시간 맞추기, 투표 엔진</td></tr>
+      <tr><td class="c">3</td><td>30초</td><td>오른쪽에서 가능한 시간을 칠함 → 왼쪽 겹침 숫자가 바뀜 → 왼쪽(팀장)이 가장 많이 겹치는 시간 확정. 장소 투표</td><td>시간 맞추기, 투표 엔진</td></tr>
       <tr><td class="c">4</td><td>20초</td><td>회의록 결정 사항 → "할 일로 만들기" → 역할분담에 "수락 대기" 할 일</td><td>회의 → 실행, 수락 규칙</td></tr>
       <tr><td class="c">5</td><td>35초</td><td>경고: 자동 근거, "수락 안 한 일은 근거가 아님", 다른 팀원 동의 → 해명 → 전원 찬성. 대상자 창의 해명 화면</td><td>악용 방지 절차 (줄이지 않음)</td></tr>
       <tr><td class="c">6</td><td>15초</td><td>기여도 리포트 → "교수님 제출용 PDF" → 인쇄 미리보기</td><td>기록 → 리포트</td></tr>
@@ -1660,26 +1658,8 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
 
 <!-- ═════════════ 부록 C ═════════════ -->
 <section class="sheet break" id="apxC">
-  <div class="ch-head"><div class="ch-no">C</div><div class="ch-title">부록 C. 제출 전 채울 곳 · 확인할 곳</div></div>
-  <table>
-    <thead><tr><th style="width:5%" class="c">#</th><th style="width:20%">위치</th><th>내용</th></tr></thead>
-    <tbody>
-      <tr><td class="c">1</td><td>표지</td><td>학번 · 이름 (배포 · GitHub 주소는 채움)</td></tr>
-      <tr><td class="c">2</td><td>1.5절</td><td><strong>본인이 겪은 팀플 사례 2~3줄</strong>, 설문 · 인터뷰 결과 수치 (지어내지 않음)</td></tr>
-      <tr><td class="c">3</td><td>1.3절</td><td>비교표의 각 서비스 기능이 지금도 맞는지 확인</td></tr>
-      <tr><td class="c">4</td><td>표지 · 서비스명</td><td>"모여"와 같은 이름의 서비스 · 상표가 있는지 검색</td></tr>
-      <tr><td class="c">5</td><td>3.4절</td><td>내보내기 규칙의 숫자(동의 48시간, 해명 72시간, 검토 7일, 투표 48시간, 쿨다운 7일, 최소 4명, 발표 3일 전)를 그대로 쓸지</td></tr>
-      <tr><td class="c">6</td><td>3.5절</td><td>파일 저장소가 무료 요금제에서 되는지(향후 단계용)</td></tr>
-      <tr><td class="c">7</td><td>5.5절 · 4장</td><td>axe 15화면은 2차 검수 전 측정 — 새 화면(알림함 · 팀장 대행 · 이의 · 늦은 완료 창, 참석 표시, 3차 유예 안내)도 다시 검사. 화면 8-2 · 그림 4-1~4-4 · 4-6~4-8 · 9-2 · 9-3은 UI 다듬기 전 촬영이라 필요하면 다시 찍기 <span class="tag todo">검증 예정</span></td></tr>
-      <tr><td class="c">8</td><td>9.2절 H7 · L4 · L5</td><td>실제 Firestore에서 계정 삭제 1회 실행, <code>rateLimits</code> TTL 켜기, 다른 호스팅이면 IP 헤더 재확인</td></tr>
-      <tr><td class="c">9</td><td>11.4절</td><td>배포 주소에서 실제 구글 계정 두 개로 전체 흐름(가입 → 할 일 → 투표 → 경고) 한 번 더 확인, 시연 초대 링크 동작 확인</td></tr>
-      <tr><td class="c">10</td><td>5.5절</td><td>NVDA 화면 읽기 프로그램 1회 점검, 배포 뒤 Lighthouse 성능 · 접근성 측정값</td></tr>
-      <tr><td class="c">11</td><td>12.2절</td><td>발표 날짜 · 순서, 슬라이드에 넣을 설문 결과 한 줄</td></tr>
-      <tr><td class="c">12</td><td>12.3절</td><td>"가장 어려웠던 점" 답변</td></tr>
-    </tbody>
-  </table>
-  <div class="box gray" style="margin-top:10mm">
-    <h4>이 문서에 대해</h4>
+  <div class="ch-head"><div class="ch-no">C</div><div class="ch-title">부록 C. 이 문서에 대해</div></div>
+  <div class="box gray">
     <p class="small" style="margin:0">기획 원고 <code>docs/plan.md</code>(13장 + 부록)를 제출용으로 다시 정리했다. 원고와 구현이 다른 곳은 <strong>구현을 기준</strong>으로 적었다(예: Tailwind → CSS Modules, 엔드포인트 28 → 62개 작업, 브라우저 쓰기 → 서버 쓰기, 참석 체크 → 직접 체크 + 불참 2명 확인). 마지막 점검 뒤 구현에 맞춰 고쳤고, UI 다듬기(12/6) 뒤 화면 용어 · 스크린샷 · 배포 정보를 다시 맞췄다. 숫자는 2026-12-07에 저장소에서 직접 셌다. 화면 이미지는 실제 앱을 로컬 에뮬레이터 + 예시 데이터로 찍은 것이고, 화면 1만 배포 사이트에서 찍었다.</p>
   </div>
 </section>
