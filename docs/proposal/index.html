@@ -301,7 +301,7 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:4px}
       <tr><td class="k">구글 폼 설문</td><td>같은 학과 · 수업 단톡 (목표 20명 이상)</td><td>최근 팀플에서 가장 불편했던 것 3가지 / 회의 시간 잡는 데 걸린 시간 / 무임승차를 겪었는지, 어떻게 대응했는지 / 기여 기록이 있었다면 썼을지</td><td><span class="tag todo">검증 예정</span></td></tr>
       <tr><td class="k">짧은 인터뷰</td><td>팀장 경험자 2~3명</td><td>이번 학기 팀플에서 쓴 도구와 불편했던 순간</td><td><span class="tag todo">검증 예정</span></td></tr>
       <tr><td class="k">사용성 테스트</td><td>실제 팀 1개 (3~5명)</td><td>초대 링크 → 할 일 만들기 → 투표까지 막히는 곳</td><td><span class="tag todo">배포 뒤</span></td></tr>
-      <tr><td class="k">작성자 본인 경험</td><td colspan="2"><span class="blank" style="min-width:120mm"></span><br><span class="small">(직접 겪은 팀플 사례 2~3줄 기입)</span></td><td><span class="tag todo">직접 기입</span></td></tr>
+      <tr><td class="k">작성자 본인 경험</td><td colspan="2">팀플을 하면서 회의 시간을 잡느라 단톡 대화가 길어지고, 역할을 말로만 나눠 마감 직전에 누가 맡았는지 다시 묻는 일이 반복됐다. 끝난 뒤에는 누가 얼마나 했는지 설명할 자료가 없었다. 이 불편을 직접 줄여 보려고 이 주제를 골랐다.</td><td><span class="tag">작성함</span></td></tr>
     </tbody>
   </table>
 </section>
@@ -1538,7 +1538,7 @@ match /invites · rateLimits · users  { 브라우저 쓰기 금지 }</code></pr
       <tr><td>누가 DB를 직접 고치면?</td><td>브라우저는 내 접속 시각 · 공지 읽음 · 내 알림 읽음만 쓴다. 나머지는 규칙이 거부하고 서버만 쓴다</td></tr>
       <tr><td>AI가 다 만든 것 아닌가?</td><td>코드 초안은 AI 도구의 도움을 받았지만 주제 · 규칙 · 범위는 직접 정했고, 기능은 직접 실행해 보며 확인 · 수정했다</td></tr>
       <tr><td>이름 비공개 투표는 정말 비공개인가?</td><td>용지는 본인만 읽는다. 3명 전원 동의에서는 추측 가능한 한계가 있어 득표수를 숨기고 마감 때만 공개한다</td></tr>
-      <tr><td>가장 어려웠던 점은?</td><td><span class="blank" style="min-width:100mm"></span> (직접 기입)</td></tr>
+      <tr><td>가장 어려웠던 점은?</td><td>배포였다. 내 컴퓨터에서는 되던 로그인 확인이 Vercel에서는 500 오류가 났다. 서버 로그를 보고 라이브러리 버전 충돌(jose)이 원인임을 찾아 버전을 고정해 해결했다</td></tr>
     </tbody>
   </table>
 </section>
