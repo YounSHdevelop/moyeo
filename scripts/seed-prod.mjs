@@ -1,7 +1,12 @@
 // 실제 Firebase 프로젝트에 시연용 예시 팀(t1 "웹프 3조" · t2 "DB 2조")을 넣고, t1에 교수님용 초대 링크를 건다.
 //
 //   node scripts/seed-prod.mjs --dry-run   # 쓸 문서 수 · 지울 예전 예시 문서 수만 보기
-//   node scripts/seed-prod.mjs             # 실제로 넣기
+//   node scripts/seed-prod.mjs             # 실제로 넣기 (시드 계정은 이름만 — 이미 있는 이메일 · 비밀번호는 그대로)
+//   node scripts/seed-prod.mjs --with-passwords   # 위 + 시드 계정 5개에 이메일(@test.dev) · 비밀번호 moyeo1234
+//   node scripts/seed-prod.mjs --users-only       # 팀 데이터는 건드리지 않고 시드 계정(Auth u-*)의 이메일 · 비밀번호 · 이름만 맞추기
+//
+// - 배포 사이트의 "시연용 계정" 버튼(NEXT_PUBLIC_DEMO_LOGIN=true)은 이메일/비밀번호 로그인이라
+//   Firebase Auth에서 이메일/비밀번호 제공업체가 켜져 있고 시드 계정에 비밀번호가 있어야 한다.
 //
 // - 서비스 계정은 .env.vercel.local 의 FIREBASE_SERVICE_ACCOUNT_B64 (값은 출력하지 않는다).
 //   에뮬레이터 환경 변수는 지우고 시작한다(.env.local 값이 끼어들지 않게).
@@ -15,6 +20,8 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DRY_RUN = process.argv.includes("--dry-run");
+const USERS_ONLY = process.argv.includes("--users-only");
+const WITH_PASSWORDS = USERS_ONLY || process.argv.includes("--with-passwords");
 const PROJECT_ID = "moyeo-2895c";
 const SITE = "https://moyeo-theta.vercel.app";
 const KST = 9 * 60 * 60 * 1000;
@@ -60,6 +67,14 @@ try {
   const prod = await vite.ssrLoadModule("/src/server/seed/prod.ts");
   if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("에뮬레이터 주소가 남아 있어요");
 
+  if (USERS_ONLY) {
+    // 팀 · 초대 · users 문서는 읽지도 쓰지도 않는다. Auth u-* 만 updateUser (없으면 만든다)
+    if (DRY_RUN) console.log("[미리 보기] 시드 계정 5개의 이메일 · 비밀번호 · 이름을 맞출 예정이에요.");
+    else console.log(`시드 계정(Auth, 이메일 · 비밀번호 · 이름): ${await prod.seedUsers({ passwordless: false })}명`);
+    await vite.close();
+    process.exit(0);
+  }
+
   const now = Date.now();
   const shiftDays = prod.shiftDaysFor(now);
   const exampleToday = new Date(prod.EXAMPLE_NOW + shiftDays * 86_400_000 + KST).toISOString().slice(0, 16).replace("T", " ");
@@ -70,11 +85,11 @@ try {
   console.log(`예시가 아닌 팀(건드리지 않음): ${Object.keys(before).length}개`);
 
   const keepCode = await prod.currentDemoInvite(prod.TEAM_ID.web3, INVITE_EXPIRES_AT);
-  const result = await prod.runSeed({ now, shiftDays, passwordless: true, dryRun: DRY_RUN });
+  const result = await prod.runSeed({ now, shiftDays, passwordless: !WITH_PASSWORDS, dryRun: DRY_RUN });
   const total = Object.values(result.writes).reduce((a, b) => a + b, 0);
   console.log(`지울 예전 예시 문서: ${result.deleted}개`);
   console.log(`쓸 문서: ${total}개`, result.writes);
-  console.log(`시드 계정(Auth, 이름만): ${result.users}명`);
+  console.log(`시드 계정(Auth, ${WITH_PASSWORDS ? "이메일 · 비밀번호 · 이름" : "이름만"}): ${result.users}명`);
 
   if (DRY_RUN) {
     console.log("미리 보기라 아무것도 쓰지 않았어요.");

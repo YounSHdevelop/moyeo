@@ -1,12 +1,12 @@
 import "server-only";
-// 테스트 계정 5명 (Auth 에뮬레이터). 있으면 비밀번호 · 이름만 맞춘다 (멱등). 실제 DB 시연은 이름만(passwordless)
+// 테스트 계정 5명. 있으면 이메일 · 비밀번호 · 이름을 맞춘다 (멱등).
+// passwordless면 이름만 바꾸고 이메일 · 비밀번호는 건드리지 않는다 (이미 있던 값은 그대로 남는다)
 import { adminAuth } from "../admin";
 import { SEED_PASSWORD, SEED_USERS } from "./context";
 
 export async function seedUsers({ passwordless = false }: { passwordless?: boolean } = {}): Promise<number> {
   const auth = adminAuth();
   for (const u of SEED_USERS) {
-    // 실제 환경(구글 로그인만)에서는 비밀번호 · 이메일 없이 표시 이름만 — 이 계정으로는 로그인할 수 없다
     const props = passwordless
       ? { displayName: u.name }
       : { email: u.email, password: SEED_PASSWORD, displayName: u.name, emailVerified: true };

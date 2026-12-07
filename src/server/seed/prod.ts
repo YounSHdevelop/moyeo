@@ -9,6 +9,7 @@ import { generateInviteCode } from "../teams";
 import { SEED_USERS, TEAM_ID } from "./context";
 
 export { runSeed } from "./index";
+export { seedUsers } from "./users";
 export { EXAMPLE_NOW, TEAM_ID, shiftDaysFor } from "./context";
 
 const SEED_TEAM_IDS: string[] = Object.values(TEAM_ID);

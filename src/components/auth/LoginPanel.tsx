@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { safeNextPath } from "@/domain/safeNext";
 import { useAuth } from "@/hooks/useAuth";
-import { USE_EMULATORS } from "@/lib/firebase/client";
+import { DEMO_LOGIN, USE_EMULATORS } from "@/lib/firebase/client";
 import { GoogleMark } from "./GoogleMark";
 import styles from "./LoginPanel.module.css";
 
-/** 에뮬레이터 전용 시연용 계정 (/api/dev/seed가 만든다) */
+/** 시연용 계정: 에뮬레이터는 /api/dev/seed, 실제 DB는 scripts/seed-prod.mjs가 만든다 (배포 사이트는 NEXT_PUBLIC_DEMO_LOGIN=true일 때만 보임) */
 export const TEST_ACCOUNTS = [
   { name: "민지", note: "팀장", email: "minji@test.dev", colorIndex: 0 },
   { name: "서준", note: "백엔드", email: "seojun@test.dev", colorIndex: 1 },
@@ -110,7 +110,7 @@ export function LoginPanel() {
 
       <p className={styles.info}>저장하는 것은 구글 계정 번호와 팀에서 쓸 이름뿐이에요. 이메일은 팀원에게 보이지 않아요.</p>
 
-      {USE_EMULATORS ? (
+      {USE_EMULATORS || DEMO_LOGIN ? (
         <section aria-labelledby="test-accounts" className={styles.testSection}>
           <p className={styles.divider} id="test-accounts">
             시연용 계정으로 로그인
@@ -128,7 +128,11 @@ export function LoginPanel() {
               </li>
             ))}
           </ul>
-          <p className={styles.testNote}>비밀번호는 모두 {TEST_PASSWORD}예요. 실제 서비스에서는 이 칸이 보이지 않아요.</p>
+          {USE_EMULATORS ? (
+            <p className={styles.testNote}>비밀번호는 모두 {TEST_PASSWORD}예요. 실제 서비스에서는 이 칸이 보이지 않아요.</p>
+          ) : (
+            <p className={styles.testNote}>발표 시연용 계정이에요. 누르면 바로 들어가요.</p>
+          )}
         </section>
       ) : null}
     </>

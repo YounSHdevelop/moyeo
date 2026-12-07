@@ -8,6 +8,9 @@ import { connectFirestoreEmulator, getFirestore, type Firestore } from "firebase
 export const USE_EMULATORS =
   process.env.NEXT_PUBLIC_USE_EMULATORS === "true" || process.env.NEXT_PUBLIC_USE_EMULATOR === "1";
 
+/** 배포 사이트에서도 시연용 계정 버튼을 보여 줄까 (NEXT_PUBLIC_DEMO_LOGIN=true, 실제 DB의 시드 계정 u-* 로 로그인) */
+export const DEMO_LOGIN = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
+
 const AUTH_EMULATOR_URL = `http://${process.env.NEXT_PUBLIC_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FIRESTORE_EMULATOR = (process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080").split(":");
 

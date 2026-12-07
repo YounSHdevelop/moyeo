@@ -24,7 +24,7 @@ export interface AuthState {
   signIn: () => Promise<void>;
   /** 팝업이 막혔을 때 쓰는 리다이렉트 방식 */
   signInWithRedirectFlow: () => Promise<void>;
-  /** 에뮬레이터 전용 테스트 계정 로그인 */
+  /** 시연용 계정 로그인 (에뮬레이터 · NEXT_PUBLIC_DEMO_LOGIN=true인 배포 사이트) */
   signInWithTestAccount: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** 사용자가 직접 로그아웃했는지 (AuthGate가 로그인 화면 대신 첫 화면으로 보낸다) */
