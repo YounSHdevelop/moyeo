@@ -222,7 +222,7 @@ await wait(1000);
 
 // ── ② 실시간 역할분담 ────────────────────────────────
 scene("②");
-await captionBoth(L, R, "② 실시간 역할분담 — 왼쪽에서 옮기면 오른쪽도 바로");
+await captionBoth(L, R, "② 실시간 역할분담, 왼쪽에서 옮기면 오른쪽도 바로");
 await wait(1000);
 const card = L.page.locator("article", { has: L.page.getByRole("link", { name: "DB 구조 문서화" }) });
 const target = L.page.locator("article", { has: L.page.getByRole("link", { name: "로그인 화면 구현" }) });
@@ -265,7 +265,7 @@ await wait(1800);
 
 // ── ③ 가능한 시간 칠하기 ─────────────────────────────
 scene("③");
-await captionBoth(L, R, "③ 되는 시간 칠하기 — 겹치는 인원이 바로 바뀌어요");
+await captionBoth(L, R, "③ 되는 시간 칠하기, 겹치는 인원이 바로 바뀌어요");
 await Promise.all([L.page.goto(`${BASE}/teams/${TEAM}/schedule`), R.page.goto(`${BASE}/teams/${TEAM}/schedule`)]);
 await Promise.all([settle(L.page), settle(R.page)]);
 await L.page.locator("[data-slot]").first().waitFor();
@@ -291,10 +291,17 @@ await wait(1100);
 // 왼쪽(겹쳐 보기)에서 바뀐 칸을 가리킨다
 await hover(L, L.page.locator(`[data-slot="${days[3]}T15"]`), 900);
 await wait(2000);
+// 확정은 팀장만: 왼쪽(민지)에는 "이 시간으로 확정" 버튼, 오른쪽(도윤)에는 "팀장이 확정해요" 안내만
+await captionBoth(L, R, "③ 시간 확정은 팀장만 할 수 있어요");
+await Promise.all([
+  hover(L, L.page.getByRole("button", { name: "이 시간으로 확정" }).first(), 900),
+  hover(R, R.page.getByText("팀장이 확정해요").first(), 900),
+]);
+await wait(3000);
 
 // ── ④ 회의록 결정 사항 → 할 일 ────────────────────────
 scene("④");
-await captionBoth(L, R, "④ 회의에서 정한 일 → 클릭 한 번에 할 일로");
+await captionBoth(L, R, "④ 회의에서 정한 일을 클릭 한 번에 할 일로");
 await Promise.all([L.page.goto(`${BASE}/teams/${TEAM}/meetings/m4`), R.page.goto(`${BASE}/teams/${TEAM}/tasks`)]);
 await Promise.all([settle(L.page), settle(R.page)]);
 const decH = L.page.locator("#dec-h");
@@ -324,7 +331,7 @@ await wait(2000);
 
 // ── ⑤ 경고 화면 ──────────────────────────────────────
 scene("⑤");
-await captionBoth(L, R, "⑤ 경고 — 근거는 기록에서 자동으로, 단계가 보여요");
+await captionBoth(L, R, "⑤ 경고, 근거는 기록에서 자동으로 붙고 단계가 보여요");
 await Promise.all([L.page.goto(`${BASE}/teams/${TEAM}/cases/c1`), R.page.goto(`${BASE}/teams/${TEAM}/cases/c1`)]);
 await Promise.all([settle(L.page), settle(R.page)]);
 await hover(L, L.page.getByText("기록에서 자동으로 붙은 근거").first(), 900);
@@ -334,7 +341,7 @@ await wait(2200);
 
 // ── ⑥ 기여도 리포트 → 인쇄 ───────────────────────────
 scene("⑥");
-await captionBoth(L, R, "⑥ 기여도 리포트 → 교수님 제출용 인쇄 화면");
+await captionBoth(L, R, "⑥ 기여도 리포트와 교수님 제출용 인쇄 화면");
 await Promise.all([L.page.goto(`${BASE}/teams/${TEAM}/report`), R.page.goto(`${BASE}/teams/${TEAM}/report`)]);
 await Promise.all([settle(L.page), settle(R.page)]);
 await wait(1800);

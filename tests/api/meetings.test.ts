@@ -164,6 +164,22 @@ describe.skipIf(!EMULATOR)("일정 · 공지 API", () => {
     expect((await call(confirmRoute, { user: f.u.minji, params: sp, body: { date: days[2], startHour: 15, endHour: 17, meetingTitle: "x", place: "" } })).status).toBe(409);
   });
 
+  it("확정은 팀장만: 팀원 확정 거부(403, 회의 안 생김) · 팀장 확정 성공", async () => {
+    const f = await makeTeam();
+    const s = await mkSchedule(f, f.u.seojun);
+    const sp = { teamId: f.teamId, scheduleId: s.data.scheduleId };
+    const body = { date: days[1], startHour: 15, endHour: 17, meetingTitle: "3차 회의", place: "" };
+    const denied = await call(confirmRoute, { user: f.u.doyun, params: sp, body });
+    expect(denied.status).toBe(403);
+    expect(denied.error?.code).toBe("FORBIDDEN");
+    expect(denied.error?.message).toBe("팀장만 확정할 수 있어요.");
+    expect((await db().doc(`teams/${f.teamId}/schedules/${sp.scheduleId}`).get()).data()?.status).toBe("open");
+    expect((await db().collection(`teams/${f.teamId}/meetings`).get()).size).toBe(0);
+    const okRes = await call<{ meetingId: string }>(confirmRoute, { user: f.u.minji, params: sp, body });
+    expect(okRes.status).toBe(201);
+    expect((await db().doc(`teams/${f.teamId}/schedules/${sp.scheduleId}`).get()).data()).toMatchObject({ status: "confirmed", confirmed: { byUid: f.u.minji.uid } });
+  });
+
   it("장소 투표 연결은 한 번만, 그 팀의 투표만", async () => {
     const f = await makeTeam();
     const s = await mkSchedule(f, f.u.seojun);

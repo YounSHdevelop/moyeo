@@ -37,7 +37,7 @@ export function BestSlotsCard({
   memberUids: readonly Uid[];
   nameOf: (u: Uid) => string;
 }) {
-  const { teamId, team } = useTeam();
+  const { teamId, team, isLeader } = useTeam();
   const { user } = useAuth();
   const uid = user?.uid ?? "";
   const toast = useToast();
@@ -46,7 +46,9 @@ export function BestSlotsCard({
   const [target, setTarget] = useState<SlotBlock | null>(null);
   const [pending, setPending] = useState(false);
   const open = schedule.status === "open";
-  const canConfirm = open && team.status === "active";
+  // 확정은 팀장만 (3.2 D3). 팀원에게는 버튼 대신 안내만
+  const canConfirm = open && team.status === "active" && isLeader;
+  const leaderConfirms = open && team.status === "active" && !isLeader;
 
   async function confirm() {
     if (!target) return;
@@ -92,11 +94,12 @@ export function BestSlotsCard({
         <p className={styles.muted}>아직 칠한 사람이 없어요</p>
       ) : (
         <>
-          {canConfirm && !allIn ? (
+          {(canConfirm || leaderConfirms) && !allIn ? (
             <p className={styles.muted}>
               <span className="tabular">{view.missing.length}</span>명이 아직 입력 전이에요
             </p>
           ) : null}
+          {leaderConfirms ? <p className={styles.muted}>팀장이 확정해요</p> : null}
           <ol className={styles.best}>
             {view.best.map((b, i) => {
               const all = b.uids.length === memberUids.length;

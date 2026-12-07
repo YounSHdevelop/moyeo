@@ -84,7 +84,9 @@ export async function saveMySlots(uid: Uid, teamId: string, scheduleId: string, 
 
 export async function confirmSchedule(uid: Uid, teamId: string, scheduleId: string, body: ConfirmScheduleBody, now: Ms): Promise<{ scheduleId: string; meetingId: string }> {
   return adminDb().runTransaction(async (tx) => {
-    const { teamRef, ref, schedule } = await loadOpenSchedule(tx, uid, teamId, scheduleId);
+    const { team, teamRef, ref, schedule } = await loadOpenSchedule(tx, uid, teamId, scheduleId);
+    // 확정은 팀장만 (3.2 D3)
+    if (team.leaderUid !== uid) throw apiError("FORBIDDEN", "팀장만 확정할 수 있어요.");
     assertOpen(schedule);
     if (!schedule.days.includes(body.date)) throw validationError({ date: "이 일정에 없는 날짜예요." });
     if (body.startHour < schedule.startHour || body.endHour > schedule.endHour) throw validationError({ startHour: "이 일정의 시간 범위 밖이에요." });
