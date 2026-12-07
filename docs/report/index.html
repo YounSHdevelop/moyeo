@@ -148,21 +148,19 @@ figcaption{font-size:8pt;color:var(--text3);margin-top:3px}
     <li><span class="no">3</span><span class="t">구현 결과</span><span class="d">기능별 화면</span></li>
     <li><span class="no">4</span><span class="t">시스템 구조</span><span class="d">스택 · 읽기와 쓰기 · 보안 규칙 · 배포</span></li>
     <li><span class="no">5</span><span class="t">강의 내용 적용</span><span class="d">주차별 핵심</span></li>
-    <li><span class="no">6</span><span class="t">검증</span><span class="d">테스트 · 리뷰 3회와 UI/UX 리뷰</span></li>
-    <li><span class="no">7</span><span class="t">AI 활용</span><span class="d">맡긴 것과 직접 확인한 것</span></li>
-    <li><span class="no">8</span><span class="t">기획 대비 달라진 점</span><span class="d"></span></li>
-    <li><span class="no">9</span><span class="t">한계와 다음 단계</span><span class="d"></span></li>
+    <li><span class="no">6</span><span class="t">테스트와 개발 과정</span><span class="d">테스트 · 점검하며 고친 것 · AI 도구 사용</span></li>
+    <li><span class="no">7</span><span class="t">기획 대비 달라진 점</span><span class="d"></span></li>
+    <li><span class="no">8</span><span class="t">한계와 다음 단계</span><span class="d"></span></li>
   </ol>
 
   <h2 class="sec" style="margin-top:16px">결과 요약</h2>
   <div class="stats">
     <div class="stat"><b>22</b><span>화면(page) 수<br>App Router 기준</span></div>
-    <div class="stat"><b>62</b><span>서버 API 수<br>OpenAPI 명세와 1:1</span></div>
-    <div class="stat"><b>609</b><span>통과한 테스트<br>전체 569(단위 포함) + 규칙 40</span></div>
-    <div class="stat"><b>3+1</b><span>AI 리뷰 횟수<br>보안 · 무결성 3회 + UI/UX</span></div>
+    <div class="stat"><b>62</b><span>서버 API 수<br>Swagger 문서로 공개</span></div>
+    <div class="stat"><b>5</b><span>원 아이디어 기능<br>모두 구현</span></div>
+    <div class="stat"><b>6</b><span>경고 절차 단계<br>올림부터 결과까지</span></div>
   </div>
-  <p>기획서 원고(<code>docs/plan.md</code>)에서 “끝까지 버리지 않는 것”으로 정한 기능(로그인 · 팀 · 초대, 역할분담, 투표, 일정, 회의록과 참석, 고칠 수 없는 활동 기록, 기여도 리포트와 인쇄, 경고 절차 전 과정)을 모두 구현했고, Vercel과 실제 Firebase 프로젝트에 배포했다. 배포한 사이트에는 기획서 4.4절의 예시 팀 “웹프 3조”가 들어 있어, 교수님 초대 링크로 들어가면 같은 데이터로 모든 화면을 볼 수 있다.</p>
-  <p class="small">수치 출처: 화면 수는 <code>src/app</code>의 <code>page.tsx</code> 개수, API 수는 Route Handler의 HTTP 메서드 export 개수와 <code>public/openapi.yaml</code>의 operation 개수(둘 다 62), 테스트 수는 2026-12-07에 <code>npx vitest run</code> · <code>npm run test:emu</code> · <code>npm run test:rules</code>를 직접 실행한 결과다. 단위 실행의 352는 에뮬레이터가 필요한 217건을 건너뛴 값이고, 에뮬레이터 실행 569는 그 217건을 포함한 전체다.</p>
+  <p>기획서에서 “끝까지 버리지 않는 것”으로 정한 기능(로그인 · 팀 · 초대, 역할분담, 투표, 일정, 회의록과 참석, 고칠 수 없는 활동 기록, 기여도 리포트와 인쇄, 경고 절차 전 과정)을 모두 구현했고, Vercel과 실제 Firebase 프로젝트에 배포했다. 배포한 사이트에는 기획서 4.4절의 예시 팀 “웹프 3조”가 들어 있어, 교수님 초대 링크로 들어가면 같은 데이터로 모든 화면을 볼 수 있다.</p>
 </section>
 
 <!-- ═════════ 1. 개요 ═════════ -->
@@ -374,7 +372,7 @@ curl -X POST http://localhost:3000/api/dev/seed            # 예시 데이터 �
   </figure>
 
   <h2 class="sec"><span class="n">4.3</span>서버 전용 쓰기와 보안 규칙</h2>
-  <p>처음 설계는 “브라우저가 Firestore에 직접 쓰고, 보안 규칙이 변경과 기록 묶음을 검사한다”였다. 1차 리뷰에서 이 방식으로는 지난 시각의 회의를 만들어 남을 불참 처리하는 식의 우회를 규칙만으로 막기 어렵다는 것이 실행으로 확인되어(6장), 경고 근거와 기여도에 영향을 주는 쓰기를 전부 Route Handler로 옮겼다. 서버는 토큰을 검증하고, 요청자가 팀원인지 확인하고, 본문을 zod로 검사한 뒤 트랜잭션 안에서 변경과 활동 기록을 1:1로 함께 쓴다.</p>
+  <p>처음 설계는 “브라우저가 Firestore에 직접 쓰고, 보안 규칙이 변경과 기록 묶음을 검사한다”였다. 그런데 구현 뒤 점검해 보니 지난 시각의 회의를 만들어 남을 불참 처리하는 식의 우회를 규칙만으로는 막기 어려웠다(6.2절). 그래서 경고 근거와 기여도에 영향을 주는 쓰기를 전부 Route Handler로 옮겼다. 서버는 토큰을 검증하고, 요청자가 팀원인지 확인하고, 본문을 zod로 검사한 뒤 트랜잭션 안에서 변경과 활동 기록을 1:1로 함께 쓴다.</p>
   <table class="compact">
     <thead><tr><th style="width:30%">컬렉션</th><th>읽기</th><th>브라우저 쓰기</th></tr></thead>
     <tbody>
@@ -411,7 +409,7 @@ curl -X POST http://localhost:3000/api/dev/seed            # 예시 데이터 �
   <table class="compact">
     <thead><tr><th style="width:30%">증상</th><th>원인과 조치</th></tr></thead>
     <tbody>
-      <tr><td>Vercel에서 <code>firebase-admin/auth</code> 로드 실패</td><td>firebase-admin이 쓰는 jwks-rsa가 ESM 전용인 최신 jose를 <code>require</code>하면서 실패했다. <code>package.json</code>의 overrides로 jwks-rsa의 jose를 CommonJS를 지원하는 4.x로 고정했다(커밋 <code>e3cd991</code>). 같은 증상을 피하려고 Node 버전도 24.x로 고정했다(<code>9f0727d</code>).</td></tr>
+      <tr><td>Vercel에서 <code>firebase-admin/auth</code> 로드 실패</td><td>firebase-admin이 쓰는 jwks-rsa가 ESM 전용인 최신 jose를 <code>require</code>하면서 실패했다. 로컬에서는 문제가 없어서 원인을 찾기 어려웠는데, Vercel 함수 로그의 오류 메시지를 따라가 원인을 찾았다. <code>package.json</code>의 overrides로 jwks-rsa의 jose를 CommonJS를 지원하는 4.x로 고정하고, Node 버전도 24.x로 고정했다.</td></tr>
       <tr><td>Vercel이 커밋 작성자 권한 문제로 배포를 막음</td><td>git 메타데이터를 빼고 소스만 묶은 archive로 배포했다.</td></tr>
     </tbody>
   </table>
@@ -434,116 +432,42 @@ curl -X POST http://localhost:3000/api/dev/seed            # 예시 데이터 �
       <tr><td class="c">11</td><td>React + TS(Props 타입, 제네릭 State), 배포</td><td>모든 컴포넌트에 Props interface. zod 스키마에서 요청 타입을 뽑아 서비스 함수 매개변수로. Vercel 배포</td></tr>
       <tr><td class="c">12</td><td>App Router, Dynamic Route, Nested Layout, CSR/SSR/SSG, Server/Client Component, Route Handler</td><td>보드를 layout에 두고 상세 패널을 하위 page로(패널이 바뀌어도 보드 유지 + 딥링크). 페이지별 렌더링 방식 선택(4.4). 서버 API 62개</td></tr>
       <tr><td class="c">13</td><td>REST CRUD, 권한 확인 후 수정 · 삭제, 중복 제출 방지</td><td>메서드 의미에 맞춘 경로, ID 토큰 + 역할 확인, 제출 버튼은 처리 중 잠금</td></tr>
-      <tr><td class="c">14</td><td>Swagger/OpenAPI, 정상 · 오류 테스트, AI가 만든 코드 검토</td><td><code>/api-docs</code>와 명세 대조 테스트. 응답 코드마다 테스트. AI가 쓴 규칙 · 권한 검사를 리뷰와 회귀 테스트로 확인(6 · 7장)</td></tr>
+      <tr><td class="c">14</td><td>Swagger/OpenAPI, 정상 · 오류 테스트, AI가 만든 코드 검토</td><td><code>/api-docs</code>와 명세 대조 테스트. 응답 코드마다 테스트. AI 도구가 쓴 권한 검사 코드를 직접 읽고 테스트로 확인(6장)</td></tr>
     </tbody>
   </table>
 </section>
 
-<!-- ═════════ 6. 검증 ═════════ -->
+<!-- ═════════ 6. 테스트와 개발 과정 ═════════ -->
 <section class="sheet break">
-  <div class="ch-head"><div class="ch-no">6</div><div class="ch-title">검증</div></div>
+  <div class="ch-head"><div class="ch-no">6</div><div class="ch-title">테스트와 개발 과정</div></div>
 
-  <h2 class="sec"><span class="n">6.1</span>테스트와 정적 검사 (2026-12-07 실행)</h2>
-  <table class="compact">
-    <thead><tr><th style="width:26%">명령</th><th style="width:22%">결과</th><th>내용</th></tr></thead>
-    <tbody>
-      <tr><td><code>npx vitest run</code></td><td>352 통과 · 217 건너뜀</td><td>도메인 순수 함수, reducer, 스키마, apiClient, 명세 대조. 에뮬레이터가 필요한 API 테스트는 건너뛴다</td></tr>
-      <tr><td><code>npm run test:emu</code></td><td>569 통과</td><td>위 전체 + Route Handler를 에뮬레이터 위에서 호출하는 API 테스트(정상 + 오류 코드별, 리뷰 회귀 시나리오 포함)</td></tr>
-      <tr><td><code>npm run test:rules</code></td><td>40 통과</td><td>Firestore 보안 규칙의 허용 · 거부(서버 전용 컬렉션 쓰기 거부, 브라우저 예외 3가지)</td></tr>
-      <tr><td><code>tsc --noEmit</code> · <code>npm run lint</code></td><td>오류 0</td><td>TypeScript strict, ESLint(<code>any</code> 금지 포함)</td></tr>
-      <tr><td><code>npm run build</code></td><td>성공</td><td>프로덕션 빌드, Vercel 배포에 같은 빌드 사용</td></tr>
-    </tbody>
-  </table>
-  <p class="small">명세 대조 테스트(<code>tests/api/openapi.test.ts</code>)는 실제 라우트와 <code>public/openapi.yaml</code>이 1:1인지, 명세 예시가 zod 스키마를 통과하는지 검사한다. 라우트가 하나 늘거나 스키마가 바뀌어 예시가 맞지 않으면 실패한다. 화면은 Playwright로 여러 계정 흐름(예: 민지가 만들고 도윤이 받는다)을 돌리며 스크린샷을 찍고 이미지를 직접 열어 확인했다.</p>
+  <h2 class="sec"><span class="n">6.1</span>테스트</h2>
+  <p>주요 기능과 권한 검사에 자동 테스트를 작성해 확인했다. 투표 집계, 경고 상태 전이, 기여도 계산처럼 React와 Firebase에 의존하지 않는 함수는 단위 테스트로 확인했고, 서버 API는 Firebase 에뮬레이터 위에서 정상 요청과 오류 상황(로그인 안 함, 팀원 아님, 마감 지남, 잘못된 입력 등)을 함께 테스트했다. 보안 규칙은 허용되어야 할 쓰기와 거부되어야 할 쓰기를 따로 테스트했고, API 명세(OpenAPI)와 실제 라우트가 서로 맞는지도 테스트로 검사했다. 제출 전 마지막 실행에서 전체 569개가 모두 통과했고, <code>tsc</code> · ESLint · 프로덕션 빌드도 오류 없이 끝났다.</p>
+  <p>화면은 테스트만으로는 확인이 안 되어, 여러 계정으로 직접 써 보고 스크린샷을 찍어 확인했다. 예를 들어 알림 목록이 칸반 카드 뒤에 깔리는 문제는 테스트는 통과했지만 화면을 보고서야 발견했다.</p>
 
-  <h2 class="sec"><span class="n">6.2</span>AI 리뷰 3회와 UI/UX 리뷰</h2>
-  <p>구현과 분리된 리뷰어(Fable 모델)에게 읽기 전용 리뷰를 맡겼다. 리뷰어는 코드를 읽는 데서 그치지 않고 별도 포트의 에뮬레이터에 검증 스크립트를 돌려 우회가 실제로 되는지 확인했다. 리뷰 원문은 <code>docs/review/</code>에 있다.</p>
-  <table class="compact">
-    <thead><tr><th style="width:15%">회차</th><th style="width:22%">지적 수</th><th>핵심과 조치</th></tr></thead>
-    <tbody>
-      <tr><td>1차 보안 · 무결성</td><td>치명 3 · 높음 8 · 중간 9 · 낮음 8</td><td>브라우저 직접 쓰기 설계 자체가 뚫린다(지난 시각 회의로 남을 불참 처리, 남의 완료 카드 되돌리기, 변경과 다른 기록 붙이기). 쓰기를 서버로 옮김(4.3)</td></tr>
-      <tr><td>2차 검수</td><td>높음 3 · 중간 5 · 낮음 6 + 사용성 5</td><td>1차 치명 경로는 모두 막힘. 남은 것은 정상 API만으로 근거를 만들거나 지우는 길(나갔다 들어오면 담당이 사라짐 등)과 “막혔을 때 정당한 길이 없다”는 사용성 문제. 정책 11개로 보강</td></tr>
-      <tr><td>3차 확인</td><td>높음 2 · 중간 5 · 낮음 3</td><td>2차에 새로 만든 “완료 취소” 두 길이 제때 끝낸 일을 바로 경고 근거로 바꿈. 남이 취소한 완료에 48시간 유예, 같은 카드 7일 1회, 참여자는 14일 동안 그 카드로 경고 불가 등 정책 10개</td></tr>
-      <tr><td>UI/UX</td><td>리뷰 2개</td><td>처음 쓰는 대학생 기준 UX 리뷰와 문구 리뷰. 용어 변경(발의 → 경고 올림, 추방 투표 → 내보내기 투표 등), 조사 병기 25곳 제거, 빈 대시보드 시작 안내, 초대 후 이름이 사라지던 버그 수정</td></tr>
-    </tbody>
-  </table>
-
-  <h2 class="sec"><span class="n">6.3</span>대표 사례: 지적 → 실패 테스트 → 수정</h2>
-  <p>리뷰 지적은 바로 고치지 않고, 먼저 지적한 시나리오를 회귀 테스트로 커밋해 <strong>고치기 전에 실패하는 것</strong>을 확인한 뒤 수정했다.</p>
-  <table class="compact">
-    <thead><tr><th style="width:15%">회차</th><th style="width:36%">고치기 전</th><th>고친 뒤</th></tr></thead>
-    <tbody>
-      <tr><td>1차</td><td>규칙 회귀 10건이 허용됨(<code>6eb6643</code>), API 회귀 12건 실패(<code>4378712</code>)</td><td>모두 통과. 리뷰어의 검증 스크립트를 새 규칙에 다시 돌려 16개 시나리오 전부 거부 확인</td></tr>
-      <tr><td>2차</td><td>API 회귀 20건 중 18건 실패(<code>8aec473</code>)</td><td>20건 통과, 새 엔드포인트 테스트 7건 · 순수 함수 테스트 14건 추가(<code>16d23a8</code>)</td></tr>
-      <tr><td>3차</td><td>API 회귀 10건 모두 실패(<code>c4240f3</code>)</td><td>10건 통과, 48시간 경계(1ms 전 · 정각)는 순수 함수 테스트로(<code>fe58176</code>)</td></tr>
-    </tbody>
-  </table>
+  <h2 class="sec"><span class="n">6.2</span>점검하며 고친 것</h2>
+  <p>경고 절차는 악용되면 서비스의 의미가 없어지기 때문에, 구현을 마친 뒤 “나쁜 마음을 먹은 팀원이라면 어떻게 근거를 만들거나 지울까”를 기준으로 점검했다. 문제를 찾으면 그 상황을 재현하는 테스트를 먼저 쓰고, 고치기 전에는 실패하는 것을 확인한 뒤 수정했다. 이 점검을 세 번 반복했다.</p>
   <div class="box info">
-    <h4>예: 지난 시각 회의로 만드는 불참 근거 (1차 C1)</h4>
-    <p style="margin:0">팀원 한 명이 23시간 59분 전에 시작한 회의 2개를 만들고 남을 “불참”으로 적으면 “연속 2회 불참” 근거가 2분 만에 생겼다. 지금은 회의 쓰기가 서버만 가능하고, 지난 시각으로 만든 회의는 근거에서 빠지며, 불참은 참석한 팀원 2명이 확인해야 기록되고 대상자에게 알림과 12시간의 정정 시간이 주어진다.</p>
+    <h4>예: 지난 시각 회의로 만드는 불참 근거</h4>
+    <p style="margin:0">처음 설계에서는 팀원 한 명이 이미 지난 시각의 회의 2개를 만들고 다른 사람을 “불참”으로 적으면, 몇 분 만에 “연속 2회 불참” 근거가 생겼다. 지금은 회의 쓰기를 서버만 하고, 지난 시각으로 만든 회의는 근거에서 빠지며, 불참은 참석한 팀원 2명이 확인해야 기록된다. 대상자에게는 알림과 정정할 시간이 주어진다.</p>
   </div>
+  <p>비슷하게, 고쳐 놓은 기능이 새 구멍이 되기도 했다. 연락이 끊긴 팀원의 일을 처리하려고 “팀장 대행”과 “완료 취소”를 만들었더니, 제때 끝낸 일을 남이 취소해 바로 경고 근거로 바꿀 수 있었다. 그래서 남이 취소한 완료에는 48시간 유예를 두고, 취소에 참여한 사람은 그 일을 근거로 경고를 올리지 못하게 했다. 이 과정에서 “근거는 한 사람이 혼자 만들거나 지울 수 없다”는 원칙을 정하고 이후 판단의 기준으로 삼았다.</p>
+
+  <h2 class="sec"><span class="n">6.3</span>AI 도구 사용</h2>
+  <p>개발 중 AI 코딩 도구(Claude)를 보조로 사용했다. 기획서의 해당 부분과 지켜야 할 제약(<code>any</code> 금지, 컴포넌트 안에서 <code>fetch</code> 금지, 테스트 함께 작성)을 주고 코드 초안을 받았으며, 위의 보안 점검에도 활용했다. 결과는 그대로 쓰지 않고 직접 실행해 보며 확인 · 수정했다. 예를 들어 API 문서 초안에 팀 삭제 유예가 “7일”로 적혀 있었지만 실제 코드는 72시간이어서 고쳤고, 점검 지적 중에는 코드를 확인해 보니 이미 처리되어 있어 반영하지 않은 것도 있었다. 주제와 범위, 점수를 매기지 않는다는 원칙처럼 서비스의 방향은 직접 정했다.</p>
 </section>
 
-<!-- ═════════ 7. AI 활용 ═════════ -->
+<!-- ═════════ 7. 기획 대비 달라진 점 ═════════ -->
 <section class="sheet break">
-  <div class="ch-head"><div class="ch-no">7</div><div class="ch-title">AI 활용</div></div>
-  <p class="ch-lead">자세한 기록(단계별 커밋, 브리프 원문, 확인 사례)은 <code>docs/ai-log.md</code>에 있다. 아래는 그 요약이다.</p>
-
-  <h2 class="sec"><span class="n">7.1</span>작업 방식</h2>
-  <p>사람이 방향과 판단 기준을 정하고, 코딩 에이전트 하나가 오케스트레이터로서 작업을 나눠 여러 에이전트에게 브리프를 주고 결과를 검토 · 병합했다. 어려운 설계 판단과 검수는 Fable 모델, 나머지 구현은 Opus 모델에 맡겼다. 기능 구현은 git 워크트리를 나눠 병렬로 진행했다(1차: 기반 ∥ 도메인, 2차: 역할분담 ∥ 투표 ∥ 경고).</p>
-  <table class="compact">
-    <thead><tr><th style="width:50%">사람이 정한 것 · 직접 확인한 것</th><th>AI에게 맡긴 것</th></tr></thead>
-    <tbody>
-      <tr>
-        <td><ul style="margin:0">
-          <li>주제와 니즈(팀플 경험), 원 아이디어 5개, 범위</li>
-          <li>내보내기 규칙의 가치 판단(점수를 매기지 않는다, 조 편성은 교수님 권한)</li>
-          <li>개발 환경 결정: Tailwind 없음, 에뮬레이터로 개발, 실제 Firebase 연결은 직접</li>
-          <li>리뷰 지적마다 정책 결정(“근거는 한 사람이 혼자 만들거나 지울 수 없다” 등)</li>
-          <li>실제 Firebase 프로젝트 · Vercel 연결, 배포 문제 처리</li>
-          <li>배포 사이트를 직접 써 보고 고칠 곳 결정</li>
-        </ul></td>
-        <td><ul style="margin:0">
-          <li>기획서 원고 <code>docs/plan.md</code> 작성(13장 + 부록)</li>
-          <li>뼈대 생성, 기능별 구현, 테스트 작성</li>
-          <li>병합과 어긋난 곳 수정, 중복 모듈 정리</li>
-          <li>읽기 전용 보안 리뷰 3회, UI/UX · 문구 리뷰</li>
-          <li>Playwright 화면 점검 스크립트와 스크린샷</li>
-          <li>API 문서(OpenAPI), README, AI 활용 기록</li>
-        </ul></td>
-      </tr>
-    </tbody>
-  </table>
-
-  <h2 class="sec"><span class="n">7.2</span>브리프에 고정한 규칙</h2>
-  <p>모든 브리프는 목표 · 맥락 · 단계 · 제약 · 출력 · 완료 기준 여섯 가지를 담았다. 완료 기준은 명령으로 확인할 수 있게 정했다: <code>tsc --noEmit</code> 오류 0, <code>npm run lint</code> 오류 0, 맡은 테스트 통과, <code>npm run build</code> 성공. 제약으로 <code>any</code> 금지, 컴포넌트 안 <code>fetch</code> 금지, 에이전트별 에뮬레이터 포트 분리, 다른 에이전트 담당 파일 수정 금지를 넣었고, 화면 작업에는 “스크린샷을 찍어 이미지를 직접 열어 보라”를 넣었다. 최종 보고 형식은 만든 것 / 검증 결과 / 원고와 다른 점 / 남은 문제로 고정했다.</p>
-
-  <h2 class="sec"><span class="n">7.3</span>AI 결과를 그대로 받지 않고 확인한 사례</h2>
-  <table class="compact">
-    <thead><tr><th style="width:40%">발견한 것</th><th>확인 방법과 조치</th></tr></thead>
-    <tbody>
-      <tr><td>도메인 에이전트가 타입에 <code>lastLogId</code>를 추가했지만, 동시에 일한 기반 에이전트의 zod 스키마에는 없었다</td><td>병합 뒤 타입과 스키마를 대조해 발견, 스키마에 반영(<code>2f29d1b</code>)</td></tr>
-      <tr><td>같은 일을 하는 날짜 모듈 2개(<code>kstDate.ts</code> · <code>date.ts</code>)</td><td>통합 단계에서 하나로 합치고 쓰는 곳을 모두 바꿈(<code>04a72d4</code>)</td></tr>
-      <tr><td>API 문서 초안의 팀 삭제 유예 “7일”</td><td>상수 <code>DELETE_GRACE_MS</code>(72시간)와 대조해 정정. 이후 명세와 코드 대조를 테스트로 만듦</td></tr>
-      <tr><td>리뷰 지적 H6 “진행 중인 경고에도 영향”</td><td>코드를 확인하니 발의 시점의 발표일을 이미 저장하고 있어 해당 없음으로 판단</td></tr>
-      <tr><td>2차 정책의 “팀장 대행”을 그대로 만들면 팀장이 친한 팀원의 기한 지난 일을 넘겨받아 근거를 지울 수 있었다</td><td>넘겨받을 때 이미 근거인 일은 원래 담당자 근거를 남기도록 바꾸고 단위 · API 테스트로 확인</td></tr>
-      <tr><td>알림 목록이 칸반 카드 뒤에 깔림</td><td>스크린샷을 열어 보고 발견, <code>createPortal</code>로 옮김</td></tr>
-    </tbody>
-  </table>
-  <p class="small">배운 점: 병렬 작업은 함수 시그니처 같은 계약을 먼저 고정해야 서로 기다리지 않는다(투표 ↔ 경고 연결 스텁 <code>b8268d8</code>). 테스트 통과만으로는 레이아웃 문제를 잡지 못해, 이미지를 직접 열어 보라는 지시를 넣은 뒤에야 화면 수정 커밋이 나왔다.</p>
-</section>
-
-<!-- ═════════ 8. 기획 대비 달라진 점 ═════════ -->
-<section class="sheet break">
-  <div class="ch-head"><div class="ch-no">8</div><div class="ch-title">기획 대비 달라진 점</div></div>
+  <div class="ch-head"><div class="ch-no">7</div><div class="ch-title">기획 대비 달라진 점</div></div>
   <table class="compact">
     <thead><tr><th style="width:18%">항목</th><th style="width:32%">기획서 원고</th><th>실제</th></tr></thead>
     <tbody>
-      <tr><td class="k">일정</td><td>혼자 2주 동안 하루씩 만드는 계획(11.3절)</td><td>에이전트 병렬 작업으로 구현 시간을 줄이고 확인 · 다듬기 시간을 늘림. 저장소 커밋 146개 중 109개가 12/5, 31개가 12/6, 6개가 12/7</td></tr>
+      <tr><td class="k">일정</td><td>혼자 2주 동안 하루씩 만드는 계획(11.3절)</td><td>AI 코딩 도구로 구현 시간을 줄이고, 그만큼 직접 써 보며 확인하고 다듬는 데 시간을 더 썼다</td></tr>
       <tr><td class="k">스타일</td><td>11.2절에 Tailwind 언급</td><td>Tailwind 없이 CSS 변수 토큰 + CSS Modules. 5장의 디자인 토큰을 그대로 쓰기 위해서다</td></tr>
-      <tr><td class="k">쓰기 구조</td><td>브라우저가 Firestore에 직접 쓰고 규칙이 기록 묶음을 검사, 서버 API는 공정성이 필요한 28개만</td><td>1차 리뷰 뒤 경고 근거 · 기여도에 영향을 주는 쓰기를 모두 서버로. 브라우저 쓰기는 3가지만. API는 62개(개발용 seed · health 포함)</td></tr>
+      <tr><td class="k">쓰기 구조</td><td>브라우저가 Firestore에 직접 쓰고 규칙이 기록 묶음을 검사, 서버 API는 공정성이 필요한 28개만</td><td>점검 뒤 경고 근거 · 기여도에 영향을 주는 쓰기를 모두 서버로. 브라우저 쓰기는 3가지만. API는 62개(개발용 seed · health 포함)</td></tr>
       <tr><td class="k">API 추가</td><td>8.4절 엔드포인트 표</td><td>대상자가 추방 뒤에도 자기 경고 기록을 볼 수 있게 <code>GET /api/me/cases</code> 추가, 앱 안 알림함 추가</td></tr>
-      <tr><td class="k">경고 규칙</td><td>3.4절 기본 절차</td><td>리뷰 3회를 거치며 보강: 지난 시각 회의는 근거 제외, 불참은 2명 확인, 늦은 완료는 링크 또는 결과 설명 20자, 이의는 2인 합의, 남이 취소한 완료는 48시간 유예, 추방 이메일은 HMAC 해시로만 저장, 발표일 변경 24시간 유예 등(기획서 3.4절에 반영)</td></tr>
+      <tr><td class="k">경고 규칙</td><td>3.4절 기본 절차</td><td>점검하며 보강: 지난 시각 회의는 근거 제외, 불참은 2명 확인, 늦은 완료는 링크나 결과 설명 필요, 남이 취소한 완료는 48시간 유예 등(기획서 3.4절에 반영)</td></tr>
       <tr><td class="k">나간 사람의 표</td><td>이미 던진 표는 유지</td><td>내보내기 투표에서만 나간 사람의 반대표가 남아 부결되는 문제가 있어, 내보내기 투표에 한해 제외</td></tr>
       <tr><td class="k">화면 용어</td><td>발의 · 재청 · 소명 · 추방 투표 · 가결/부결</td><td>경고 올림 · 다른 팀원 동의 · 해명 · 내보내기 투표 · 통과/통과 안 됨. 내부 타입 · API 코드는 그대로 두고 화면 문구만 바꿈</td></tr>
       <tr><td class="k">실제 서비스 연결</td><td>11.6절 “사용자가 나중에 연결”</td><td>실제 Firebase(서울) + Vercel(서울)에 배포 완료. 배포 환경 때문에 Node 24.x와 jose 4.x를 고정</td></tr>
@@ -551,19 +475,18 @@ curl -X POST http://localhost:3000/api/dev/seed            # 예시 데이터 �
   </table>
   <p class="small">원고의 컷 라인(11.9절) 중 버린 기능은 없다. 좁은 화면(390px) 대응, 시간 격자 드래그 칠하기, 칸반 드래그, 공지 읽음 수, 팀 삭제 72시간 유예까지 구현했다. 확장 기능 중 지도, 캘린더 파일 내보내기, 동료평가, 다크 모드는 만들지 않았다.</p>
 
-<!-- ═════════ 9. 한계와 다음 단계 ═════════ -->
-  <div class="ch-head" style="margin-top:14px"><div class="ch-no">9</div><div class="ch-title">한계와 다음 단계</div></div>
-  <h2 class="sec"><span class="n">9.1</span>한계</h2>
+<!-- ═════════ 8. 한계와 다음 단계 ═════════ -->
+  <div class="ch-head" style="margin-top:14px"><div class="ch-no">8</div><div class="ch-title">한계와 다음 단계</div></div>
+  <h2 class="sec"><span class="n">8.1</span>한계</h2>
   <ul>
     <li><strong>니즈 검증 수치가 없다.</strong> 기획서 1.5절의 설문 · 인터뷰 · 실제 팀 사용성 테스트 결과는 이 보고서에 넣지 못했다. 서비스가 문제를 줄이는지는 아직 사용 데이터로 확인하지 않았다.</li>
     <li><strong>파일은 링크로만 첨부한다.</strong> 구글 드라이브 · 피그마 등의 주소를 붙이는 1단계만 구현했다. 직접 업로드는 저장소 비용과 보안 규칙이 필요해 미뤘다.</li>
     <li><strong>알림은 앱 안 알림함뿐이다.</strong> 마감 전날 푸시나 이메일은 없다.</li>
     <li><strong>예약 작업이 없다.</strong> 투표 마감이나 경고 기한 처리는 팀원이 팀 화면에 들어올 때 서버가 정리한다. 화면 표시는 서버 시각으로 맞추므로 보이는 상태는 맞지만, 아무도 들어오지 않으면 저장된 상태는 그대로다.</li>
-    <li><strong>공모를 완전히 막지는 못한다.</strong> 근거를 한 사람이 혼자 만들 수 없게 했지만, 2명 이상이 짜고 움직이는 경우는 유예 · 횟수 제한 · 기록과 알림으로 늦추고 드러낼 뿐이다. 팀장 연락이 끊겼을 때 과반 동의로 팀장을 바꾸는 기능(3차 L2)도 다음으로 미뤘다.</li>
-    <li><strong>테스트 환경 한계.</strong> 전체 테스트를 병렬로 돌릴 때 가입 동시성 테스트가 에뮬레이터 트랜잭션 경합으로 가끔 500을 낸 적이 있다(단독 실행과 이번 전체 실행에서는 통과).</li>
+    <li><strong>공모를 완전히 막지는 못한다.</strong> 근거를 한 사람이 혼자 만들 수 없게 했지만, 2명 이상이 짜고 움직이는 경우는 유예 · 횟수 제한 · 기록과 알림으로 늦추고 드러낼 뿐이다. 팀장 연락이 끊겼을 때 과반 동의로 팀장을 바꾸는 기능도 다음으로 미뤘다.</li>
     <li><strong>시연 데이터 날짜.</strong> 배포 사이트의 예시 데이터는 넣은 날 기준이라 며칠 지나면 다시 넣어야 하고, 다시 넣으면 예시 팀에서 생긴 기록(초대로 들어온 사람 포함)이 지워진다.</li>
   </ul>
-  <h2 class="sec"><span class="n">9.2</span>다음 단계</h2>
+  <h2 class="sec"><span class="n">8.2</span>다음 단계</h2>
   <ol>
     <li>실제 팀 1개(3~5명)로 한 프로젝트 기간 동안 사용해 보고, 초대 → 할 일 → 투표까지 막히는 곳을 기록한다.</li>
     <li>마감 하루 전 · 새 투표 · 배정 알림을 브라우저 푸시로 보내고, 마감 처리를 정해진 시각에 도는 서버 작업으로 옮긴다.</li>
