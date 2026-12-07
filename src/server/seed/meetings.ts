@@ -150,7 +150,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
         id: d.id,
         text: d.text,
         assigneeUid: d.assignee,
-        dueAt: d.due ? ts(dueAtFromDateKey(d.due) as number) : null,
+        dueAt: d.due ? ts(dueAtFromDateKey(ctx.day(d.due)) as number) : null,
         taskId: d.taskId,
       })),
       scheduleId: null,

@@ -323,7 +323,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
       assignedBy: t.createdBy,
       assignedAt,
       acceptedAt,
-      dueAt: t.due ? Timestamp.fromMillis(due(t.due) as number) : null,
+      dueAt: t.due ? Timestamp.fromMillis(due(ctx.day(t.due)) as number) : null,
       links: (t.links ?? []).map((l, i) => ({
         id: `${t.id}-l${i + 1}`,
         url: l.url,

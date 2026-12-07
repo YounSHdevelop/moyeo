@@ -32,7 +32,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
   const batch = db.batch();
   batch.set(ref, {
     title: "12월 첫째 주 회의 잡기",
-    days: DAYS,
+    days: DAYS.map(ctx.day),
     startHour: 10,
     endHour: 20,
     closesAt: Timestamp.fromMillis(closesAt),
@@ -57,7 +57,7 @@ export async function seed(ctx: SeedContext): Promise<Record<string, number>> {
     i += 1;
     batch.set(ref.collection("responses").doc(uid[key]), {
       uid: uid[key],
-      slots: [...list].sort(),
+      slots: list.map((key) => `${ctx.day(key.slice(0, 10))}${key.slice(10)}`).sort(),
       none: false,
       updatedAt: Timestamp.fromMillis(createdAt + i * 2 * 60 * 60 * 1000),
     });
