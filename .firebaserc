@@ -1,1 +1,1 @@
-{ "projects": { "default": "demo-moyeo" } }
+{ "projects": { "default": "demo-moyeo", "prod": "moyeo-2895c" } }
